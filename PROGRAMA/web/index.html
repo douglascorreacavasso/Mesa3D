@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Mesa 3D · Engenharia de impressão</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="mesa3d.svg">
+<link rel="stylesheet" href="estilo.css">
+<!-- Impressora 3D v2.0 (Claude, 07/12/2026). Tela no jeito do PrusaSlicer 2.9.5 (mesmas abas, barras, painéis, nomes em português
+     da tradução oficial e cores da visualização), especializada na impressora do doug. Ícones: PrusaSlicer (AGPL-3.0), ver icones/LEIA-ME_ORIGEM.txt.
+     O fatiador é o nosso (E:\PROJETOS\SCAN3D\PROGRAMA\scan3d\fatiador.py); o PrusaSlicer de verdade só entra no extra "Comparar". -->
+<script src="preview.js"></script></head>
+<body>
+<header id="topo">
+  <img class="logo" title="Mesa 3D" src="mesa3d.svg" alt="">
+  <nav id="abas">
+    <button data-aba="preparar" class="ativa"><img src="icones/plater.svg" alt="">Preparar</button>
+    <button data-aba="visualizar"><img src="icones/preview.svg" alt="">Visualização</button>
+    <button data-aba="cfg-impressao"><img src="icones/cog.svg" alt="">Config. de impressão</button>
+    <button data-aba="cfg-filamento"><img src="icones/spool.svg" alt="">Config. de filamento</button>
+    <button data-aba="cfg-impressora"><img src="icones/printer.svg" alt="">Config. da impressora</button>
+  </nav>
+  <div id="modos" title="Modo: quantas opções aparecem (igual ao PrusaSlicer)">
+    <button data-modo="simples" class="ativo"><i class="bola simples"></i>Simples</button>
+    <button data-modo="avancado"><i class="bola avancado"></i>Avançado</button>
+    <button data-modo="especialista"><i class="bola especialista"></i>Especialista</button>
+  </div>
+  <div id="topoDir">
+    <button class="bt-topo" id="saveSession" title="Salvar geometria e posições no computador">Salvar sessão</button><button class="bt-topo" id="restoreSession">Recuperar</button><button class="bt-topo" id="previousSession">Anterior</button><a class="bt-topo" id="managerLink" href="/gerencia.html">Motores</a><a class="bt-topo" href="conhecimento.html" id="knowledgeLink">Conhecimento</a>
+    <button class="bt-topo" id="autoSession" title="Salvamento automático da geometria">Auto: iniciar</button><button class="bt-topo" id="autoRecover">Recuperar auto</button><button class="bt-topo" id="autoPrevious">Auto anterior</button><button class="bt-topo" id="installLocal" onclick="location.href='/distribuicao/'">↓ Instalação</button>
+    <button class="bt-topo" onclick="location.href='central.html'">Central universal</button>
+    <button id="btPainel" class="bt-topo" aria-expanded="true">Painel</button>
+    <button class="bt-topo" id="btUniversal">Testes universais</button><button id="btDiagnostico" class="bt-topo">Diagnóstico</button>
+    <button id="btExtras" class="bt-topo" title="As ferramentas a mais, feitas para a sua BLU-3">Extras da BLU-3 ▾</button>
+    <button id="btTour" class="bt-topo" title="Passo a passo com balões">Passo a passo</button>
+    <button id="btManual" class="bt-topo" title="Abrir o manual">Manual</button>
+  </div>
+  <div id="menuExtras" class="menu" hidden>
+    <button data-extra="pecas"><b>Peças de teste da BLU-3</b><small>as 8 peças da pasta de testes, um clique para pôr na mesa</small></button>
+    <button data-extra="nivelar"><b>Nivelar a mesa</b><small>passo a passo com folha de papel: pela USB ou por arquivo no cartão</small></button>
+    <button data-extra="impressora"><b>Impressora pela USB</b><small>conectar, temperaturas, mover o bico, imprimir, pausar</small></button>
+    <button data-extra="conferir"><b>Conferir o G-code</b><small>refaz a peça a partir do G-code e mostra se cada camada bate</small></button>
+    <button data-extra="comparar"><b>Comparar com o PrusaSlicer</b><small>fatia a mesma mesa no PrusaSlicer 2.9.5 de verdade</small></button>
+    <button data-extra="retomar"><b>Continuar de onde parou</b><small>escolha a camada e gere o G-code que recomeça dali</small></button>
+    <button data-extra="reparoAvancado"><b>Diagnóstico e reparação avançada</b><small>prévia de defeitos, soldagem, orientação e fechamento opcional de buracos</small></button>
+    <button data-extra="reparar"><b>Consertar arquivo estragado (legado)</b><small>STL cortado ou com erro: tampa buracos, vira faces do avesso, tira repetidos</small></button>
+    <button data-extra="densa"><b>Peça densa / para lixar</b><small>preenchimento cheio ou casca grossa para lixar</small></button>
+    <button data-extra="abrirgcode"><b>Abrir um G-code</b><small>ver qualquer G-code (nosso ou do PrusaSlicer) camada por camada</small></button>
+    <button data-extra="aprendeu"><b>O que o programa aprendeu</b><small>o grafo de aprendizado desta impressora</small></button>
+    <button data-extra="scan3d"><b>Foto ou vídeo para 3D</b><small>abre o SCAN3D (programa separado)</small></button>
+  </div>
+</header>
+
+<main>
+  <!-- ======================== PREPARAR + VISUALIZAÇÃO (mesmo espaço 3D, como no PrusaSlicer) ======================== -->
+  <section id="telaMesa">
+    <div id="vista">
+      <canvas id="tela3d"></canvas>
+
+      <div id="barraTopo" class="barra">
+        <button data-acao="adicionar" title="Adicionar... (Ctrl+I)"><img src="icones/add.svg" alt=""></button>
+        <button data-acao="excluir" title="Deletar (Del)"><img src="icones/delete.svg" alt=""></button>
+        <button data-acao="excluirTodos" title="Deletar todos (Ctrl+Del)"><img src="icones/delete_all.svg" alt=""></button>
+        <button data-acao="arranjar" title="Arranjar (A)"><img src="icones/arrange.svg" alt=""></button>
+        <span class="sep"></span>
+        <button data-acao="copiar" title="Copiar (Ctrl+C)"><img src="icones/copy.svg" alt=""></button>
+        <button data-acao="colar" title="Colar (Ctrl+V)"><img src="icones/paste.svg" alt=""></button>
+        <span class="sep"></span>
+        <button data-acao="instMais" title="Adicionar instância (+)"><img src="icones/instance_add.svg" alt=""></button>
+        <button data-acao="instMenos" title="Remover instância (-)"><img src="icones/instance_remove.svg" alt=""></button>
+        <span class="sep"></span>
+        <button data-acao="dividirObjetos" title="Dividir em objetos"><img src="icones/split_objects.svg" alt=""></button>
+        <span class="sep"></span>
+        <button data-acao="desfazer" title="Desfazer (Ctrl+Z)"><img src="icones/undo_toolbar.svg" alt=""></button>
+        <button data-acao="refazer" title="Refazer (Ctrl+Y)"><img src="icones/redo_toolbar.svg" alt=""></button>
+        <span class="sep"></span>
+        <button data-acao="buscar" title="Buscar uma configuração (Ctrl+F)"><img src="icones/search.svg" alt=""></button>
+        <span class="sep"></span><button type="button" data-tool="duplicate" title="Duplicar objeto selecionado" aria-label="Duplicar objeto selecionado"><img src="icones/mesa-duplicate.svg" alt=""></button><button type="button" data-tool="cube" title="Adicionar cubo de 20 mm" aria-label="Adicionar cubo de 20 mm"><img src="icones/mesa-cube.svg" alt=""></button><button type="button" data-tool="sphere" title="Adicionar esfera de 20 mm" aria-label="Adicionar esfera de 20 mm"><img src="icones/mesa-sphere.svg" alt=""></button><button type="button" data-tool="cylinder" title="Adicionar cilindro de 20 mm" aria-label="Adicionar cilindro de 20 mm"><img src="icones/mesa-cylinder.svg" alt=""></button><button type="button" data-tool="next" title="Selecionar próximo objeto" aria-label="Selecionar próximo objeto"><img src="icones/mesa-next.svg" alt=""></button><button type="button" data-tool="patterns" title="Desenhar padrões e regiões" aria-label="Desenhar padrões e regiões"><img src="icones/mesa-pattern.svg" alt=""></button>
+      </div>
+
+      <div id="barraGizmos" class="barra vertical">
+        <button data-tool="referenceScale" title="Redimensionar todos por referência (cm)" aria-label="Redimensionar todos por referência"><img src="icones/scale.svg" alt=""></button><button data-tool="deleteParts" title="Excluir partes selecionadas" aria-label="Excluir partes"><img src="icones/delete.svg" alt=""></button><button data-gizmo="mover" title="Mover (M)"><img src="icones/move.svg" alt=""></button>
+        <button data-gizmo="escala" title="Escala (S)"><img src="icones/scale.svg" alt=""></button>
+        <button data-gizmo="rotacionar" title="Rotacionar (R)"><img src="icones/rotate.svg" alt=""></button>
+        <button data-gizmo="face" title="Colocar em uma face (F)"><img src="icones/place.svg" alt=""></button>
+        <button data-gizmo="cortar" title="Cortar (C)"><img src="icones/cut.svg" alt=""></button>
+        <button data-gizmo="medir" title="Medir e a régua (U): mede a peça e deixa do tamanho certo"><img src="icones/measure.svg" alt=""></button>
+      <button type="button" data-tool="center" title="Centralizar objeto na mesa" aria-label="Centralizar objeto na mesa"><img src="icones/mesa-center.svg" alt=""></button><button type="button" data-tool="drop" title="Assentar objeto na mesa" aria-label="Assentar objeto na mesa"><img src="icones/mesa-drop.svg" alt=""></button><button type="button" data-tool="reset" title="Restaurar rotação e escala" aria-label="Restaurar rotação e escala"><img src="icones/mesa-reset.svg" alt=""></button><button type="button" data-tool="rotX" title="Girar 90 graus em X" aria-label="Girar 90 graus em X"><img src="icones/mesa-rot90.svg" alt=""></button><button type="button" data-tool="rotY" title="Girar 90 graus em Y" aria-label="Girar 90 graus em Y"><img src="icones/mesa-rot90.svg" alt=""></button><button type="button" data-tool="rotZ" title="Girar 90 graus em Z" aria-label="Girar 90 graus em Z"><img src="icones/mesa-rot90.svg" alt=""></button><button type="button" data-tool="fitBed" title="Dimensionar para caber na mesa" aria-label="Dimensionar para caber na mesa"><img src="icones/mesa-fit.svg" alt=""></button><button type="button" data-tool="nudgeLeft" title="Mover X −1 mm" aria-label="Mover X −1 mm"><img src="icones/mesa-left.svg" alt=""></button><button type="button" data-tool="nudgeRight" title="Mover X +1 mm" aria-label="Mover X +1 mm"><img src="icones/mesa-right.svg" alt=""></button><button type="button" data-tool="nudgeUp" title="Mover Y +1 mm" aria-label="Mover Y +1 mm"><img src="icones/mesa-up.svg" alt=""></button><button type="button" data-tool="nudgeDown" title="Mover Y −1 mm" aria-label="Mover Y −1 mm"><img src="icones/mesa-down.svg" alt=""></button></div>
+
+      <div id="barraVista" class="barra vertical" aria-label="Câmera e visualização"><button type="button" data-view="iso" title="Vista isométrica" aria-label="Vista isométrica"><img src="icones/mesa-cube.svg" alt=""></button><button type="button" data-view="topo" title="Vista superior" aria-label="Vista superior"><img src="icones/mesa-top.svg" alt=""></button><button type="button" data-view="frente" title="Vista frontal" aria-label="Vista frontal"><img src="icones/mesa-front.svg" alt=""></button><button type="button" data-view="tras" title="Vista traseira" aria-label="Vista traseira"><img src="icones/mesa-back.svg" alt=""></button><button type="button" data-view="esquerda" title="Vista esquerda" aria-label="Vista esquerda"><img src="icones/mesa-side.svg" alt=""></button><button type="button" data-view="direita" title="Vista direita" aria-label="Vista direita"><img src="icones/mesa-side.svg" alt=""></button><button type="button" data-view="base" title="Vista inferior" aria-label="Vista inferior"><img src="icones/mesa-top.svg" alt=""></button><button type="button" data-view="frame" title="Enquadrar objeto selecionado ou mesa" aria-label="Enquadrar objeto selecionado ou mesa"><img src="icones/mesa-fit.svg" alt=""></button><button type="button" data-view="zoomIn" title="Aproximar" aria-label="Aproximar"><img src="icones/mesa-zoom-in.svg" alt=""></button><button type="button" data-view="zoomOut" title="Afastar" aria-label="Afastar"><img src="icones/mesa-zoom-out.svg" alt=""></button><button type="button" data-view="grid" title="Alternar linhas da grade" aria-label="Alternar linhas da grade"><img src="icones/mesa-grid.svg" alt=""></button><button type="button" data-view="wire" title="Alternar visualização em arame" aria-label="Alternar visualização em arame"><img src="icones/mesa-wire.svg" alt=""></button><button type="button" data-view="panel" title="Recolher ou abrir painel lateral" aria-label="Recolher ou abrir painel lateral"><img src="icones/mesa-panel.svg" alt=""></button><button type="button" data-view="fullscreen" title="Tela cheia" aria-label="Tela cheia"><img src="icones/mesa-fullscreen.svg" alt=""></button></div>
+      <div id="falha3d" role="alert" hidden></div>
+      <div id="painelGizmo" class="flutua" hidden></div>
+
+      <!-- Visualização -->
+      <div id="legenda" class="flutua" hidden>
+        <div class="leg-topo">
+          <select id="tipoVista">
+            <option value="tipo">Tipo de recurso</option>
+            <option value="altura">Altura (mm)</option>
+            <option value="largura">Largura (mm)</option>
+            <option value="velocidade">Velocidade (mm/s)</option>
+            <option value="ventoinha">Velocidade da ventoinha (%)</option>
+            <option value="temperatura">Temperatura (°C)</option>
+            <option value="fluxo">Fluxo volumétrico (mm³/s)</option>
+            <option value="tempoCamada">Tempo da camada (s)</option>
+            <option value="conferencia">Conferência (teste de inversão)</option>
+          </select>
+        </div>
+        <div id="legItens"></div>
+        <div id="legTempo"></div>
+        <details id="legMostrar" open>
+          <summary>Mostrar</summary>
+          <label><input type="checkbox" data-mostrar="deslocamento"><img src="icones/legend_travel.svg" alt="">Deslocamento</label>
+          <label><input type="checkbox" data-mostrar="retracoes"><img src="icones/legend_retract.svg" alt="">Retrações</label>
+          <label><input type="checkbox" data-mostrar="retornos"><img src="icones/legend_deretract.svg" alt="">Retorno da retração</label>
+          <label><input type="checkbox" data-mostrar="costuras"><img src="icones/legend_seams.svg" alt="">Costuras</label>
+          <label><input type="checkbox" data-mostrar="cascas"><img src="icones/legend_shells.svg" alt="">Cascas (a peça)</label>
+          <label><input type="checkbox" data-mostrar="bico" checked><img src="icones/legend_toolmarker.svg" alt="">Marcador da ferramenta</label>
+        </details>
+      </div>
+      <div id="reguaCamadas" hidden>
+        <div class="rc-rot" id="rcTopo">0</div>
+        <input type="range" id="camAlta" orient="vertical" min="0" max="0" value="0">
+        <input type="range" id="camBaixa" orient="vertical" min="0" max="0" value="0">
+        <div class="rc-rot" id="rcBase">0</div>
+      </div>
+      <div id="reguaMov" hidden>
+        <input type="range" id="movFim" min="0" max="0" value="0">
+        <span id="movRot"></span>
+      </div>
+      <div id="avisoVista" class="flutua" hidden></div>
+      <div id="dica3d">Botão esquerdo: escolher e arrastar a peça · direito: girar a vista · rodinha: aproximar · meio: arrastar a vista</div>
+    </div>
+
+    <!-- ======================== BARRA LATERAL DIREITA ======================== -->
+    <aside id="lateral">
+      <div class="lado-bloco" id="blocoPerfis">
+        <div class="perfil-linha"><label>Config. de impressão</label><select id="selImpressao"></select><button class="cog" data-ir="cfg-impressao" title="Abrir as configurações"><img src="icones/cog.svg" alt=""></button></div>
+        <div class="perfil-linha"><label>Filamento</label><select id="selFilamento"></select><button class="cog" data-ir="cfg-filamento"><img src="icones/cog.svg" alt=""></button></div>
+        <div class="perfil-linha"><label>Impressora</label><select id="selImpressora"></select><button class="cog" data-ir="cfg-impressora"><img src="icones/cog.svg" alt=""></button></div>
+        <div class="perfil-linha curto"><label>Suportes</label><select id="rapSuporte"><option value="nenhum">Nenhum</option><option value="mesa">Suportes somente na mesa de impressão</option><option value="todo">Em toda parte</option></select></div>
+        <div class="perfil-linha curto"><label>Preenchimento</label><select id="rapPreench"></select><label class="chk"><input type="checkbox" id="rapAba"> Aba</label></div>
+      </div>
+
+      <div class="lado-bloco" id="blocoObjetos">
+        <table id="listaObj"><thead><tr><th>Nome</th><th class="ed">Edição</th></tr></thead><tbody></tbody></table>
+      </div>
+
+      <div class="lado-bloco" id="blocoManip" hidden>
+        <h4>Manipulação de objetos</h4>
+        <table class="manip">
+          <tr><th></th><th class="x">X</th><th class="y">Y</th><th class="z">Z</th><th></th></tr>
+          <tr><td>Posição</td><td><input data-m="px"></td><td><input data-m="py"></td><td><input data-m="pz"></td><td>mm</td></tr>
+          <tr><td>Rotação</td><td><input data-m="rx"></td><td><input data-m="ry"></td><td><input data-m="rz"></td><td>°</td></tr>
+          <tr><td>Fator de escala</td><td><input data-m="ex"></td><td><input data-m="ey"></td><td><input data-m="ez"></td><td>%</td></tr>
+          <tr><td>Tamanho</td><td><input data-m="tx"></td><td><input data-m="ty"></td><td><input data-m="tz"></td><td>mm</td></tr>
+        </table>
+        <label class="chk"><input type="checkbox" id="escalaUniforme" checked> escala uniforme (cadeado)</label>
+        <button id="btReferenceScale" class="bt-pequeno">Redimensionar todos por referência (cm)</button><button id="btDeleteParts" class="bt-pequeno">Selecionar / excluir partes</button><button id="btDeitar" class="bt-pequeno" title="Volta a rotação para zero e põe na mesa">Zerar rotação</button>
+      </div>
+
+      <div class="lado-bloco" id="blocoInfo" hidden>
+        <h4><img src="icones/info.svg" alt=""> Informação</h4>
+        <dl id="infoObj"></dl>
+      </div>
+
+      <div class="lado-bloco" id="blocoFatiado" hidden>
+        <h4>Informações fatiadas</h4>
+        <dl id="infoFatiado"></dl>
+        <div id="conferenciaResumo"></div>
+      </div>
+
+      <div id="blocoBotoes">
+        <label>Motor <select id="motorFatiar"><option value="auto">Automático / SCAN3D se disponível</option><option value="prusa">PrusaSlicer instalado — G-code revisável</option><option value="local">Local simples (prévia)</option><option value="avancado">Local avançado — paredes, preenchimentos e suportes (prévia)</option></select></label><p id="previewWarning" hidden style="color:#ffc55e">SIMULAÇÃO — NÃO IMPRIMIR. Exportação e envio bloqueados.</p>
+        <details id="infillLocal" hidden><summary>Preenchimentos locais experimentais</summary>
+          <label>Padrão <select id="infillPattern"><option value="perfil">Usar padrão do perfil</option><option value="linhas">Linhas alternadas</option><option value="direcional">Linhas direcionais</option><option value="grade">Grade</option><option value="triangulos">Triângulos</option><option value="giroide">Gyroid (seção nodal 3D)</option><option value="colmeia">Honeycomb (2D)</option><option value="voronoi">Voronoi (2D)</option><option value="concentrico">Concêntrico</option></select></label>
+          <label>Semente Voronoi <input id="infillSeed" type="number" min="0" max="2147483647" step="1" value="42"></label>
+          <p>Usa a densidade (%) do perfil. A 100% usa linhas. Densidade estimada não é resistência; apenas simulação.</p>
+          <button id="designInfill" type="button">Desenhar padrões / regiões</button><div id="infillReport" role="status"></div>
+        </details>
+        <details id="suporteLocal" hidden><summary>Suportes locais experimentais</summary>
+          <label>Tipo <select id="supportMode"><option value="off">Desativado</option><option value="normal">Convencional</option><option value="ramificado">Ramificado (protótipo)</option></select></label>
+          <label>Ângulo mínimo a partir da horizontal (°) <input id="supportAngle" type="number" min="5" max="90" value="45"></label>
+          <label>Densidade (%) <input id="supportDensity" type="number" min="5" max="100" value="20"></label>
+          <label>Folga XY (mm) <input id="supportXY" type="number" min="0" max="5" step="0.05" value="0.3"></label>
+          <label>Folga Z (mm) <input id="supportZ" type="number" min="0" max="5" step="0.05" value="0.2"></label>
+          <label>Camadas de interface <input id="supportInterface" type="number" min="0" max="10" value="2"></label>
+          <label>Ângulo de ramo (° da vertical) <input id="supportBranch" type="number" min="0" max="45" value="25"></label>
+          <p>Somente ancoragem na mesa. Os controles acima substituem as opções de suporte do perfil apenas no motor local avançado. Sem validação física.</p>
+        </details>
+        <button id="btFatiar" class="laranja"><img src="icones/slice_all.svg" alt="">Fatiar agora</button>
+        <div id="botoesSaida" hidden>
+          <button id="btExportar"><img src="icones/export_gcode.svg" alt="">Exportar G-code</button>
+          <button id="btCartao" title="Gravar o G-code no cartão SD da impressora"><img src="icones/export_to_sd.svg" alt="">Cartão SD</button>
+          <button id="btEnviar"><img src="icones/printer.svg" alt="">Enviar para a impressora</button>
+        </div>
+        <div id="progresso" hidden><div></div><span></span></div>
+      </div>
+    </aside>
+  </section>
+
+  <!-- ======================== CONFIGURAÇÕES (3 abas, mesmas páginas do PrusaSlicer) ======================== -->
+  <section id="telaCfg" hidden>
+    <div id="cfgTopo">
+      <img id="cfgIcone" src="icones/cog.svg" alt="">
+      <select id="cfgPreset"></select>
+      <button id="cfgSalvar" class="bt-pequeno" title="Guardar estes valores como um perfil seu">Salvar perfil</button>
+      <button id="cfgDescartar" class="bt-pequeno" title="Voltar aos valores do perfil">Descartar mudanças</button>
+      <span id="cfgEstado"></span>
+      <input id="cfgBusca" placeholder="Buscar uma configuração…">
+    </div>
+    <div id="cfgCorpo">
+      <ul id="cfgPaginas"></ul>
+      <div id="cfgConteudo"></div>
+    </div>
+  </section>
+</main>
+
+<div id="modal" hidden><div class="modal-caixa"><header><h3></h3><button class="fechar" title="Fechar (Esc)">×</button></header><div class="modal-corpo"></div></div></div>
+<div id="aviso" hidden></div>
+<input type="file" id="arquivoEntrada" accept=".stl,.obj,.3mf,.gcode" multiple hidden>
+
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
+<dialog id="infillDesigner" style="width:min(1000px,95vw);max-height:90vh;overflow:auto;background:#081525;color:#defaff;border:1px solid #20c9ff;border-radius:12px">
+<style>#infillDesigner .designer-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}#infillDesigner canvas{width:100%;max-width:360px;aspect-ratio:1;touch-action:none;border:1px solid #20c9ff;display:block}#infillDesigner label{display:inline-flex;gap:6px;align-items:center;margin:4px}#infillDesigner input[type=number]{width:75px}#infillDesigner button{margin:4px}#infillDesigner ::backdrop{background:#0009}@media(max-width:700px){#infillDesigner .designer-grid{grid-template-columns:1fr}}</style>
+<h2>Editor de preenchimentos e regiões <button id="designerClose" type="button">Fechar</button></h2><p>Prévia experimental. Desenhe o motivo de uma célula repetida. Os volumes modificam apenas o interior esparso, em coordenadas absolutas da mesa; a última região prevalece.</p>
+<div class="designer-grid"><section><h3>Biblioteca de desenhos</h3><label>Editar <select id="tileList"></select></label><label>Nome <input id="tileName" maxlength="80"></label><label>Passo a 20% (mm) <input id="tilePitch" type="number" min="0.5" max="200" step="0.5" value="10"></label><canvas id="tileCanvas" width="360" height="360" aria-label="Desenhe traços do padrão"></canvas><button id="tileUndo">Desfazer traço</button><button id="tileClear">Limpar desenho</button><button id="tileSave">Salvar desenho</button><button id="tileDelete">Excluir desenho salvo</button><p>As bordas opostas da célula se repetem. O passo muda com a densidade; a ocupação real depende do desenho.</p></section>
+<section><h3>Regiões na mesa (vista superior)</h3><canvas id="regionCanvas" width="360" height="360" aria-label="Arraste para selecionar região XY"></canvas><p>Caixas cinza: objetos. Branco: seleção. Arraste retângulos/elipses ou clique os vértices do polígono. Ajuste a altura Z.</p><label>Forma <select id="regionShape"><option value="retangulo">Retângulo</option><option value="elipse">Elipse</option><option value="poligono">Polígono livre</option></select></label><button id="regionClearPoints">Limpar vértices</button>
+<label>X mín <input id="rx0" type="number" step="0.1"></label><label>Y mín <input id="ry0" type="number" step="0.1"></label><label>Z mín <input id="rz0" type="number" step="0.1"></label><label>X máx <input id="rx1" type="number" step="0.1"></label><label>Y máx <input id="ry1" type="number" step="0.1"></label><label>Z máx <input id="rz1" type="number" step="0.1"></label><br><label>Padrão <select id="regionPattern"></select></label><label>Densidade % <input id="regionDensity" type="number" min="0" max="100" value="25"></label><label>Ângulo ° <input id="regionAngle" type="number" min="-360" max="360" value="0"></label><button id="alignRegion">Alinhar linhas à carga XY</button><button id="regionSave">Adicionar região</button><button id="regionNew">Nova região</button><div id="regionList"></div></section></div>
+<hr><label>Rotação do preenchimento global ° <input id="globalAngle" type="number" min="-360" max="360"></label><label>Direção de carga XY ° <input id="loadAngle" type="number" min="-360" max="360"></label><p>O relatório mede alinhamento geométrico, não resistência estrutural. Salvo no navegador local; os volumes não acompanham automaticamente objetos movidos.</p></dialog>
+<script>window.MESA3D_READY=false;window.addEventListener('DOMContentLoaded',()=>{const show=()=>{if(window.MESA3D_READY)return;const e=document.getElementById('falha3d');e.hidden=false;e.textContent='Bancada 3D não inicializou. Verifique WebGL e os arquivos do programa. Recarregue a página ou consulte o console (F12).';};setTimeout(show,10000);window.addEventListener('unhandledrejection',event=>{if(!window.MESA3D_READY)show();});});</script><script type="module" src="app.js"></script>
+<script src="tour.js"></script>
+<script src="continuidade.js" defer></script>
+<script>if(window.MESA_PREVIEW)document.getElementById("installLocal").onclick=()=>{if(window.parent!==window)window.parent.document.getElementById("download").click();else location.href="../../index.html"};</script></body>
+</html>

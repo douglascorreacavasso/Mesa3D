@@ -1,0 +1,53 @@
+name: Mesa 3D - homologacao de instalacao (manual)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Injeção de falhas e integridade
+        run: |
+          python DISTRIBUICAO/stress_startup.py
+          python DISTRIBUICAO/test_package.py
+      - name: Windows - instalar e testar executável
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $tokens=$null; $errors=$null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'DISTRIBUICAO/install.ps1').Path,[ref]$tokens,[ref]$errors) | Out-Null
+          if ($errors.Count) { throw ($errors | Out-String) }
+          $p=Start-Process -FilePath (Resolve-Path 'Mesa3D.exe') -ArgumentList '--silent' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { Get-Content "$env:LOCALAPPDATA\Mesa3D\mesa3d-instalacao.log"; exit 1 }
+          $p=Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Mesa3D\Mesa3D.exe" -ArgumentList '--check' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { exit 1 }
+          $p=Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Mesa3D\Mesa3D.exe" -ArgumentList '--no-ui' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Linux - instalar DEB e inicializar
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get install -y ./downloads/Mesa3D-Linux.deb
+          /opt/mesa3d/launch.sh --check
+          /opt/mesa3d/launch.sh --no-ui
+      - name: macOS - instalar bundle e inicializar
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/mesa3d"
+          ditto -x -k downloads/Mesa3D-macOS.zip "$RUNNER_TEMP/mesa3d"
+          MESA3D_NO_UI=1 bash "$RUNNER_TEMP/mesa3d/Instalar Mesa 3D.command"
+          "$HOME/Applications/Mesa 3D.app/Contents/MacOS/Mesa3D" --check
+          "$HOME/Applications/Mesa 3D.app/Contents/MacOS/Mesa3D" --no-ui
+      - name: Health check e encerramento seguro (sem impressora)
+        run: python DISTRIBUICAO/native_health.py

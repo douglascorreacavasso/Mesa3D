@@ -1,0 +1,236 @@
+[
+  {
+    "nome": "Moonraker VS Code",
+    "funcao": "Monitoramento múltiplo, bancada 3D, macros",
+    "url": "https://marketplace.visualstudio.com/items?itemName=mfoxx.vscode-moonraker",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "Auto Build Marlin",
+    "funcao": "Compilação e instalação de firmware",
+    "url": "https://marlinfw.org/docs/basics/auto_build_marlin.html",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "FDM Monster",
+    "funcao": "Frota multimarcas e impressão em lote",
+    "url": "https://github.com/fdm-monster/fdm-monster",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "OctoFarm",
+    "funcao": "Frota OctoPrint",
+    "url": "https://github.com/OctoFarm/OctoFarm",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "OctoPrint",
+    "funcao": "REST, trabalhos, arquivos e telemetria",
+    "url": "https://docs.octoprint.org/en/main/api/",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "Moonraker",
+    "funcao": "JSON-RPC, REST, objetos e eventos",
+    "url": "https://moonraker.readthedocs.io/en/latest/external_api/printer/",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "Moonraker rollback",
+    "funcao": "Atualizações e recuperação de componentes",
+    "url": "https://moonraker.readthedocs.io/en/latest/external_api/update_manager/",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "SimplyPrint",
+    "funcao": "API REST e OAuth2; acesso conforme plano",
+    "url": "https://apidocs.simplyprint.io/",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "Print Farm Manager",
+    "funcao": "Integração local multimarcas",
+    "url": "https://github.com/joeltelling/print-farm-manager",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "Klipper",
+    "funcao": "Instalação e identificação de placas",
+    "url": "https://www.klipper3d.org/Installation",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "Duet RepRapFirmware",
+    "funcao": "Eixos adicionais e cinemática",
+    "url": "https://docs.duet3d.com/User_manual/Reference/Gcodes/M584",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "Duet HTTP",
+    "funcao": "API e modelo de objetos",
+    "url": "https://github.com/Duet3D/RepRapFirmware/wiki/HTTP-requests",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "Repetier",
+    "funcao": "API de gerenciamento",
+    "url": "https://www.repetier-server.com/manuals/programming/API/index.html",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "Klipper Bed Mesh",
+    "funcao": "Mapeamento da bancada",
+    "url": "https://www.klipper3d.org/Bed_Mesh.html",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "Klipper Eddy Probe",
+    "funcao": "Escaneamento indutivo",
+    "url": "https://www.klipper3d.org/Eddy_Probe.html",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "FullControl",
+    "funcao": "Trajetórias matemáticas não planares",
+    "url": "https://fullcontrolgcode.com/software",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "OrcaSlicer Belt",
+    "funcao": "Fatiamento inclinado experimental",
+    "url": "https://github.com/OrcaSlicer/OrcaSlicer/wiki/belt_printing",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "Blackbelt",
+    "funcao": "Máquina de esteira",
+    "url": "https://blackbelt-3d.com/the-blackbelt-3d-printer/",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "BabyBelt Pro",
+    "funcao": "Hardware de esteira",
+    "url": "https://github.com/robmink/babybeltpro",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "Pesquisa rotativa",
+    "funcao": "Fatiamento cilíndrico e mandril",
+    "url": "https://www.sciencedirect.com/science/article/pii/S2772810226000024",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "Pesquisa conformal",
+    "funcao": "Deposição rotativa quatro eixos",
+    "url": "https://onlinelibrary.wiley.com/doi/full/10.1002/mame.70260",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "Kiln",
+    "funcao": "Agentes e conectores de impressão",
+    "url": "https://github.com/codeofaxel/Kiln",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "Bambu MCP",
+    "funcao": "Referência comunitária LAN MQTT/FTPS",
+    "url": "https://github.com/synman/bambu-mcp",
+    "estado": "referência pesquisada; implementação/licença a validar"
+  },
+  {
+    "nome": "Prusa Knowledge Base — Primeira camada não adere",
+    "funcao": "Referência de diagnóstico FDM",
+    "url": "https://help.prusa3d.com/article/first-layer-issues_1804",
+    "estado": "Consultada; regras próprias consultivas; nenhum código copiado",
+    "categoria": "diagnostico",
+    "versao": "documentação web",
+    "licenca": "não verificada; somente referência",
+    "verificado": "2026-12-09",
+    "integracao": "hipóteses por evidências; não executa comandos",
+    "validacao": "testes sintéticos; sem homologação física"
+  },
+  {
+    "nome": "Prusa Knowledge Base — Subextrusão",
+    "funcao": "Referência de diagnóstico FDM",
+    "url": "https://help.prusa3d.com/article/under-extrusion_2007",
+    "estado": "Consultada; regras próprias consultivas; nenhum código copiado",
+    "categoria": "diagnostico",
+    "versao": "documentação web",
+    "licenca": "não verificada; somente referência",
+    "verificado": "2026-12-09",
+    "integracao": "hipóteses por evidências; não executa comandos",
+    "validacao": "testes sintéticos; sem homologação física"
+  },
+  {
+    "nome": "Prusa Knowledge Base — Deslocamento de camadas",
+    "funcao": "Referência de diagnóstico FDM",
+    "url": "https://help.prusa3d.com/article/layer-shifting_2020",
+    "estado": "Consultada; regras próprias consultivas; nenhum código copiado",
+    "categoria": "diagnostico",
+    "versao": "documentação web",
+    "licenca": "não verificada; somente referência",
+    "verificado": "2026-12-09",
+    "integracao": "hipóteses por evidências; não executa comandos",
+    "validacao": "testes sintéticos; sem homologação física"
+  },
+  {
+    "nome": "Prusa Knowledge Base — Fios entre peças",
+    "funcao": "Referência de diagnóstico FDM",
+    "url": "https://help.prusa3d.com/article/stringing-and-oozing_1805",
+    "estado": "Consultada; regras próprias consultivas; nenhum código copiado",
+    "categoria": "diagnostico",
+    "versao": "documentação web",
+    "licenca": "não verificada; somente referência",
+    "verificado": "2026-12-09",
+    "integracao": "hipóteses por evidências; não executa comandos",
+    "validacao": "testes sintéticos; sem homologação física"
+  },
+  {
+    "nome": "Prusa Knowledge Base — Separação de camadas",
+    "funcao": "Referência de diagnóstico FDM",
+    "url": "https://help.prusa3d.com/article/layer-separation-and-splitting-fdm_1806",
+    "estado": "Consultada; regras próprias consultivas; nenhum código copiado",
+    "categoria": "diagnostico",
+    "versao": "documentação web",
+    "licenca": "não verificada; somente referência",
+    "verificado": "2026-12-09",
+    "integracao": "hipóteses por evidências; não executa comandos",
+    "validacao": "testes sintéticos; sem homologação física"
+  },
+  {
+    "nome": "Prusa — padrões de preenchimento",
+    "funcao": "Catálogo de preenchimentos, referência funcional",
+    "url": "https://help.prusa3d.com/article/infill-patterns_177130",
+    "estado": "referência conceitual, sem cópia de código"
+  },
+  {
+    "nome": "Shapely — Voronoi",
+    "funcao": "Diagrama celular 2D; API geométrica",
+    "url": "https://shapely.readthedocs.io/en/stable/reference/shapely.voronoi_polygons.html",
+    "estado": "biblioteca opcional, BSD-3-Clause; operação via shapely.ops.voronoi_diagram"
+  },
+  {
+    "nome": "CGAL Polygon Mesh Repair",
+    "funcao": "Referência conceitual para topologia, orientação, fechamento e limites de reparação",
+    "url": "https://doc.cgal.org/latest/PMP_Mesh_repair/",
+    "estado": "Referência consultada; nenhum código incorporado"
+  },
+  {
+    "nome": "Moonraker Printer Objects (telemetria)",
+    "funcao": "Inventário e consulta de sensores de Klipper",
+    "url": "https://moonraker.readthedocs.io/en/latest/printer_objects/",
+    "estado": "API estudada; adaptador somente leitura testado com mocks; equipamento não homologado"
+  },
+  {
+    "nome": "OctoPrint Printer Operations",
+    "funcao": "Temperatura e estado de impressora",
+    "url": "https://docs.octoprint.org/en/main/api/printer.html",
+    "estado": "API estudada; adaptador somente leitura testado com mocks"
+  },
+  {
+    "nome": "PrusaLink OpenAPI",
+    "funcao": "Estado, temperaturas e ventiladores reportados",
+    "url": "https://github.com/prusa3d/Prusa-Link-Web/blob/master/spec/openapi.yaml",
+    "estado": "API estudada; adaptador somente leitura testado com mocks; Digest pendente"
+  }
+]

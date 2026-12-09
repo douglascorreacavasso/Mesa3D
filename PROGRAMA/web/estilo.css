@@ -1,0 +1,246 @@
+/* Mesa 3D: azul elétrico e verde neon. */
+:root {
+  --fundo: #081525; --painel: #102337; --painel2: #17334a; --borda: #28536b; --texto: #e0f5ff; --texto2: #a0c4d7; --texto3: #80a8bd;
+  --laranja: #20c9ff; --laranja2: #079bd3; --foco: #38ff9c; --ok: #38ff9c; --alerta: #d6a85a; --erro: #d27171;
+  --simples: #7cb867; --avancado: #d8c25a; --especialista: #d27a6a;
+  --x: #d86a6a; --y: #73b86f; --z: #6c8fd6;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--fundo); color: var(--texto); font: 13.5px/1.4 "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+
+/* ---------- topo: abas (Preparar / Visualização / Configurações), modos e extras ---------- */
+#topo { height: 40px; display: flex; align-items: stretch; gap: 6px; background: #071321; border-bottom: 1px solid var(--borda); padding: 0 8px; position: relative; z-index: 20; }
+#topo .logo { width: 24px; align-self: center; opacity: .9; }
+#abas { display: flex; }
+#abas button { display: flex; align-items: center; gap: 7px; background: none; border: 0; border-bottom: 3px solid transparent; padding: 0 14px; color: var(--texto2); }
+#abas button img { width: 18px; height: 18px; }
+#abas button:hover { color: var(--texto); background: #102a3c; }
+#abas button.ativa { color: var(--texto); border-bottom-color: var(--laranja); background: #102a3c; }
+#modos { display: flex; align-items: center; gap: 2px; margin-left: 12px; }
+#modos button { display: flex; align-items: center; gap: 6px; background: none; border: 1px solid transparent; border-radius: 6px; padding: 4px 9px; color: var(--texto2); }
+#modos button.ativo { border-color: var(--borda); color: var(--texto); background: var(--painel); }
+.bola { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.bola.simples { background: var(--simples); } .bola.avancado { background: var(--avancado); } .bola.especialista { background: var(--especialista); }
+#topoDir { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.bt-topo { background: var(--painel); border: 1px solid var(--borda); border-radius: 6px; padding: 5px 11px; }
+.bt-topo:hover { border-color: var(--foco); }
+#btExtras { border-color: #236481; }
+.menu { position: absolute; right: 150px; top: 38px; width: 360px; background: var(--painel); border: 1px solid var(--borda); border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.45); padding: 6px; z-index: 50; }
+.menu button { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; }
+.menu button:hover { background: var(--painel2); }
+.menu small { display: block; color: var(--texto2); font-size: 12px; }
+
+main { position: absolute; top: 40px; left: 0; right: 0; bottom: 0; }
+#telaMesa { position: absolute; inset: 0; display: flex; }
+#vista { position: relative; flex: 1; min-width: 0; overflow: hidden; background: linear-gradient(#15334c, #0a1b2e); }
+#tela3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+#dica3d { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); font-size: 12px; color: var(--texto3); pointer-events: none; white-space: nowrap; }
+
+/* ---------- barras de ferramentas por cima do 3D ---------- */
+.barra { position: absolute; display: flex; gap: 2px; background: rgba(8,21,37,.88); border: 1px solid #28536b; border-radius: 8px; padding: 4px; z-index: 5; }
+#barraTopo { top: 8px; left: 50%; transform: translateX(-50%); }
+.barra.vertical { flex-direction: column; top: 50%; left: 8px; transform: translateY(-50%); }
+.barra button { width: 38px; height: 38px; display: grid; place-items: center; background: none; border: 1px solid transparent; border-radius: 6px; padding: 0; }
+.barra button img { width: 26px; height: 26px; }
+.barra button:hover { background: #3a3c42; }
+.barra button.ativo { background: #123e4c; border-color: var(--laranja2); }
+.barra button:disabled { opacity: .35; cursor: default; background: none; }
+.barra .sep { width: 1px; background: #4a4c52; margin: 4px 3px; }
+.flutua { position: absolute; background: rgba(34,35,39,.94); border: 1px solid #44464c; border-radius: 8px; z-index: 6; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+#painelGizmo { left: 62px; top: 50%; transform: translateY(-50%); padding: 10px 12px; min-width: 250px; max-width: 320px; }
+#painelGizmo h5 { margin: 0 0 6px; font-size: 13.5px; }
+#painelGizmo p { margin: 4px 0; color: var(--texto2); font-size: 12.5px; }
+#painelGizmo .linha { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+#painelGizmo input[type=number], #painelGizmo input[type=text] { width: 80px; }
+#painelGizmo input[type=range] { flex: 1; }
+
+/* ---------- visualização: legenda, réguas ---------- */
+#legenda { left: 8px; top: 8px; width: 285px; padding: 8px 10px; max-height: calc(100% - 16px); overflow: auto; }
+#legenda select { width: 100%; }
+#legItens { margin: 6px 0; }
+.leg-item { display: grid; grid-template-columns: 16px 1fr auto auto; gap: 6px; align-items: center; padding: 2px 4px; border-radius: 4px; cursor: pointer; font-size: 12.5px; }
+.leg-item:hover { background: #3a3c42; }
+.leg-item.desligado { opacity: .38; }
+.leg-item i { width: 14px; height: 14px; border-radius: 3px; display: inline-block; border: 1px solid rgba(0,0,0,.4); }
+.leg-item .t, .leg-item .p { color: var(--texto2); font-variant-numeric: tabular-nums; }
+.leg-grad { display: grid; grid-template-columns: 16px 1fr; gap: 6px; font-size: 12.5px; align-items: center; }
+#legTempo { border-top: 1px solid var(--borda); padding-top: 6px; font-size: 12.5px; color: var(--texto2); }
+#legMostrar { margin-top: 6px; border-top: 1px solid var(--borda); padding-top: 4px; }
+#legMostrar summary { cursor: pointer; color: var(--texto2); }
+#legMostrar label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 2px 0; }
+#legMostrar img { width: 16px; height: 16px; }
+#reguaCamadas { position: absolute; right: 10px; top: 40px; bottom: 60px; width: 58px; display: flex; flex-direction: column; align-items: center; z-index: 6; }
+#reguaCamadas input { flex: 1; writing-mode: vertical-lr; direction: rtl; width: 22px; margin: 0; accent-color: var(--laranja); }
+#reguaCamadas #camBaixa { position: absolute; top: 26px; bottom: 26px; opacity: .65; accent-color: #8aa0c8; }
+#reguaCamadas #camAlta { position: absolute; top: 26px; bottom: 26px; }
+#reguaCamadas input::-webkit-slider-runnable-track { background: transparent; }
+.rc-rot { background: rgba(34,35,39,.94); border: 1px solid #44464c; border-radius: 5px; padding: 1px 5px; font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#rcTopo { position: absolute; top: 0; } #rcBase { position: absolute; bottom: 0; }
+#reguaMov { position: absolute; left: 310px; right: 80px; bottom: 30px; display: flex; gap: 10px; align-items: center; z-index: 6; }
+#reguaMov input { flex: 1; accent-color: var(--laranja); }
+#movRot { font-size: 12px; color: var(--texto2); min-width: 150px; font-variant-numeric: tabular-nums; }
+#avisoVista { left: 50%; top: 56px; transform: translateX(-50%); padding: 6px 12px; font-size: 12.5px; }
+
+/* ---------- lateral direita ---------- */
+#lateral { width: 380px; flex: none; background: var(--painel); border-left: 1px solid var(--borda); display: flex; flex-direction: column; overflow: hidden; }
+.lado-bloco { padding: 8px 10px; border-bottom: 1px solid var(--borda); }
+.lado-bloco h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.lado-bloco h4 img { width: 16px; }
+.perfil-linha { display: grid; grid-template-columns: 112px 1fr 26px; gap: 6px; align-items: center; margin: 3px 0; }
+.perfil-linha.curto { grid-template-columns: 112px 1fr auto; }
+.perfil-linha label { color: var(--texto2); font-size: 12.5px; }
+.perfil-linha .chk { color: var(--texto); }
+.cog { width: 26px; height: 26px; padding: 2px; background: none; border: 1px solid transparent; border-radius: 5px; }
+.cog:hover { border-color: var(--borda); }
+.cog img { width: 18px; }
+select, input[type=text], input:not([type]), input[type=number] { background: #1f2023; border: 1px solid var(--borda); border-radius: 5px; padding: 3px 6px; min-width: 0; }
+select:focus, input:focus { outline: 1px solid var(--foco); }
+select.modificado, input.modificado { border-color: #8a6a3c; }
+#blocoObjetos { flex: 1; min-height: 90px; overflow: auto; }
+#listaObj { width: 100%; border-collapse: collapse; font-size: 13px; }
+#listaObj th { text-align: left; font-weight: 500; color: var(--texto2); border-bottom: 1px solid var(--borda); padding: 3px 4px; }
+#listaObj th.ed { width: 70px; }
+#listaObj td { padding: 3px 4px; border-bottom: 1px solid #36383d; cursor: pointer; }
+#listaObj tr.sel td { background: #123e4c; }
+#listaObj tr.inst td:first-child { padding-left: 22px; color: var(--texto2); }
+#listaObj tr.fora td:first-child { color: var(--erro); }
+#listaObj .ed button { background: none; border: 0; padding: 0 3px; color: var(--texto2); }
+#listaObj .vazio { color: var(--texto3); cursor: default; padding: 14px 4px; }
+table.manip { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+table.manip th { font-weight: 600; }
+table.manip th.x { color: var(--x); } table.manip th.y { color: var(--y); } table.manip th.z { color: var(--z); }
+table.manip td { padding: 2px; color: var(--texto2); }
+table.manip input { width: 100%; text-align: right; }
+.chk { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--texto2); margin-top: 4px; }
+.bt-pequeno { background: var(--painel2); border: 1px solid var(--borda); border-radius: 5px; padding: 3px 9px; font-size: 12.5px; }
+.bt-pequeno:hover { border-color: var(--foco); }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; font-size: 12.5px; }
+dt { color: var(--texto2); } dd { margin: 0; font-variant-numeric: tabular-nums; }
+dd.ok { color: var(--ok); } dd.alerta { color: var(--alerta); } dd.erro { color: var(--erro); }
+#conferenciaResumo { margin-top: 6px; font-size: 12.5px; }
+#conferenciaResumo .nota { color: var(--texto2); }
+#blocoBotoes { padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+#blocoBotoes button { display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 6px; padding: 9px; border: 1px solid var(--borda); background: var(--painel2); }
+#blocoBotoes button img { width: 20px; }
+#blocoBotoes button.laranja { background: var(--laranja2); border-color: var(--laranja); color: #fff; font-weight: 600; font-size: 14.5px; }
+#blocoBotoes button.laranja:hover { background: var(--laranja); }
+#blocoBotoes button:disabled { opacity: .5; cursor: default; }
+#botoesSaida { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+#botoesSaida #btEnviar { grid-column: 1 / span 2; }
+#progresso { height: 18px; background: #1f2023; border-radius: 9px; position: relative; overflow: hidden; }
+#progresso div { position: absolute; inset: 0 auto 0 0; width: 0; background: #7a4a2a; transition: width .3s; }
+#progresso span { position: relative; display: block; text-align: center; font-size: 12px; line-height: 18px; }
+
+/* ---------- configurações ---------- */
+#telaCfg { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--fundo); }
+#cfgTopo { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--borda); background: var(--painel); }
+#cfgTopo img { width: 22px; }
+#cfgPreset { min-width: 330px; }
+#cfgEstado { color: var(--alerta); font-size: 12.5px; }
+#cfgBusca { margin-left: auto; width: 260px; }
+#cfgCorpo { flex: 1; display: flex; min-height: 0; }
+#cfgPaginas { list-style: none; margin: 0; padding: 6px 0; width: 230px; border-right: 1px solid var(--borda); background: var(--painel); overflow: auto; }
+#cfgPaginas li { display: flex; align-items: center; gap: 8px; padding: 6px 14px; cursor: pointer; color: var(--texto2); }
+#cfgPaginas li img { width: 18px; }
+#cfgPaginas li:hover { color: var(--texto); }
+#cfgPaginas li.ativa { color: var(--texto); background: #3a3027; box-shadow: inset 3px 0 0 var(--laranja); }
+#cfgConteudo { flex: 1; overflow: auto; padding: 10px 18px 40px; }
+fieldset.grupo { border: 1px solid var(--borda); border-radius: 7px; margin: 0 0 12px; padding: 6px 12px 10px; max-width: 900px; }
+fieldset.grupo legend { color: var(--texto); font-weight: 600; padding: 0 6px; }
+.opc { display: grid; grid-template-columns: 14px 300px 170px auto; gap: 8px; align-items: center; padding: 3px 0; }
+.opc .bola { width: 9px; height: 9px; }
+.opc label { color: var(--texto2); }
+.opc.modificada label { color: var(--alerta); }
+.opc .unid { color: var(--texto3); font-size: 12px; }
+.opc input[type=checkbox] { justify-self: start; width: 16px; height: 16px; accent-color: var(--laranja); }
+.opc .nota-motor { grid-column: 2 / span 3; color: var(--texto3); font-size: 12px; margin-top: -2px; }
+.opc.achada { background: #3a3027; border-radius: 4px; }
+textarea.gcode { width: 100%; min-height: 160px; background: #1f2023; border: 1px solid var(--borda); border-radius: 5px; color: var(--texto2); font: 12px/1.4 Consolas, monospace; }
+
+/* ---------- janela (modal) e avisos ---------- */
+#modal { position: fixed; inset: 0; background: rgba(10,10,12,.55); z-index: 100; display: grid; place-items: center; }
+.modal-caixa { width: min(760px, calc(100vw - 40px)); max-height: calc(100vh - 60px); display: flex; flex-direction: column; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+.modal-caixa header { display: flex; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--borda); }
+.modal-caixa h3 { margin: 0; font-size: 15px; flex: 1; }
+.modal-caixa .fechar { background: none; border: 0; font-size: 22px; color: var(--texto2); line-height: 1; }
+.modal-corpo { padding: 12px 16px 16px; overflow: auto; }
+.modal-corpo p { margin: 6px 0; }
+.modal-corpo .nota { color: var(--texto2); font-size: 12.5px; }
+.modal-corpo table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.modal-corpo th, .modal-corpo td { border-bottom: 1px solid var(--borda); padding: 4px 6px; text-align: left; }
+.modal-corpo td.num, .modal-corpo th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.modal-corpo .botoes { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.modal-corpo .botoes button { background: var(--painel2); border: 1px solid var(--borda); border-radius: 6px; padding: 6px 12px; }
+.modal-corpo .botoes button.principal { background: var(--laranja2); border-color: var(--laranja); color: #fff; }
+.modal-corpo .botoes button.perigo { border-color: #8a4a4a; color: #f0c0c0; }
+.modal-corpo .botoes button:hover { filter: brightness(1.12); }
+.grade-pecas { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.grade-pecas button { text-align: left; background: var(--painel2); border: 1px solid var(--borda); border-radius: 6px; padding: 8px 10px; }
+.grade-pecas button:hover { border-color: var(--foco); }
+.log { background: #1b1c1f; border: 1px solid var(--borda); border-radius: 6px; height: 150px; overflow: auto; font: 12px/1.35 Consolas, monospace; color: var(--texto2); padding: 6px; white-space: pre-wrap; }
+.passos-nivel li { margin: 4px 0; }
+#aviso { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #33302b; border: 1px solid #6b5a40; color: var(--texto); border-radius: 8px; padding: 9px 16px; z-index: 200; max-width: 70vw; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+#aviso.erro { background: #3a2a2a; border-color: #8a4a4a; }
+
+/* 07/12: tabela do extra "Consertar arquivo estragado" */
+#modal .tabela { border-collapse: collapse; width: 100%; margin: 4px 0 6px; }
+#modal .tabela th, #modal .tabela td { border-bottom: 1px solid var(--borda); padding: 3px 8px; text-align: left; }
+#modal .tabela th { color: var(--texto2); font-weight: 600; }
+#modal h4 { margin: 12px 0 4px; color: var(--texto); }
+#modal p.erro { color: var(--erro); }
+
+/* Continuidade 2.1: painel recolhível e interface estreita */
+body.painel-fechado #lateral {display:none}
+#tela3d {touch-action:none}
+#menuExtras {max-height:70dvh;overflow:auto}
+@media(max-width:1100px){
+#topo {height:auto;flex-wrap:wrap;align-items:center;padding:4px;gap:4px}
+#abas {order:2;width:100%;overflow-x:auto;white-space:nowrap}
+#abas button {flex:none;min-height:38px;padding:0 9px}
+#modos {margin-left:0} #topoDir {margin-left:0;flex-wrap:wrap}
+#menuExtras {right:4px;top:100%;width:min(360px,96vw)}
+#lateral {width:min(340px,44vw);overflow:auto}
+#barraTopo {left:4px;transform:none;max-width:calc(100% - 8px);overflow-x:auto}
+#barraTopo button {flex:none}
+#cfgTopo {flex-wrap:wrap} #cfgPreset {min-width:0;max-width:100%}
+#cfgPaginas {width:150px} #cfgConteudo {min-width:0;overflow:auto}
+}
+@media(max-width:650px){
+#telaMesa {flex-direction:column} #vista {min-height:220px}
+#lateral {width:100%;max-height:44%;border-left:0;border-top:1px solid var(--borda)}
+#blocoBotoes {flex-shrink:0} #painelGizmo {left:48px;max-width:calc(100% - 52px);min-width:0}
+.barra button {width:36px;height:36px} .barra.vertical {left:4px}
+#legenda {width: min(195px,55vw);max-height:45%} #reguaMov {left:12px;right:55px}
+#cfgPaginas {width:105px} #cfgPaginas li {padding:6px;overflow-wrap:anywhere}
+#cfgConteudo {padding:6px} #cfgBusca {width:100%;margin:0}
+.modal-caixa {width:96vw;max-height:88dvh} #aviso {max-width:95vw;width:max-content}
+#dica3d {display:none}
+}
+
+/* Mesa 3D: identidade própria */
+:root{color-scheme:dark} #topo .logo{opacity:1;width:30px} button:focus-visible,a:focus-visible{outline:2px solid #38ff9c;outline-offset:2px} input[type=range],input[type=checkbox]{accent-color:#38ff9c} .laranja,.principal{color:#061722!important;font-weight:700} #vista{background:linear-gradient(#15334c,#081525)}
+
+/* 3.2C.2: header wraps in its own flow, not on top of canvas. */
+body{display:flex;flex-direction:column;min-width:0;--tour-bg:#102337;--tour-fg:#e0f5ff;--tour-acc:#38ff9c}
+#topo{height:auto;flex:0 0 auto;flex-wrap:wrap;align-items:center;padding:5px 8px;gap:5px;max-height:30vh}
+#abas{width:auto;order:0;flex:1 1 auto;min-width:0;overflow-x:auto;white-space:nowrap}
+#abas button{white-space:nowrap;min-height:34px;flex:none;padding:0 10px}
+#modos{margin-left:0;flex:0 0 auto;white-space:nowrap}
+#topoDir{flex:1 1 100%;min-width:0;overflow-x:auto;flex-wrap:nowrap;margin:0;padding:2px 0;scrollbar-width:thin}
+#topoDir>*{flex:none;white-space:nowrap;min-height:32px;text-decoration:none;color:var(--texto)}
+main{position:relative;inset:auto;flex:1 1 auto;min-height:0;width:100%}
+#telaMesa{min-height:0} #lateral{min-width:0;max-width:40vw;overflow:auto}
+#barraTopo{left:50%;transform:translateX(-50%);max-width:calc(100% - 100px);overflow-x:auto;scrollbar-width:thin}
+.barra button{flex:0 0 34px;width:34px;height:34px}.barra button img{width:24px;height:24px;filter:brightness(0) saturate(100%) invert(75%) sepia(75%) saturate(1500%) hue-rotate(155deg) brightness(105%) contrast(104%)}
+.barra button[data-tool] img,.barra button[data-view] img{filter:none}
+.barra button:hover,.barra button.ativo{background:#123e4c;border-color:#38ff9c}
+.barra.vertical{top:65px;bottom:35px;max-height:max-content;transform:none;overflow-y:auto;scrollbar-width:thin;align-items:center}
+#barraGizmos{left:8px}#barraVista{left:auto;right:8px}
+#painelGizmo{left:52px;max-width:calc(100% - 110px)}
+#falha3d{position:absolute;top:40%;left:12%;right:12%;background:#102337;border:1px solid #e6a85d;color:#e0f5ff;padding:16px;border-radius:8px;z-index:6;text-align:center}
+#menuExtras{right:8px;top:100%}
+.tour-bal button.principal{color:#081525!important;background:#38ff9c!important}
+@media(max-width:650px){#lateral{max-width:100%}#topo{max-height:36vh}#barraTopo{max-width:calc(100% - 92px)}.barra.vertical{top:56px;bottom:20px}#barraGizmos{left:4px}#barraVista{right:4px}}

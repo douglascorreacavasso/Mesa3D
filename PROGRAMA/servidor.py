@@ -1,0 +1,624 @@
+# -*- coding: utf-8 -*-
+"""IMPRESSORA 3D (Mesa 3D) — programa de verdade das telas desenhadas em TELAS_V2. Claude, 02/12/2026 (infraestrutura).
+
+Abre com INICIAR_IMPRESSORA_3D.bat. Porta 8862 (só nesta máquina, 127.0.0.1).
+O motor de fatiar e o Foto → 3D são os do SCAN3D (E:\\Projetos\\SCAN3D\\PROGRAMA), chamados direto daqui: um programa só, uma porta só.
+O que se aprende vai para E:\\NERAEL_GEP\\impressora3d.gep.sqlite (contrato GEP V1).
+"""
+import base64
+import json
+import math
+import os
+import sys
+import threading
+import time
+import traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote, urlparse
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, AQUI)
+import impressoras as IMP  # noqa: E402
+import perfis as PF  # noqa: E402
+import frota_api
+import sensores
+import teste_guiado
+import fatiador_local
+import fatiador_avancado
+import prusa_local
+import gcode_preflight
+import calibracao_labirinto
+from gerencia import Manager
+from continuidade_local import Continuity
+from conhecimento import Knowledge
+import serial_win as SW  # noqa: E402
+
+WEB = os.path.join(AQUI, "web")
+SIMU = os.path.join(AQUI, "SIMULACAO")
+USERDATA = os.environ.get("MESA3D_DATA", AQUI)
+SAIDA = os.path.join(USERDATA, "SAIDA")
+DADOS = os.path.join(USERDATA, "DADOS")
+SCAN3D = os.environ.get("IMP3D_SCAN3D", r"E:\PROJETOS\SCAN3D\PROGRAMA")
+GEP_ARQ = os.environ.get("IMP3D_GEP", os.path.join(USERDATA, "DADOS", "impressora3d.gep.sqlite"))
+GEP_SCAN = os.environ.get("IMP3D_GEP_SCAN", os.path.join(USERDATA, "DADOS", "scan3d.gep.sqlite"))
+FORJA_GEP = os.environ.get("IMP3D_FORJA_GEP", os.path.join(AQUI, "integracoes", "gep"))
+PORTA = int(os.environ.get("IMP3D_PORTA", "8862"))
+VERSAO = "3.3B"   # 07/12: tela nova no jeito do PrusaSlicer 2.9.5, especializada na BLU-3 V2 i3
+PECAS_TESTE = os.environ.get("IMP3D_PECAS_TESTE", os.path.join(AQUI, "PECAS_TESTE"))
+PRUSA_CLI = os.environ.get("IMP3D_PRUSA", r"C:\Program Files\Prusa3D\PrusaSlicer\prusa-slicer-console.exe")
+ULTIMO = {}   # última peça fatiada (para Conferir G-code e Comparar com o PrusaSlicer)
+TIPOS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json",
+         ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".stl": "model/stl", ".gcode": "text/plain; charset=utf-8",
+         ".obj": "text/plain; charset=utf-8", ".3mf": "application/octet-stream", ".md": "text/plain; charset=utf-8", ".ico": "image/x-icon"}
+for p in (SAIDA, DADOS):
+    os.makedirs(p, exist_ok=True)
+
+MANAGER = Manager(os.path.join(DADOS,"gerencia"), SCAN3D)
+CONT = Continuity(os.path.join(DADOS,"gerencia"))
+KNOW = Knowledge(DADOS)
+CON = IMP.Conexao()
+ACHADAS = {"serial": [], "rede": [], "procurando": False, "quando": ""}
+TRAVA_PESADA = threading.Semaphore(1)
+
+
+# ---------------------------------------------------------------- aprendizado (grafo GEP)
+def gep():
+    try:
+        if FORJA_GEP not in sys.path:
+            sys.path.insert(0, FORJA_GEP)
+        import gep as G
+        return G.GEP("impressora3d", GEP_ARQ, versao_programa=VERSAO, autor="programa")
+    except Exception:
+        return None
+
+
+def aprender(tipo, texto, nos=(), arquivo=None):
+    linha = dict(quando=time.strftime("%Y-%m-%d %H:%M:%S"), tipo=tipo, texto=texto, nos=list(nos))
+    with open(os.path.join(DADOS, "aprendizado.jsonl"), "a", encoding="utf-8") as f:
+        f.write(json.dumps(linha, ensure_ascii=False) + "\n")
+    try:
+        KNOW.observe(tipo, texto, nos)
+    except Exception:
+        traceback.print_exc()  # learning must not interrupt machine operations
+    g = gep()
+    if g:
+        try:
+            import re as _re
+            tipos_ok = getattr(sys.modules.get("gep"), "TIPOS_NO", ())
+            ids = []
+            for n, t, tp, cm in nos:     # 07/12: id fora do padrão do contrato (espaço, acento) ou tipo velho derrubavam o registro todo
+                pre, _, resto = n.partition(":")
+                n = pre[:40].lower() + ":" + (_re.sub(r"[^a-z0-9_.\-]+", "_", resto.lower()).strip("_")[:120] or "x")
+                tp = tp if tp in tipos_ok else {"objeto": "entidade"}.get(tp, "conceito")
+                ids.append(g.no(n, t, tipo=tp, camada=cm))
+            for a, b in zip(ids, ids[1:]):
+                g.aresta(a, b, "coativacao", 1.0)
+            g.episodio(entrada="%s: %s" % (tipo, texto), saida_arquivo=arquivo if arquivo and os.path.isfile(arquivo) else None, nos=ids)
+            g.fechar()
+        except Exception:
+            traceback.print_exc()
+
+
+def grafo(_d=None):
+    """Nós e arestas do grafo desta impressora + os do SCAN3D (mesmo motor), para o desenho na aba Aprendizado."""
+    import sqlite3
+    local = KNOW.graph()
+    nos, arestas = local["nos"], local["arestas"]
+    for arq, fonte in ((GEP_ARQ, "impressora"), (GEP_SCAN, "scan3d")):
+        if not os.path.isfile(arq):
+            continue
+        c = sqlite3.connect("file:%s?mode=ro" % arq, uri=True)
+        try:
+            for i, t, tp, cm, ms in c.execute("select id, texto, tipo, camada, massa from gep_nos where estado='ativo' order by massa desc limit 260"):
+                nos.append(dict(id=i, texto=t[:160], tipo=tp, camada=cm, massa=ms, fonte=fonte))
+            ids = {n["id"] for n in nos}
+            for de, para, tp, peso, usos in c.execute("select de, para, tipo, peso, usos from gep_arestas where estado='ativa' order by peso desc limit 1500"):
+                if de in ids and para in ids:
+                    arestas.append(dict(de=de, para=para, tipo=tp, peso=peso, usos=usos))
+            eps = c.execute("select count(*) from gep_episodios").fetchone()[0]
+        except sqlite3.Error:
+            continue  # optional external graph may use a different schema
+        finally:
+            c.close()
+        nos.append(dict(id="fonte:" + fonte, texto="%s: %d episódios" % (fonte, eps), tipo="fonte", camada="fonte", massa=3, fonte=fonte))
+    return dict(nos=nos, arestas=arestas, episodios=local["episodios"])
+
+
+# ---------------------------------------------------------------- impressoras
+def _vigia_portas():
+    """Detecção automática: a cada 4 s olha as portas; porta nova é sondada uma vez com M115."""
+    vistas = set()
+    while True:
+        try:
+            atuais = SW.listar_portas()
+            nomes = {p["porta"] for p in atuais}
+            for p in atuais:
+                ocupada = CON.info.get("porta") == p["porta"]
+                if p["porta"] not in vistas and not ocupada:
+                    r = IMP.sondar_porta(p)
+                    ACHADAS["serial"] = [x for x in ACHADAS["serial"] if x["porta"] != p["porta"]] + [r]
+                    if r.get("firmware") and "radar" not in r["firmware"]:
+                        aprender("impressora_achada", "%s %s na %s" % (r["firmware"], r.get("modelo", ""), p["porta"]),
+                                 [("impressora:" + (r.get("modelo") or r["firmware"]), "impressora %s" % (r.get("modelo") or r["firmware"]), "objeto", "impressoras")])
+            ACHADAS["serial"] = [x for x in ACHADAS["serial"] if x["porta"] in nomes]
+            vistas = nomes
+            ACHADAS["quando"] = time.strftime("%H:%M:%S")
+        except Exception:
+            traceback.print_exc()
+        time.sleep(4)
+
+
+def procurar(d):
+    ACHADAS["procurando"] = True
+    try:
+        ACHADAS["serial"] = [IMP.sondar_porta(p) for p in SW.listar_portas() if CON.info.get("porta") != p["porta"]]
+        if d.get("rede"):
+            ACHADAS["rede"] = IMP.procurar_rede()
+        ACHADAS["quando"] = time.strftime("%H:%M:%S")
+    finally:
+        ACHADAS["procurando"] = False
+    return impressoras()
+
+
+def impressoras(_d=None):
+    return dict(ACHADAS, ip=IMP.meu_ip(), conectado=CON.info)
+
+
+def conectar(d):
+    info = CON.conectar(d.get("porta", "VIRTUAL"), d.get("baud", 115200), d.get("mesa") or (220, 220, 250))
+    aprender("conectar", "conectou em %s (%s)" % (info.get("porta"), info.get("firmware", "")))
+    return info
+
+
+def comando(d):
+    linha = str(d.get("linha", "")).strip()
+    if linha.upper().startswith(("M502", "M997", "M500")) and not d.get("confirmado"):
+        raise ValueError("%s mexe na memória/firmware da impressora: confirme antes" % linha.split()[0])
+    return dict(resposta=CON.comando(linha, float(d.get("espera", 4))))
+
+
+def imprimir(d):
+    texto = d.get("gcode") or ""
+    if d.get("arquivo"):
+        cam = _arquivo_permitido(d["arquivo"])
+        texto = open(cam, encoding="utf-8", errors="replace").read()
+    if fatiador_local.MARKER in texto:
+        raise ValueError("Trajetória experimental: impressão física bloqueada.")
+    if not texto.strip():
+        raise ValueError("nenhum G-code")
+    CON.imprimir(texto, d.get("nome") or "peça")
+    aprender("imprimir", "começou %s em %s" % (d.get("nome") or "peça", CON.info.get("porta")))
+    return CON.situacao()
+
+
+def teste_iniciar(d):
+    modelo=d.get("modelo")
+    if modelo not in ("labirinto","rolamento","piramide","cupula"): raise ValueError("modelo inválido")
+    if d.get("confirmado") is not True: raise ValueError("confirme a revisão do arquivo e da impressora")
+    texto=d.get("gcode", "")
+    if not isinstance(texto,str) or not texto.strip() or fatiador_local.MARKER in texto: raise ValueError("G-code vazio ou experimental bloqueado")
+    if not CON.porta or CON.estado["imprimindo"]: raise ValueError("conecte uma impressora ociosa")
+    check=teste_guiado.inspect_gcode(texto)
+    if not check["depositos"]:raise ValueError("nenhuma deposição linear reconhecida; revise o arquivo")
+    perfil=d.get("perfil") or {}
+    if not isinstance(perfil,dict):raise ValueError("perfil inválido")
+    h=perfil.get("altura_camada")
+    CON.imprimir(texto, "Teste universal: "+modelo, teste={"modelo":modelo,"perfil":{"altura_camada":h if isinstance(h,(int,float)) and math.isfinite(h) else None}})
+    return CON.situacao()
+
+def teste_diagnosticar(d):
+    if not CON.job_test or not CON.job_text:raise ValueError("nenhum teste guiado registrado")
+    s=CON.situacao()
+    if s["imprimindo"] and not s.get("pausa_confirmada"):raise ValueError("aguarde confirmação de pausa do envio; movimentos enfileirados ainda podem continuar")
+    report=teste_guiado.diagnose(CON.job_text,s,d.get("sintoma"),CON.job_test["perfil"])
+    obs=d.get("observacao", "")
+    if not isinstance(obs,str) or len(obs)>2000:raise ValueError("observação inválida (máximo 2000 caracteres)")
+    report.update(observacao=obs,modelo=CON.job_test["modelo"],impressora=dict(CON.info),data=time.strftime("%Y-%m-%dT%H:%M:%S%z"),linha_enviada=s.get("linha"))
+    from pathlib import Path
+    import uuid
+    dest=Path(DADOS)/"testes_guiados";dest.mkdir(parents=True,exist_ok=True)
+    ident=uuid.uuid4().hex;tmp=dest/(ident+".tmp");final=dest/(ident+".json")
+    report["registro"]=ident
+    tmp.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf8");tmp.replace(final)
+    return report
+
+
+def _arquivo_permitido(cam):
+    cam = os.path.abspath(cam)
+    for base in (SAIDA, SIMU, os.path.join(SCAN3D, "..", "PARA_IMPRESSORA")):
+        if cam.startswith(os.path.abspath(base) + os.sep):
+            return cam
+    raise ValueError("só arquivos das pastas SAIDA e SIMULACAO do programa")
+
+
+# ---------------------------------------------------------------- fatiar (motor do SCAN3D)
+def fatiar(d):
+    if d.get("motor") == "prusa":
+        with TRAVA_PESADA:
+            return prusa_local.slice_model(d.get("pecas") or [], d.get("ajustes") or {}, SAIDA)
+    if d.get("motor") in ("local", "avancado") or not os.path.isfile(os.path.join(SCAN3D,"scan3d","fatiador.py")):
+        with TRAVA_PESADA:
+            motor = fatiador_avancado if d.get("motor") == "avancado" else fatiador_local
+            r=motor.fatiar(d.get("pecas") or [],d.get("ajustes") or {})
+        return dict(resumo=r["resumo"],ajustes=r["ajustes"],previa=None,previa_cortada=False,gcode=None,texto_gcode=r["gcode"],experimental=True,avisos=r["avisos"])
+    if SCAN3D not in sys.path:
+        sys.path.insert(0, SCAN3D)
+    from scan3d import fatiador as FT
+    with TRAVA_PESADA:
+        r = FT.fatiar(d.get("pecas") or [], d.get("ajustes") or {})
+    nome = "".join(c for c in (d.get("nome") or "peca") if c.isalnum() or c in "-_")[:40] or "peca"
+    gc = os.path.join(SAIDA, time.strftime("%Y%m%d_%H%M%S_") + nome + ".gcode")
+    if not d.get("aula"):
+        open(gc, "w", encoding="utf-8").write(r["gcode"])
+        a = r["ajustes"]
+        aprender("fatiar", "%s: %s camadas, %s g, %s%% %s, %s paredes" % (nome, r["resumo"]["camadas"], r["resumo"]["gramas"], a["preenchimento"], a["padrao"], a["paredes"]),
+                 [("peca:" + nome, "peça " + nome, "objeto", "pecas"), ("padrao:" + a["padrao"], "preenchimento " + a["padrao"], "conceito", "ajustes"),
+                  ("dens:%d" % (int(a["preenchimento"]) // 10 * 10), "densidade perto de %d%%" % (int(a["preenchimento"]) // 10 * 10), "variavel", "ajustes")], gc)
+    prev, cortada = (None, False) if d.get("sem_previa") else FT.previa(r["camadas"])
+    return dict(resumo=r["resumo"], ajustes=r["ajustes"], previa=prev, previa_cortada=cortada, gcode=None if d.get("aula") else gc,
+                texto_gcode=r["gcode"] if len(r["gcode"]) < 40_000_000 else "")
+
+
+def _fatiar_guardando(d):
+    r = fatiar(d)
+    ULTIMO.clear()
+    ULTIMO.update(pecas=d.get("pecas") or [], ajustes=r["ajustes"], gcode=r.get("gcode"), nome=d.get("nome") or "peca", resumo=r["resumo"])
+    return r
+
+
+# ---------------------------------------------------------------- 07/12: perfis, peças de teste e as ferramentas a mais
+def perfis(_d=None):
+    return PF.listar()
+
+
+def ajustes_perfil(d):
+    return PF.ajustes(d["impressora"], d["impressao"], d["filamento"])
+
+
+def pecas_teste(_d=None):
+    if not os.path.isdir(PECAS_TESTE):
+        return [dict(nome=n[:-4], url="/simulacao/" + n) for n in sorted(os.listdir(SIMU)) if n.lower().endswith(".stl")]
+    return [dict(nome=n[:-4], url="/teste/" + n) for n in sorted(os.listdir(PECAS_TESTE)) if n.lower().endswith(".stl")]
+
+
+def _stl_temp(pecas, ajustes):
+    """Peças do visor (Y para cima, já na posição da mesa) -> STL binário (Z para cima) para o PrusaSlicer."""
+    import struct
+    if SCAN3D not in sys.path:
+        sys.path.insert(0, SCAN3D)
+    from scan3d import fatiador as FT
+    import numpy as np
+    V, F = FT._tri_de_visor(pecas)
+    P = np.stack([V[:, 0], -V[:, 2], V[:, 1]], 1)
+    P[:, 2] -= P[:, 2].min()
+    cam = os.path.join(SAIDA, "_comparar_prusa.stl")
+    with open(cam, "wb") as f:
+        f.write(b"Impressora3D comparar".ljust(80, b" ") + struct.pack("<I", len(F)))
+        for a, b, c in F:
+            n = np.cross(P[b] - P[a], P[c] - P[a])
+            n = n / (np.linalg.norm(n) or 1)
+            f.write(struct.pack("<12fH", *n, *P[a], *P[b], *P[c], 0))
+    lo, hi = P.min(0), P.max(0)
+    return cam, ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2)
+
+
+def comparar_prusa(d):
+    """EXTRA: fatia a mesma peça no PrusaSlicer 2.9.5 de verdade (linha de comando, com o perfil da BLU-3) e devolve os
+    números lado a lado com o nosso: filamento, tempo e o quanto o contorno e a casca batem com a peça (teste de inversão)."""
+    if not ULTIMO.get("pecas"):
+        raise ValueError("fatie uma peça primeiro")
+    if not os.path.isfile(PRUSA_CLI):
+        raise ValueError("PrusaSlicer não achado em " + PRUSA_CLI)
+    import subprocess
+    sys.path.insert(0, os.path.join(SCAN3D, "testes"))
+    import teste_inversao_gcode as TI
+    l = PF.listar()
+    imp, pr, fil = d.get("impressora") or l["padrao"]["impressora"], d.get("impressao") or l["padrao"]["impressao"], d.get("filamento") or l["padrao"]["filamento"]
+    plano = TI.perfil_prusa_plano(PF.PACOTE, imp, pr, fil)
+    ini = os.path.join(SAIDA, "_perfil_prusa_plano.ini")
+    with open(ini, "w", encoding="utf-8") as fh:
+        for k, v in plano.items():
+            fh.write("%s = %s\n" % (k, v))
+    stl, centro = _stl_temp(ULTIMO["pecas"], ULTIMO["ajustes"])
+    out = os.path.join(SAIDA, time.strftime("%Y%m%d_%H%M%S_") + "PrusaSlicer_" + "".join(c for c in ULTIMO["nome"] if c.isalnum())[:30] + ".gcode")
+    with TRAVA_PESADA:
+        t0 = time.time()
+        r = subprocess.run([PRUSA_CLI, "--export-gcode", "--load", ini, "--center", "%.3f,%.3f" % centro, "-o", out, stl],
+                           capture_output=True, text=True, timeout=600)
+        seg = time.time() - t0
+    if r.returncode != 0 or not os.path.isfile(out):
+        raise ValueError("o PrusaSlicer não fatiou: " + (r.stderr or r.stdout)[-400:])
+    res = {"prusaslicer": dict(TI.resumo_gcode(out), segundos=round(seg, 1), gcode=out), "nosso": dict(TI.resumo_gcode(ULTIMO["gcode"]), **ULTIMO.get("resumo", {}))}
+    aprender("comparar_prusa", "%s: nosso %s m x PrusaSlicer %s m" % (ULTIMO["nome"], res["nosso"].get("filamento_m"), res["prusaslicer"].get("filamento_m")))
+    return res
+
+
+def conferir(d):
+    """EXTRA (o PrusaSlicer não tem): TESTE DE INVERSÃO do G-code que acabou de sair. Lê o G-code, refaz cada camada e
+    compara com o corte da peça: contorno, casca coberta, plástico fora e pontes apoiadas, camada por camada."""
+    if not ULTIMO.get("gcode"):
+        raise ValueError("fatie uma peça primeiro")
+    sys.path.insert(0, os.path.join(SCAN3D, "testes"))
+    import teste_inversao_gcode as TI
+    if SCAN3D not in sys.path:
+        sys.path.insert(0, SCAN3D)
+    from scan3d import fatiador as FT
+    import numpy as np
+    with TRAVA_PESADA:
+        V, F = FT._tri_de_visor(ULTIMO["pecas"])
+        P = np.stack([V[:, 0], -V[:, 2], V[:, 1]], 1)
+        P[:, 2] -= P[:, 2].min()
+        if not ULTIMO["ajustes"].get("manter_posicao"):
+            P = FT.na_mesa(V, ULTIMO["ajustes"]["mesa"])
+        r = TI.conferir_gcode(ULTIMO["gcode"], P, F, float(ULTIMO["ajustes"]["largura_linha"]), float(ULTIMO["ajustes"]["altura_camada"]))
+    aprender("conferir", "%s: contorno %s%%, casca %s%%" % (ULTIMO["nome"], r.get("contorno_iou_pct"), r.get("cobertura_casca_pct")))
+    return r
+
+
+def nivelamento(d):
+    """EXTRA para a BLU-3 (nivelamento manual): G-code que leva o bico aos 4 cantos e ao centro, a 0 mm, parando em cada
+    ponto (pega a folha de papel), e depois imprime 5 quadradinhos de 1 camada para conferir. Só gera o arquivo."""
+    m = d.get("mesa") or [235, 235, 280]
+    t = int(d.get("temp_bico") or 205)
+    tm = int(d.get("temp_mesa") or 60)
+    pausa = int(d.get("pausa_s") or 20)
+    mx, my, k = float(m[0]), float(m[1]), 30.0
+    pontos = [(k, k), (mx - k, k), (mx - k, my - k), (k, my - k), (mx / 2, my / 2)]
+    L = ["; Nivelamento da mesa - TwoTrees BLU-3 V2 i3 (gerado pela Impressora 3D, %s)" % time.strftime("%d/%m/%Y %H:%M"),
+         "; Em cada ponto o bico para %d s a 0 mm: passe uma folha de papel e gire o botão da mesa até o papel raspar." % pausa,
+         "G90", "M83", "M140 S%d" % tm, "M104 S%d" % t, "G28", "M190 S%d" % tm, "M109 S%d" % t]
+    for volta in range(2):
+        for i, (x, y) in enumerate(pontos):
+            L += ["G1 Z5 F600", "G1 X%.1f Y%.1f F3000" % (x, y), "G1 Z0 F300", "M117 Ponto %d de 5 (volta %d)" % (i + 1, volta + 1), "G4 S%d" % pausa]
+    L += ["G1 Z5 F600", "; quadradinhos de 1 camada (20 x 20 mm) para conferir o esmagamento", "G92 E0"]
+    area = math.pi * (1.75 / 2) ** 2
+    secao = (0.45 - 0.2) * 0.2 + math.pi * 0.1 ** 2
+    for x, y in pontos:
+        L += ["G1 X%.1f Y%.1f F3000" % (x - 10, y - 10), "G1 Z0.2 F600"]
+        yy = y - 10
+        dirx = 1
+        while yy <= y + 10 + 1e-6:
+            xa, xb = (x - 10, x + 10) if dirx > 0 else (x + 10, x - 10)
+            L.append("G1 X%.2f Y%.2f E%.5f F1200" % (xb, yy, 20 * secao / area))
+            yy += 0.42
+            if yy <= y + 10:
+                L.append("G1 X%.2f Y%.2f E%.5f F1200" % (xb, yy, 0.42 * secao / area))
+            dirx = -dirx
+        L += ["G1 E-1.5 F2100", "G1 Z2 F600", "G1 E1.5 F2100"]
+    L += ["G1 Z10 F600", "G1 X5 Y%.0f F3000" % (my * 0.85), "M104 S0", "M140 S0", "M84"]
+    cam = os.path.join(SAIDA, time.strftime("%Y%m%d_%H%M%S_") + "nivelamento_BLU3.gcode")
+    open(cam, "w", encoding="utf-8").write("\n".join(L) + "\n")
+    aprender("nivelamento", "gerou G-code de nivelamento")
+    return dict(gcode=cam, texto_gcode="\n".join(L) + "\n")
+
+
+def abrir_3mf(d):
+    """3MF (zip) -> triângulos, um objeto por <object>. Coordenadas em mm, Z para cima."""
+    import io
+    import zipfile
+    import xml.etree.ElementTree as ET
+    z = zipfile.ZipFile(io.BytesIO(base64.b64decode(d["b64"])))
+    nomes = [n for n in z.namelist() if n.lower().endswith(".model")]
+    objs = []
+    for n in nomes:
+        raiz = ET.fromstring(z.read(n))
+        for o in raiz.iter():
+            if not o.tag.endswith("object"):
+                continue
+            vs, ts = [], []
+            for e in o.iter():
+                if e.tag.endswith("vertex"):
+                    vs.append([float(e.get("x")), float(e.get("y")), float(e.get("z"))])
+                elif e.tag.endswith("triangle"):
+                    ts.append([int(e.get("v1")), int(e.get("v2")), int(e.get("v3"))])
+            if vs and ts:
+                tri = [c for t in ts for i in t for c in vs[i]]
+                objs.append(dict(nome=o.get("name") or os.path.basename(d.get("nome", "objeto")), tri=tri))
+    if not objs:
+        raise ValueError("o 3MF não tem malha")
+    return dict(objetos=objs)
+
+
+def cartoes(_d=None):
+    """Cartões SD e pendrives ligados (unidades removíveis do Windows), para "Exportar para o cartão SD"."""
+    if os.name != "nt":
+        return []
+    import ctypes
+    import string
+    out = []
+    mask = ctypes.windll.kernel32.GetLogicalDrives()
+    for i, letra in enumerate(string.ascii_uppercase):
+        if mask & (1 << i):
+            raiz = letra + ":\\"
+            if ctypes.windll.kernel32.GetDriveTypeW(raiz) == 2:          # DRIVE_REMOVABLE
+                livre = ctypes.c_ulonglong(0)
+                ok = ctypes.windll.kernel32.GetDiskFreeSpaceExW(raiz, None, None, ctypes.byref(livre))
+                out.append(dict(unidade=raiz, livre_mb=round(livre.value / 2 ** 20) if ok else None))
+    return out
+
+
+def gravar_cartao(d):
+    """Copia o G-code fatiado para a raiz do cartão (só quando a pessoa clica)."""
+    import shutil
+    cam = _arquivo_permitido(d["arquivo"])
+    if fatiador_local.MARKER in open(cam,encoding="utf-8",errors="replace").read():
+        raise ValueError("Trajetória experimental: exportação para cartão bloqueada.")
+    unidade = str(d.get("unidade", ""))
+    if unidade not in [c["unidade"] for c in cartoes()]:
+        raise ValueError("cartão não achado (tire e ponha de novo)")
+    nome = "".join(c for c in (d.get("nome") or os.path.basename(cam)[16:] or "peca.gcode") if c.isalnum() or c in "-_.")[:60]
+    if not nome.lower().endswith(".gcode"):
+        nome += ".gcode"
+    destino = os.path.join(unidade, nome)
+    shutil.copyfile(cam, destino)
+    aprender("cartao", "gravou %s no cartão %s" % (nome, unidade))
+    return dict(arquivo=destino)
+
+
+def salvar(d):
+    if fatiador_local.MARKER in str(d.get("texto","")):
+        raise ValueError("Trajetória experimental: salvamento como G-code bloqueado.")
+    nome = "".join(c for c in (d.get("nome") or "arquivo") if c.isalnum() or c in "-_.")[:60]
+    if not nome.lower().endswith((".stl", ".gcode", ".json", ".obj")):
+        raise ValueError("tipo de arquivo não permitido")
+    cam = os.path.join(SAIDA, time.strftime("%Y%m%d_%H%M%S_") + nome)
+    if d.get("b64"):
+        open(cam, "wb").write(base64.b64decode(d["b64"]))
+    else:
+        open(cam, "w", encoding="utf-8").write(d.get("texto", ""))
+    aprender(d.get("tipo") or "salvar", "salvou %s" % os.path.basename(cam), [(("arquivo:" + nome), "arquivo " + nome, "arquivo", "pecas")], cam)
+    return dict(arquivo=cam)
+
+
+def foto3d(d):
+    """Foto → 3D com o motor do SCAN3D (silhueta da foto vira volume). Mesma conta da aba do SCAN3D."""
+    S3 = sys.modules.get("scan3d_servidor")
+    if S3 is None:            # o servidor do SCAN3D carregado pelo caminho (só funções, não abre porta)
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("scan3d_servidor", os.path.join(SCAN3D, "app", "servidor.py"))
+        S3 = importlib.util.module_from_spec(spec)
+        sys.modules["scan3d_servidor"] = S3
+        spec.loader.exec_module(S3)
+    with TRAVA_PESADA:
+        r = S3.foto(d)
+    aprender("foto3d", "foto virou 3D, confiança do recorte %.2f" % r.get("confianca_recorte", 0))
+    r["arquivos"] = {k: "http://127.0.0.1:8841" + v for k, v in (r.get("arquivos") or {}).items()}
+    return r
+
+
+def foto_exemplos(_d=None):
+    pasta = os.path.join(SIMU, "fotos")
+    return [dict(nome=n, url="/simulacao/fotos/" + n) for n in sorted(os.listdir(pasta))] if os.path.isdir(pasta) else []
+
+
+def simulacoes(_d=None):
+    out = []
+    if os.path.isdir(SIMU):
+        info = {}
+        try:
+            info = json.load(open(os.path.join(SIMU, "LEIA_ME.json"), encoding="utf-8"))
+        except Exception:
+            pass
+        for n in sorted(os.listdir(SIMU)):
+            cam = os.path.join(SIMU, n)
+            if os.path.isfile(cam) and n.lower().endswith((".stl", ".gcode", ".obj")):
+                out.append(dict(nome=n, url="/simulacao/" + n, tamanho=os.path.getsize(cam), caminho=cam, sobre=info.get(n, "")))
+    return out
+
+
+def recentes(_d=None):
+    out = []
+    for n in sorted(os.listdir(SAIDA), reverse=True)[:30]:
+        cam = os.path.join(SAIDA, n)
+        out.append(dict(nome=n[16:] or n, arquivo=n, url="/saida/" + n, quando=time.strftime("%d/%m %H:%M", time.localtime(os.path.getmtime(cam))), caminho=cam))
+    return out
+
+
+def estado(_d=None):
+    return dict(versao=VERSAO, scan3d=os.path.isfile(os.path.join(SCAN3D, "scan3d", "fatiador.py")), saida=SAIDA, simulacao=SIMU, gep=GEP_ARQ)
+
+
+GET = {"/api/perfis": perfis, "/api/cartoes": cartoes, "/api/pecas_teste": pecas_teste, "/api/estado": estado, "/api/impressoras": impressoras, "/api/situacao": lambda d: CON.situacao(), "/api/grafo": grafo,
+       "/api/simulacoes": simulacoes, "/api/recentes": recentes, "/api/foto_exemplos": foto_exemplos}
+POST = {"/api/procurar": procurar, "/api/conectar": conectar, "/api/desconectar": lambda d: (CON.desconectar(), {"ok": True})[1],
+        "/api/comando": comando, "/api/imprimir": imprimir, "/api/pausar": lambda d: (CON.pausar(d.get("sim", True)), CON.situacao())[1],
+        "/api/cancelar": lambda d: (CON.cancelar(), CON.situacao())[1], "/api/emergencia": lambda d: (CON.emergencia(), CON.situacao())[1],
+        "/api/fatiar": _fatiar_guardando, "/api/salvar": salvar, "/api/foto3d": foto3d, "/api/ajustes_perfil": ajustes_perfil,
+        "/api/comparar_prusa": comparar_prusa, "/api/conferir": conferir, "/api/nivelamento": nivelamento, "/api/abrir_3mf": abrir_3mf, "/api/gravar_cartao": gravar_cartao,
+        "/api/aprender": lambda d: (aprender(d.get("tipo", "uso"), d.get("texto", ""), [tuple(n) for n in d.get("nos", [])]), {"ok": True})[1]}
+
+
+GET.update({"/api/gerencia":MANAGER.info,"/api/sessao":MANAGER.session,"/api/sessao/anterior":MANAGER.previous})
+POST.update({"/api/sessao":MANAGER.save,"/api/plugins/registrar":MANAGER.plugin})
+GET.update({"/api/autosave":CONT.auto,"/api/autosave/anterior":CONT.previous})
+POST.update({"/api/autosave":CONT.save,"/api/vinculo/novo":CONT.issue,"/api/vinculo/entrar":CONT.exchange,"/api/vinculo/status":CONT.status,"/api/vinculo/revogar":CONT.revoke})
+POST["/api/frota/diagnostico"] = frota_api.probe
+POST.update({"/api/sensores/consulta":sensores.query,"/api/sensores/calibracao":sensores.calibrate})
+GET.update({"/api/conhecimento":KNOW.summary,"/api/conhecimento/catalogo":KNOW.catalog})
+POST.update({"/api/conhecimento/diagnostico":KNOW.diagnose,"/api/conhecimento/caso":KNOW.record,"/api/conhecimento/exportar":KNOW.export})
+
+def encerrar(_d):
+    if CON.situacao().get("imprimindo") or CON.situacao().get("conectado"):
+        raise ValueError("Desconecte a impressora e conclua qualquer trabalho antes de fechar.")
+    threading.Timer(0.5, SERVIDOR.shutdown).start()
+    return {"ok": True}
+POST["/api/encerrar"] = encerrar
+POST.update({"/api/teste/labirinto-gcode":lambda d:calibracao_labirinto.generate(d.get("ajustes") or {},SAIDA),"/api/gcode/preflight":lambda d: gcode_preflight.audit(d.get("gcode", ""), tuple(map(float,d.get("mesa",[235,235,280])))),"/api/teste/iniciar":teste_iniciar,"/api/teste/diagnosticar":teste_diagnosticar})
+GET["/api/prusa/status"] = lambda d: {"disponivel":bool(prusa_local.executable()),"motor":"PrusaSlicer externo"}
+GET["/api/teste/sintomas"] = lambda d: [{"id":k,"nome":v[0]} for k,v in teste_guiado.SYMPTOMS.items()]
+
+class H(BaseHTTPRequestHandler):
+    server_version = "Impressora3D/1.0"
+
+    def log_message(self, *a):
+        pass
+
+    def _resp(self, cod, corpo, tipo="application/json; charset=utf-8"):
+        if not isinstance(corpo, (bytes, bytearray)):
+            corpo = json.dumps(corpo, ensure_ascii=False).encode("utf-8")
+        self.send_response(cod)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Content-Length", str(len(corpo)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(corpo)
+
+    def _arquivo(self, base, rel):
+        alvo = os.path.abspath(os.path.join(base, unquote(rel).lstrip("/\\")))
+        if not alvo.startswith(os.path.abspath(base) + os.sep) or not os.path.isfile(alvo):
+            return self._resp(404, {"erro": "não achei"})
+        conteudo = open(alvo, "rb").read()
+        if base == WEB and os.path.basename(alvo) in ("index.html", "central.html"):
+            conteudo = conteudo.replace(b'<script src="preview.js">', b'<script>window.MESA_LOCAL_SERVER=true;</script><script src="preview.js">', 1)
+        self._resp(200, conteudo, TIPOS.get(os.path.splitext(alvo)[1].lower(), "application/octet-stream"))
+
+    def do_GET(self):
+        if self.headers.get("Host") not in ("127.0.0.1:%d" % PORTA, "localhost:%d" % PORTA):
+            return self._resp(403, {"erro": "host não permitido"})
+        u = urlparse(self.path)
+        try:
+            if u.path == "/distribuicao/":
+                return self._resp(200, """<!doctype html><meta charset=utf-8><title>Mesa 3D</title><style>body{background:#081525;color:#def;font:18px system-ui;padding:40px}a,button{color:#081525;background:#38ff9c;padding:12px;border:0;border-radius:8px}</style><h1>Mesa 3D instalado localmente</h1><p>Para atualizar, use o instalador da nova versão no GitHub do projeto.</p><a href="/">Voltar</a> <button id="stop">Encerrar servidor para atualizar</button><p id="msg"></p><script>stop.onclick=async()=>{if(!confirm('Encerrar a aplicação local?'))return;try{let r=await fetch('/api/encerrar',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}),d=await r.json();msg.textContent=d.erro||'Servidor encerrado. Feche a aba.'}catch(e){msg.textContent=e.message}}</script>""".encode("utf-8"), "text/html; charset=utf-8")
+            if u.path in GET:
+                return self._resp(200, GET[u.path]({}))
+            if u.path.startswith("/simulacao/"):
+                return self._arquivo(SIMU, u.path[len("/simulacao/"):])
+            if u.path.startswith("/teste/"):
+                return self._arquivo(PECAS_TESTE, u.path[len("/teste/"):])
+            if u.path.startswith("/saida/"):
+                return self._arquivo(SAIDA, u.path[len("/saida/"):])
+            return self._arquivo(WEB, "index.html" if u.path in ("/", "") else u.path)
+        except Exception as e:
+            traceback.print_exc()
+            self._resp(500, {"erro": str(e)})
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        if self.headers.get("Host") not in ("127.0.0.1:%d" % PORTA, "localhost:%d" % PORTA) or self.headers.get("Origin") not in (None, "http://127.0.0.1:%d" % PORTA, "http://localhost:%d" % PORTA):
+            return self._resp(403, {"erro": "origem não permitida"})
+        try: n = int(self.headers.get("Content-Length") or 0)
+        except ValueError: return self._resp(400, {"erro": "tamanho inválido"})
+        if n < 0: return self._resp(400, {"erro": "tamanho inválido"})
+        if n > 120 * 2 ** 20:
+            return self._resp(413, {"erro": "arquivo grande demais (máx. 120 MB)"})
+        try:
+            d = json.loads(self.rfile.read(n) or b"{}")
+            if u.path not in POST:
+                return self._resp(404, {"erro": "rota desconhecida"})
+            self._resp(200, POST[u.path](d))
+        except Exception as e:
+            traceback.print_exc()
+            self._resp(400, {"erro": str(e)})
+
+
+def main():
+    if os.environ.get("IMP3D_AUTO_SONDA") == "1":
+        threading.Thread(target=_vigia_portas, daemon=True).start()
+    global SERVIDOR
+    srv = SERVIDOR = ThreadingHTTPServer(("127.0.0.1", PORTA), H)
+    print("Impressora 3D em http://127.0.0.1:%d" % PORTA)
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

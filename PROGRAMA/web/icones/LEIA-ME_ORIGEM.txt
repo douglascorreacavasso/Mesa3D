@@ -1,0 +1,2 @@
+Ícones copiados do PrusaSlicer 2.9.5 (C:\Program Files\Prusa3D\PrusaSliceresources\icons), (c) Prusa Research, licença AGPL-3.0.
+Usados só neste programa local do doug, para a tela ficar igual à do PrusaSlicer.

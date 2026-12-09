@@ -1,0 +1,363 @@
+# -*- coding: utf-8 -*-
+"""Impressora 3D — achar impressoras, conversar com elas e uma IMPRESSORA VIRTUAL para teste. Claude, 02/12/2026 (infraestrutura).
+
+Detecção automática (o mesmo método do OctoPrint e do Printrun, refeito aqui porque o pyserial não está instalado):
+  1. lista as portas COM pelo registro do Windows, com fabricante pela placa USB (VID/PID);
+  2. abre cada porta em 115200 e depois 250000 (os dois padrões do Marlin), espera a placa reiniciar e manda M115;
+  3. a resposta FIRMWARE_NAME / MACHINE_TYPE diz o firmware (Marlin, Prusa, Klipper, RepRap/Duet, Smoothie) e o modelo.
+Rede (só quando pedir): procura OctoPrint (porta 80/5000, /api/version), Moonraker/Klipper (7125, /printer/info),
+PrusaLink (/api/version) e Bambu Lab (porta 8883 aberta) na rede local /24.
+"""
+import json
+import math
+import re
+import socket
+import threading
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+import serial_win as SW
+
+FIRMWARES = [("Prusa-Firmware", "Prusa"), ("Marlin", "Marlin"), ("Klipper", "Klipper"), ("RepRapFirmware", "RepRap/Duet"),
+             ("Smoothieware", "Smoothie"), ("Repetier", "Repetier"), ("Sprinter", "Sprinter"), ("grbl", "GRBL (CNC/laser)")]
+MODELOS_MESA = {  # mesa (X, Y, Z) dos modelos comuns no mercado, para já preencher o perfil
+    "ender-3": (220, 220, 250), "ender-3 v2": (220, 220, 250), "ender-3 s1": (220, 220, 270), "ender-3 v3": (220, 220, 250), "ender-5": (220, 220, 300),
+    "cr-10": (300, 300, 400), "k1": (220, 220, 250), "k1 max": (300, 300, 300), "mk3": (250, 210, 210), "mk4": (250, 210, 220), "mini": (180, 180, 180),
+    "xl": (360, 360, 360), "kobra": (220, 220, 250), "kobra 2": (220, 220, 250), "neptune": (220, 220, 250), "sv06": (220, 220, 250), "sidewinder": (300, 300, 400),
+    "a1": (256, 256, 256), "a1 mini": (180, 180, 180), "p1p": (256, 256, 256), "p1s": (256, 256, 256), "x1": (256, 256, 256), "voron": (300, 300, 300),
+    "adventurer": (150, 150, 150), "i3": (200, 200, 180),
+}
+
+
+def mesa_do_modelo(texto):
+    t = (texto or "").lower()
+    melhor = None
+    for k, v in MODELOS_MESA.items():
+        if k in t and (melhor is None or len(k) > len(melhor[0])):
+            melhor = (k, v)
+    return list(melhor[1]) if melhor else None
+
+
+def ler_m115(linhas):
+    tudo = " ".join(linhas)
+    fw = next((nome for chave, nome in FIRMWARES if chave.lower() in tudo.lower()), "")
+    m = re.search(r"MACHINE_TYPE:([^:]+?)(?:\s+[A-Z_]+:|$)", tudo)
+    modelo = m.group(1).strip() if m else ""
+    v = re.search(r"FIRMWARE_NAME:([^:]+?)(?:\s+[A-Z_]+:|$)", tudo)
+    return dict(firmware=fw, modelo=modelo, versao=v.group(1).strip() if v else "", mesa=mesa_do_modelo(modelo))
+
+
+def sondar_porta(info, tempo=4.0):
+    """Abre a porta e pergunta M115. Não mexe em nada da impressora (M115 só lê)."""
+    res = dict(info, tipo="serial", firmware="", modelo="", resposta=[], baud=None, erro="")
+    for baud in (115200, 250000):
+        try:
+            p = SW.Porta(info["porta"], baud)
+        except OSError as e:
+            res["erro"] = str(e)
+            return res
+        try:
+            p.esperar(lambda l: "start" in l.lower() or l.startswith("echo:"), 2.5)   # placa reiniciando
+            p.escrever("\nM115\n")
+            linhas = p.esperar(lambda l: l.startswith("ok"), tempo)
+        except OSError as e:
+            res["erro"] = str(e)
+            linhas = []
+        finally:
+            p.fechar()
+        lid = ler_m115(linhas)
+        if lid["firmware"] or any(l.startswith("ok") for l in linhas):
+            res.update(lid, baud=baud, resposta=linhas[-6:], firmware=lid["firmware"] or "responde G-code")
+            return res
+        if any(l.startswith("OS,") for l in linhas):
+            res.update(firmware="OS - Olha Sonar (radar, não é impressora)", baud=baud)
+            return res
+    res["erro"] = res["erro"] or "não respondeu a M115 em 115200 nem 250000 (pode não ser impressora, ou estar ocupada)"
+    return res
+
+
+def _http(url, tempo=0.6):
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Impressora3D"}), timeout=tempo) as r:
+            return r.status, r.read(4000).decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, ""
+    except Exception:
+        return None, ""
+
+
+def _porta_aberta(ip, porta, tempo=0.35):
+    try:
+        with socket.create_connection((ip, porta), tempo):
+            return True
+    except OSError:
+        return False
+
+
+def _sondar_ip(ip):
+    achados = []
+    if _porta_aberta(ip, 7125):
+        st, txt = _http("http://%s:7125/printer/info" % ip)
+        if st:
+            achados.append(dict(tipo="rede", porta="%s:7125" % ip, firmware="Klipper (Moonraker)", modelo=_campo(txt, "hostname"), fabricante="rede local"))
+    for p in (80, 5000):
+        if _porta_aberta(ip, p):
+            st, txt = _http("http://%s:%d/api/version" % (ip, p))
+            if st in (200, 401, 403) and ("octoprint" in txt.lower() or st in (401, 403)):
+                achados.append(dict(tipo="rede", porta="%s:%d" % (ip, p), firmware="OctoPrint" if "octoprint" in txt.lower() else "OctoPrint/PrusaLink (pede chave)",
+                                    modelo="", fabricante="rede local"))
+            elif st == 200 and "prusa" in txt.lower():
+                achados.append(dict(tipo="rede", porta="%s:%d" % (ip, p), firmware="PrusaLink", modelo=_campo(txt, "hostname"), fabricante="rede local"))
+            break
+    if _porta_aberta(ip, 8883) and _porta_aberta(ip, 990):
+        achados.append(dict(tipo="rede", porta=ip, firmware="Bambu Lab (MQTT 8883 + FTP 990)", modelo="", fabricante="rede local"))
+    return achados
+
+
+def _campo(txt, k):
+    try:
+        d = json.loads(txt)
+        d = d.get("result", d)
+        return str(d.get(k, ""))
+    except Exception:
+        return ""
+
+
+def meu_ip():
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("10.255.255.255", 1))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except OSError:
+        return "127.0.0.1"
+
+
+def procurar_rede():
+    ip = meu_ip()
+    if ip.startswith("127."):
+        return []
+    base = ".".join(ip.split(".")[:3])
+    with ThreadPoolExecutor(64) as ex:
+        res = list(ex.map(_sondar_ip, ["%s.%d" % (base, i) for i in range(1, 255)]))
+    return [a for r in res for a in r]
+
+
+# ======================================================================= impressora virtual (Marlin simulado)
+class Virtual:
+    """Responde como um Marlin de verdade: M115, M105, G28, G0/G1, M104/M109/M140/M190, M112, M114. Aquece com o tempo."""
+    nome = "VIRTUAL"
+
+    def __init__(self, mesa=(220, 220, 250)):
+        self.mesa, self.pos = list(mesa), [0.0, 0.0, 0.0, 0.0]
+        self.bico, self.alvo_bico, self.cama, self.alvo_cama = 22.0, 0.0, 22.0, 0.0
+        self.t = time.time()
+        self.saida, self.parada = [], False
+        self.saida.append("start")
+        self.saida.append("echo: Impressora virtual do programa Impressora 3D (teste, nada é impresso)")
+
+    def _passar(self):
+        dt, self.t = time.time() - self.t, time.time()
+        for a, al, vel in (("bico", "alvo_bico", 6.0), ("cama", "alvo_cama", 1.5)):
+            v, alvo = getattr(self, a), getattr(self, al) or 22.0
+            setattr(self, a, v + max(-vel * dt, min(vel * dt, alvo - v)))
+
+    def temps(self):
+        self._passar()
+        return "ok T:%.1f /%.1f B:%.1f /%.1f @:0 B@:0" % (self.bico, self.alvo_bico, self.cama, self.alvo_cama)
+
+    def escrever(self, texto):
+        for linha in texto.splitlines():
+            linha = linha.split(";")[0].strip()
+            if not linha:
+                continue
+            if linha.startswith("N"):
+                linha = re.sub(r"^N\d+\s+", "", linha).split("*")[0]
+            c = linha.split()[0].upper()
+            arg = {m[0].upper(): float(m[1:]) for m in linha.split()[1:] if len(m) > 1 and re.match(r"[A-Za-z]-?[\d.]+$", m)}
+            if self.parada and c != "M999":
+                self.saida.append("Error:Printer halted. kill() called!")
+                continue
+            if c == "M115":
+                self.saida += ["FIRMWARE_NAME:Marlin 2.1.2 (virtual) SOURCE_CODE_URL:github.com/MarlinFirmware/Marlin PROTOCOL_VERSION:1.0 "
+                               "MACHINE_TYPE:Impressora Virtual %dx%d EXTRUDER_COUNT:1" % tuple(self.mesa[:2]), "Cap:EEPROM:1", "ok"]
+            elif c == "M105":
+                self.saida.append(self.temps())
+            elif c in ("M104", "M109"):
+                self.alvo_bico = arg.get("S", 0)
+                self.saida.append("ok")
+            elif c in ("M140", "M190"):
+                self.alvo_cama = arg.get("S", 0)
+                self.saida.append("ok")
+            elif c == "G28":
+                self.pos[:3] = [0, 0, 0]
+                self.saida.append("ok")
+            elif c in ("G0", "G1"):
+                for i, e in enumerate("XYZE"):
+                    if e in arg:
+                        self.pos[i] = arg[e]
+                fora = self.pos[0] > self.mesa[0] + 5 or self.pos[1] > self.mesa[1] + 5 or self.pos[2] > self.mesa[2] or min(self.pos[:3]) < -5
+                self.saida.append("echo:Movimento fora da mesa ignorado" if fora else "ok")
+            elif c == "M114":
+                self.saida += ["X:%.2f Y:%.2f Z:%.2f E:%.2f" % tuple(self.pos), "ok"]
+            elif c == "M112":
+                self.parada, self.alvo_bico, self.alvo_cama = True, 0, 0
+                self.saida.append("Error:Printer halted. kill() called!")
+            elif c == "M999":
+                self.parada = False
+                self.saida.append("ok")
+            else:
+                self.saida.append("ok")
+        return len(texto)
+
+    def ler_linhas(self):
+        self._passar()
+        s, self.saida = self.saida, []
+        return s
+
+    def fechar(self):
+        pass
+
+
+# ======================================================================= conexão + envio de G-code (uma por vez)
+class Conexao:
+    def __init__(self):
+        self.porta, self.info, self.log = None, {}, []
+        self.trab = None
+        self.job_text = ""
+        self.job_test = None
+        self.estado = dict(imprimindo=False, pausado=False, linha=0, total=0, arquivo="", inicio=0, bico="", cama="", z=0.0, camada=0)
+        self.trava = threading.Lock()
+        self._parar = False
+
+    def _log(self, s):
+        self.log.append(time.strftime("%H:%M:%S ") + s)
+        self.log = self.log[-300:]
+
+    def conectar(self, porta, baud=115200, mesa=(220, 220, 250)):
+        self.desconectar()
+        if porta == "VIRTUAL":
+            self.porta, self.info = Virtual(mesa), dict(porta="VIRTUAL", firmware="Marlin (virtual)", modelo="Impressora Virtual")
+        else:
+            self.porta, self.info = SW.Porta(porta, int(baud)), dict(porta=porta, baud=baud)
+            self.porta.esperar(lambda l: "start" in l.lower(), 3)
+        self._log("conectado em %s" % porta)
+        r = self.comando("M115", 4)
+        self.info.update({k: v for k, v in ler_m115(r).items() if v})
+        threading.Thread(target=self._vigiar_temp, daemon=True).start()
+        return self.info
+
+    def desconectar(self):
+        self._parar = True
+        if self.porta:
+            try:
+                self.porta.fechar()
+            except OSError:
+                pass
+        self.porta, self.info = None, {}
+        self.estado.update(imprimindo=False, pausado=False, pausa_confirmada=False)
+
+    def comando(self, linha, espera=3.0):
+        if not self.porta:
+            raise RuntimeError("nenhuma impressora conectada")
+        with self.trava:
+            self.porta.escrever(linha.strip() + "\n")
+            self._log(">> " + linha.strip())
+            fim, lidas = time.time() + espera, []
+            while time.time() < fim:
+                ls = self.porta.ler_linhas()
+                lidas += ls
+                for l in ls:
+                    self._log("<< " + l)
+                    self._temp(l)
+                if any(l.startswith("ok") or l.startswith("Error") for l in ls):
+                    break
+                time.sleep(0.01)
+            return lidas
+
+    def _temp(self, l):
+        m = re.search(r"T:([\d.]+)\s*/([\d.]+).*B:([\d.]+)\s*/([\d.]+)", l)
+        if m:
+            self.estado.update(bico="%s/%s" % (m.group(1), m.group(2)), cama="%s/%s" % (m.group(3), m.group(4)))
+
+    def _vigiar_temp(self):
+        self._parar = False
+        while self.porta and not self._parar:
+            if not self.estado["imprimindo"] or self.estado["pausado"]:
+                try:
+                    self.comando("M105", 2)
+                except Exception:
+                    pass
+            time.sleep(2)
+
+    def imprimir(self, texto, nome="peça", teste=None):
+        if self.estado["imprimindo"]:
+            raise RuntimeError("já está imprimindo")
+        if not self.porta: raise RuntimeError("nenhuma impressora conectada")
+        self.job_text, self.job_test = texto, teste
+        linhas = [l.split(";")[0].strip() for l in texto.splitlines()]
+        linhas = [l for l in linhas if l]
+        self.estado.update(imprimindo=True, pausado=False, linha=0, total=len(linhas), arquivo=nome, inicio=time.time(), camada=0, z=0.0, pausa_confirmada=False, erro_envio="")
+        self.trab = threading.Thread(target=self._enviar, args=(linhas,), daemon=True)
+        self.trab.start()
+
+    def _enviar(self, linhas):
+        rapido = isinstance(self.porta, Virtual)
+        for i, l in enumerate(linhas):
+            while self.estado["pausado"] and self.estado["imprimindo"]:
+                self.estado["pausa_confirmada"] = True
+                time.sleep(0.2)
+            self.estado["pausa_confirmada"] = False
+            if not self.estado["imprimindo"] or not self.porta:
+                break
+            m = re.search(r"\bZ([\d.]+)", l)
+            if m and l.startswith(("G0", "G1")):
+                z = float(m.group(1))
+                if z > self.estado["z"] + 1e-6:
+                    self.estado["camada"] += 1
+                self.estado["z"] = z
+            try:
+                resposta = self.comando(l, 30)
+                if not any(x.lower().startswith("ok") for x in resposta) or any(x.lower().startswith(("error", "resend:")) for x in resposta):
+                    raise RuntimeError("resposta sem confirmação válida; envio interrompido")
+            except Exception as e:
+                self.estado["erro_envio"] = str(e)
+                self._log("parou: %s" % e)
+                break
+            self.estado["linha"] = i + 1
+            if rapido:
+                time.sleep(0.004)
+        self.estado.update(imprimindo=False, pausado=False, pausa_confirmada=False)
+        self._log("fim do envio (%d de %d linhas)" % (self.estado["linha"], self.estado["total"]))
+
+    def pausar(self, sim=True):
+        self.estado["pausado"] = bool(sim)
+        if not sim: self.estado["pausa_confirmada"] = False
+
+    def cancelar(self):
+        self.estado["imprimindo"] = False
+        if self.porta:
+            for c in ("M104 S0", "M140 S0", "M107", "G91", "G1 Z10", "G90", "M84"):
+                try:
+                    self.comando(c, 2)
+                except Exception:
+                    pass
+
+    def emergencia(self):
+        self.estado["imprimindo"] = False
+        if self.porta:
+            self.porta.escrever("M112\n")
+            self._log(">> M112 (PARADA DE EMERGÊNCIA)")
+
+    def situacao(self):
+        e = dict(self.estado)
+        e["teste_guiado"] = self.job_test
+        e["conectado"] = bool(self.porta)
+        e["info"] = self.info
+        e["log"] = self.log[-40:]
+        if e["imprimindo"] and e["linha"]:
+            gasto = time.time() - e["inicio"]
+            e["falta_s"] = round(gasto / e["linha"] * (e["total"] - e["linha"]))
+        return e

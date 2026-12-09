@@ -1,0 +1,28 @@
+name: Mesa 3D - verificacoes Windows
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Validar sintaxe dos scripts de instalacao
+        shell: powershell
+        run: |
+          foreach ($file in @('DISTRIBUICAO/install.ps1','DISTRIBUICAO/uninstall.ps1')) {
+            $tokens=$null; $errors=$null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file).Path,[ref]$tokens,[ref]$errors) | Out-Null
+            if ($errors.Count) { $errors | Out-String | Write-Error; exit 1 }
+          }
+      - name: Instalar dependencias e testar contrato desktop
+        run: |
+          python -m pip install --only-binary=:all: -r DISTRIBUICAO/requirements-windows.txt
+          python -c "import webview, shapely; print('Imports OK')"
+          python -m unittest discover -s PROGRAMA -p test_desktop.py -v
+      - name: Conferir instalador publicado e checksums
+        run: python DISTRIBUICAO/test_package.py

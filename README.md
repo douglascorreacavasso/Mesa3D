@@ -1,0 +1,57 @@
+<div align="center">
+  <img src="PROGRAMA/web/mesa3d.png" width="100" alt="Mesa 3D">
+  <h1>Mesa 3D</h1>
+  <p><b>Engenharia universal de impressão 3D</b></p>
+  <p>Desenvolvido por Douglas · Windows · Linux · macOS · Demonstração web</p>
+</div>
+
+## Objetivo
+Mesa 3D integra preparação de modelos, visualização de G-code, gerenciamento de impressoras, diagnóstico, perfis, recuperação de impressões e laboratórios experimentais de engenharia em uma única bancada. A impressora inicial de referência é a TwoTrees BLU-3 V2; a arquitetura busca atender múltiplos modelos, firmwares e cinemáticas.
+
+## Diferenciais
+- Bancada 3D com importação e preparação de modelos, visualização e configurações de perfis.
+- Central de frota e adaptadores experimentais para OctoPrint, Moonraker, PrusaLink, Duet e Repetier.
+- Análise de malha da bancada, trajetórias radiais e em esteira, e colisões contínuas com AABB, OBB, esfera, cilindro e cápsula.
+- Banco de mimetismo e estrutura de aprendizado local, com integração opcional ao NERAEL.
+- Operação local: não exige publicar dados ou impressoras na internet.
+
+## Instalação
+**Windows:** extraia o ZIP e execute `Mesa3D.exe` na raiz (é o instalador completo), ou use o EXE em `downloads/`. Os dois BAT da raiz chamam o mesmo instalador. O atalho criado pelo instalador abre o programa instalado, sem reinstalar.
+
+| Sistema | Pacote | Instruções |
+|---|---|---|
+| Windows 10/11 x64 | [Mesa3D-Setup-Windows-x64.exe](downloads/Mesa3D-Setup-Windows-x64.exe) | Duplo clique. Instalador verifica instalação anterior, prepara Python, copia arquivos, cria atalhos e registro de desinstalação. Internet na primeira instalação do Python. |
+| Debian/Ubuntu | [Mesa3D-Linux.deb](downloads/Mesa3D-Linux.deb) | Abra pelo gerenciador de pacotes ou `sudo apt install ./Mesa3D-Linux.deb`. As dependências são declaradas no pacote. |
+| macOS | [Mesa3D-macOS.zip](downloads/Mesa3D-macOS.zip) | Extraia, instale Python 3.10+ se necessário e execute `Instalar Mesa 3D.command`. Instalação assistida, não é PKG assinado. |
+| Navegador | [index.html](index.html) | Ative GitHub Pages; desktop mostra bancada em demonstração; celular informa que é programa de computador. |
+
+A aplicação local abre em `http://127.0.0.1:8862/`. O botão Instalação permite encerrar o servidor para atualizar (apenas depois de desconectar a impressora). O EXE Windows instalado tenta abrir a janela nativa WebView2; quando indisponível, pede autorização antes de abrir Edge isolado, sem extensões. O atalho alternativo preserva acesso ao perfil Edge anterior. Arquivos não assinados podem gerar alerta do sistema; verifique a procedência e o SHA-256 antes de executar.
+
+## Telas de referência do projeto
+As imagens abaixo são **referências históricas da versão 2**, não capturas da v3.2C.2. A captura automática desta versão foi bloqueada por uma política do ambiente de testes.
+
+| Bancada | Impressoras |
+|---|---|
+| ![Referência preparar](docs/imagens/TELAS_V2/png/tela_02_preparar.png) | ![Referência conexão](docs/imagens/TELAS_V2/png/tela_07_conectar.png) |
+| ![Referência esteira](docs/imagens/TELAS_V2/png/tela_11_esteira.png) | ![Referência visualização](docs/imagens/TELAS_V2/png/tela_06_previa.png) |
+
+## Publicação no GitHub
+Extraia o ZIP e envie todo o conteúdo à raiz do repositório, incluindo `.github` e `.nojekyll`. Ative GitHub Pages pelo GitHub Actions. Consulte a [documentação completa](docs/DOCUMENTACAO_COMPLETA.md) para arquitetura, histórico, testes, instalação e limitações.
+
+## Versão 3.2C.2
+- Novas ferramentas de edição e de câmera, barras roláveis, cabeçalho responsivo e paleta neon.
+- WebView2 por padrão; Edge isolado somente por escolha explícita ou autorização após falha da janela nativa. Não altera extensões pessoais.
+- Documentação consolidada em um arquivo; imagens históricas preservadas.
+- Fatiadores experimentais continuam em simulação; não há homologação física ou dos instaladores Windows/macOS.
+
+## Autoria e licenças
+Desenvolvido por Douglas. E-mail de contato ainda não informado. Licença autoral do projeto ainda não declarada; revise antes de publicação pública. Os ícones de terceiros mantêm o aviso em `PROGRAMA/web/icones/LEIA-ME_ORIGEM.txt`; Three.js mantém sua licença em `PROGRAMA/web/vendor/three/LICENSE`. Os novos ícones Mesa 3D são originais desta revisão.
+
+## 3.3A — Testes universais e escala por referência
+Quatro pequenos STL incluídos, assistente de diagnóstico USB, escala global por medida em cm e exclusão de partes. Abra **Testes universais** na bancada. Veja a [documentação consolidada](docs/DOCUMENTACAO_COMPLETA.md). Modelos móveis e fatiamento próprio experimentais, sem homologação física.
+
+## 3.3B — Primeiro teste sem SCAN3D
+
+Em **Testes universais**, selecione **Placa labirinto** e **Preparar G-code dedicado do labirinto (PLA)**. Gera uma trajetória candidata para Marlin cartesiano, bico 0,4 mm, filamento 1,75 mm, sem fatiador externo. Revise o arquivo e os limites da sua impressora e acompanhe a primeira camada. Não é homologação física. Para outros modelos, escolha **PrusaSlicer instalado** (instalação externa necessária), ou use os motores de prévia.
+
+**Testes visuais:** GitHub Actions → Mesa 3D - testes visuais reais (Chromium, Firefox, WebKit em Windows, Linux, macOS). Cada execução disponibiliza capturas e erros. O workflow do PrusaSlicer real e o de instalação nativa complementam a homologação. Consulte [documentação completa](docs/DOCUMENTACAO_COMPLETA.md) para limitações e referências.

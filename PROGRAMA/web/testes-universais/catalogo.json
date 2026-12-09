@@ -1,0 +1,34 @@
+[
+  {
+    "id": "labirinto",
+    "nome": "Placa labirinto",
+    "dimensoes": "10 × 10 × 1,6 mm",
+    "objetivo": "Primeira camada, linhas finas e cantos.",
+    "arquivo": "labirinto.stl",
+    "componentes": 1
+  },
+  {
+    "id": "rolamento",
+    "nome": "Anel de rolamento",
+    "dimensoes": "Ø 24 × 3,2 mm",
+    "objetivo": "Folgas, circularidade, esferas e movimento; experimental.",
+    "arquivo": "rolamento.stl",
+    "componentes": 12
+  },
+  {
+    "id": "piramide",
+    "nome": "Pirâmide telescópica",
+    "dimensoes": "20 × 20 × 3 mm (recolhida)",
+    "objetivo": "Quadros encaixados com seção de dupla inclinação e batentes; experimental.",
+    "arquivo": "piramide.stl",
+    "componentes": 5
+  },
+  {
+    "id": "cupula",
+    "nome": "Mini cúpula",
+    "dimensoes": "Ø 12 × 6 mm",
+    "objetivo": "Curvas em XY e Z, acabamento e camadas.",
+    "arquivo": "cupula.stl",
+    "componentes": 1
+  }
+]

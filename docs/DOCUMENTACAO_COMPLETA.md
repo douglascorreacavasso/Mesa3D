@@ -1,0 +1,3293 @@
+# Mesa 3D — documentação completa
+
+Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
+
+## Alterações da 3.2C.2
+
+A janela WebView2 é a tentativa padrão no Windows. Se falhar, o programa pergunta antes de iniciar Edge em modo aplicativo, com perfil exclusivo, extensões e sincronização desativadas. O atalho navegador é uma escolha explícita. Nenhuma extensão pessoal é removida. A trava Windows evita duas instâncias do host nativo iniciadas pelo mesmo usuário; o Edge alternativo tem gerenciamento próprio. Para diagnóstico, consulte `%LOCALAPPDATA%/Mesa3D/mesa3d-desktop.log` e `mesa3d-inicializacao.log`. Não se confirmou a origem exata da página AdBlock observada.
+
+Barras: novos atalhos de duplicação, primitivas, ciclo de seleção, padrões; alinhamento, assentamento, reset, rotação de 90° nos três eixos, ajuste de tamanho à mesa e deslocamento de 1 mm; câmera à direita com sete vistas, enquadrar, zoom, grade, arame, painel e tela cheia. Mantidos os comandos anteriores. Cabeçalho em fluxo normal e barras roláveis; aviso de inicialização gráfica em vez de tela vazia silenciosa. Cores azul/ciano e verde neon.
+
+Instalação: EXE da raiz e BATs instalam; o atalho instalado inicia. Feche o servidor com segurança antes de atualizar, sem interromper impressão ativa. WebView2 e dependências opcionais podem precisar de internet. A instalação Windows/macOS e a renderização visual não estão homologadas.
+
+## Referências desta correção
+- https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/winrt/microsoft_web_webview2_core/corewebview2environmentoptions
+- https://pywebview.flowrl.com/api/
+
+
+---
+
+## Histórico: 2.1
+
+# Mesa 3D 2.1 — continuidade (09/12/2026)
+Base: aplicação 2.0 recebida; manual de Engenharia e Continuidade, itens 22 e 22B. O ESTADO.md de 07/12 prevalece sobre o histórico de fusão com SCAN3D.
+
+## Executar
+Windows: instalar Python 3, abrir INICIAR_IMPRESSORA_3D.bat. Linux/macOS: `./iniciar.sh` e abrir http://127.0.0.1:8862/. Sem acesso remoto; USB nativo somente Windows. O servidor fica limitado ao loopback. Para encerrar, feche o terminal do servidor.
+
+## Dependências
+O fatiador real continua externo, não estava no RAR. Defina IMP3D_SCAN3D para a pasta PROGRAMA do SCAN3D antes de iniciar. Instale as dependências do SCAN3D conforme seu manual. IMP3D_PERFIS aponta para o bundle de perfis original; o fallback local foi derivado do INI plano existente no pacote e deve ser conferido antes de imprimir. IMP3D_PRUSA aponta para o executável CLI do PrusaSlicer instalado separadamente. IMP3D_AUTO_SONDA=1 reativa sondagem automática de portas; desligada por padrão para evitar sondar dispositivos desconhecidos. Não houve teste físico. Não use G-code sem verificar dimensões, temperaturas, limites e calibração.
+
+## Alterações
+Painel recolhível, CSS adaptável, barras horizontais roláveis, diagnóstico do motor, inicialização sem caminho pessoal de Python, perfis locais, 13 peças STL de fallback, inicialização em sistemas não Windows sem USB físico. Preservados código original, telas históricas, amostras e bibliotecas web. Não incluídos os 42.594 itens de MATERIAL_BASE (acervo de referência); conserve o RAR original. Ícones de origem PrusaSlicer permanecem como no original, com aviso de origem; revisar licença antes de redistribuir.
+
+## Pendências
+Motor externo, comparação CLI e GEP não validados; não há instaladores nativos, PIN/QR, acesso remoto, esteira funcional, ensaio físico de resistência, fotogrametria autônoma nem teste visual em aparelho real. Não se declara compatibilidade universal de impressoras. Os recursos originais de retomada e calibração exigem revisão e validação física antes de uso.
+
+
+---
+
+## Histórico: 2.2
+
+# Mesa 3D 2.2 — expansão experimental
+Abra a aplicação normalmente e clique em Central universal.
+23 referências pesquisadas, cadastro local multimarcas, backup/restauração JSON de perfis, checklist de instalação, cálculo de rotação e projeções de esteira, mapa manual 3×3.
+Não implementa conectores físicos novos, instalação automática, backup de firmware, fatiamento especial ou rastreio automático. Não envia G-code. Catálogo não significa licença validada ou código incorporado. Perfis ficam no navegador; exporte antes de limpar dados. Mantém dependência anterior do fatiador SCAN3D.
+
+
+---
+
+## Histórico: 2.3
+
+# Mesa 3D 2.3 — 09/12/2026
+Continuação da 2.2. Abra INICIAR_IMPRESSORA_3D.bat, Central universal, Diagnóstico de rede. Informe protocolo, IP privado literal e porta; opcionalmente chave API com permissão de leitura. Não exponha a aplicação na Internet. HTTP não cifra a chave. HTTPS exige certificado confiável. Não há descoberta automática ou gravação de chaves.
+- OctoPrint: GET /api/version, /api/printer, /api/job.
+- Moonraker: GET /printer/info, /printer/objects/query com temperaturas, estado, progresso e bed_mesh. A malha é exibida como JSON, não aplicada.
+- Exportador CSV helicoidal: raio efetivo, passo, voltas, velocidade; amostragem de 5 graus ou menor. Coordenadas virtuais, não comandos físicos.
+- Testes: python -m unittest test_frota_api -v (4 testes com mocks); node --check dos novos JS; py_compile. Sem teste de hardware ou renderização visual real.
+- Backup de perfis da 2.2 mantido; firmware e rollback reais pendentes. Outros adaptadores, fatiamento especial e SCAN3D independente pendentes. Nenhum flash ou movimento novo.
+Referências: https://docs.octoprint.org/en/main/api/index.html ; https://moonraker.readthedocs.io/en/stable/external_api/printer/ ; https://moonraker.readthedocs.io/en/stable/external_api/introduction/
+
+
+---
+
+## Histórico: 2.4
+
+# Mesa 3D v2.4
+Painel de frota com consulta manual individual ou em lotes de quatro, histórico temporário e credenciais apenas na sessão da página. Recarregue perfis após cadastrar máquinas. Diagnóstico assistido por IP informado, sem varredura automática. Novas rotas GET: PrusaLink (API key; Digest não implementado), Duet DSF /machine/status (sem login específico), Repetier listPrinter/stateList (compatibilidade de slug/versão a validar). Não há movimentação nem flashing. Telemetria em JSON bruto, não normalizada. Testes mockados, sem hardware. Referências: https://github.com/prusa3d/Prusa-Link-Web/blob/master/spec/openapi.yaml ; https://docs.duet3d.com/User_manual/Reference/Developers ; https://www.repetier-server.com/manuals/programming/API/index.html . Limitações anteriores preservadas.
+
+
+---
+
+## Histórico: 2.5
+
+# Mesa 3D 2.5
+Central universal > Instalação e recuperação. Crie snapshots de perfis e arquivos selecionados (máximo 1 MiB por snapshot para arquivos). Compare, verifique SHA-256, exporte, importe e restaure perfis. Antes de restaurar, o perfil atual é arquivado. Não grava firmware, EEPROM nem drivers. Hash verifica integridade, não autoria. Armazenamento local do navegador pode ser apagado; exporte cópias. Não arquive credenciais. Requer localhost ou HTTPS para Web Crypto. Instalação física continua dependente dos procedimentos do fabricante. Testes: sintaxe JS, compilação Python e testes preexistentes da frota; interface não testada em navegador real.
+
+
+---
+
+## Histórico: 2.6
+
+# Mesa 3D v2.6 — bancada
+Base: v2.5. Central universal > Rastreio avançado da bancada. Consulta explícita, somente leitura, da malha Moonraker ativa (pontos medidos ou interpolados), importação CSV numérico, edição manual, mapa de calor e superfície em perspectiva, amplitude, RMS em torno da média, ajuste de plano e amplitude residual. Exportação JSON. Exemplo inicial simulado. Dimensões são da área medida, não necessariamente da mesa. Tolerância escolhida pelo usuário, não certificação de segurança. Exagero vertical visual não representa escala física; nenhuma compensação aplicada. Não controla BLTouch, Eddy, câmeras ou motores; não há teste físico nem teste visual em navegador. Referências: https://www.klipper3d.org/Status_Reference.html#bed_mesh e https://moonraker.readthedocs.io/en/latest/printer_objects/ . Testes: 8 verificações matemáticas/importação e 4 testes de adaptadores com mocks.
+
+
+---
+
+## Histórico: 2.7
+
+# Mesa 3D v2.7 — Fatiamento radial paramétrico
+Na Central universal, abra Fatiamento radial paramétrico. Informe diâmetro do mandril, comprimento axial, espessura radial, camada, largura, filamento, velocidade e limites de RPM e fluxo. Escolha hélice ou anéis, calcule e exporte CSV.
+Motor: N=ceil(H/h); espessura final ajustada; raio central de cada camada; passo axial=L/ceil(L/w). Comprimento de volta helicoidal=sqrt((2*pi*r)^2+passo^2); anel=2*pi*r. Volume aproximado=distância*passo*espessura; filamento=volume/área do filamento. Velocidade limitada por RPM e fluxo. Modelo retangular ideal, sem compensação de sobreposição ou calibração. Tempo exclui reposicionamentos, aquecimento e aceleração. CSV marca reposicionamentos obrigatórios; não é G-code. Não há importação de malha arbitrária, planejamento de colisão ou controle de hardware. Visualização esquemática, sem escala axial real.
+Testes: 12 verificações radiais, 8 de bancada e 4 de frota; sintaxe JS validada. Sem teste em navegador ou máquina física.
+
+
+---
+
+## Histórico: 2.8
+
+# Mesa 3D 2.8 — esteira inclinada
+Central universal > Fatiamento inclinado paramétrico. Calcula interseções de planos oblíquos com prisma retangular e linhas raster X, com repetição longitudinal e intervalo. Transformação ortonormal q=y sin(a)+z cos(a), t=y cos(a)-z sin(a). O ângulo descreve a normal do plano, não necessariamente o ângulo mecânico da máquina. CSV com posição virtual, extrusão acumulada estimada e marcações de reposicionamento. Limites de fluxo e orçamento conservador de 200 mil trajetórias. O tempo exclui deslocamentos sem deposição. Não importa STL, não produz G-code, não calcula aderência, suportes, perímetros, aceleração ou colisões. Não comanda hardware. Testes: 11 verificações novas, 12 radiais, 8 bancada e 4 API; sintaxe JS. Sem teste em navegador ou impressora física.
+
+
+---
+
+## Histórico: 2.9-alpha
+
+# Mesa 3D 2.9-alpha — primeira leva
+Extraia o ZIP inteiro em uma pasta gravável. Execute Mesa3D.exe (Windows x64). Requer Python 3 instalado e navegador padrão. O EXE inicia o servidor local oculto e abre o navegador; não é instalador nem janela desktop nativa. O ícone está incorporado no EXE e nas páginas, mas a barra de tarefas do navegador usa o ícone do próprio navegador. O EXE não está assinado; foi compilado em Linux, não executado em Windows. Logs em mesa3d-servidor.log. A porta local é 8862; o servidor continua em execução após fechar o navegador. Os BATs originais permanecem como alternativa.
+
+## Alterações
+- Ícone próprio SVG/PNG/ICO, substituindo a marca PrusaSlicer no cabeçalho e favicon. Paleta azul/ciano/verde neon nas telas principais, central e manual. Cores funcionais de advertência preservadas.
+- Laboratório experimental acessível na Central universal: entrada JSON de trajetória XYZ, limites e obstáculos AABB, margem conservadora, interseção contínua segmento/caixa e projeção isométrica com destaque de segmentos; relatório limitado a 1000 ocorrências detalhadas, total integral. Não envia comandos físicos. Não representa a geometria completa da extrusora.
+- Versão de API atualizada para 2.9-alpha. Código anterior preservado.
+
+## Testes efetivamente realizados
+35 verificações anteriores aprovadas (8 bancada, 11 esteira, 12 radial, 4 frota); 8 novas verificações de colisão aprovadas; 6 consultas HTTP locais bem-sucedidas (estado, home, central, SVG, dois JS). EXE compilado para PE32+ x64 e recursos de ícone inspecionados. Sem teste de execução Windows, renderização visual de navegador, impressora física ou instalador.
+
+## Pendências
+V2.9 ainda incompleta: OBB, esfera, cápsula, cilindro, cinemática multieixos, limites dinâmicos, gêmeo 3D completo e integração automática aos motores e perfis. V3.0 ainda pendente: instalador, runtime autônomo, janela nativa, PIN/QR, plataformas adicionais, dependências e fatiador SCAN3D (ausente neste ambiente), atualização do documento mestre (não fornecido). Pesquisa adicional e homologação física pendentes. Não usar o relatório de colisão como autorização física. 
+
+
+---
+
+## Histórico: 2.9-beta
+
+# Mesa 3D 2.9-beta — Distribuição e volumes de colisão
+A leva amplia a versão alpha sem substituir a arquitetura existente. A interface azul/ciano/verde neon e o ícone próprio foram preservados.
+
+## Distribuição
+- Index da raiz e adaptação desktop/celular. A bancada original funciona no modo demonstração com perfis estáticos; os comandos físicos são bloqueados.
+- Seleção do sistema no botão de download. Web Serial getPorts consulta permissões existentes, não confirma uma impressora física nem envia comandos. Se não houver confirmação, recomenda versão local. Windows x64 disponível; Linux DEB genérico e macOS ZIP assistido.
+- Instalador EXE autoextraível Windows x64: executável real com ícone; interface PowerShell/WinForms, pacote interno; consulta runtime privado, baixa instalador oficial do Python quando necessário, verifica Authenticode, faz teste de importação, instalação por usuário em `%LOCALAPPDATA%\Programs\Mesa3D`, atalhos desktop e menu iniciar, registro em Aplicativos Instalados, desinstalador. Dados ficam em `%LOCALAPPDATA%\Mesa3D`. Python e dados são preservados na desinstalação. CSS/JS e Three.js já são arquivos locais, sem instalação separada. Se servidor ativo, atualização é bloqueada.
+- Linux: pacote DEB com dependências declaradas. macOS: .app com .command, requer Python 3.10+; não é instalador nativo assinado. USB físico não implementado fora do Windows.
+- GitHub: README, workflow Pages, guia e referências históricas de telas. O e-mail não foi fornecido.
+
+## Motor de colisões
+AABB, OBB por inversão de rotação Euler em graus, esfera, cilindro de eixo arbitrário e cápsula por união de cilindro e esferas. Interseções contínuas dos segmentos; margem de segurança conservadora nas caixas e cilindros. Exemplo de objetos em JSON:
+```json
+[{"type":"obb","center":[100,100,20],"half":[15,10,20],"rotation":[0,0,45]}, {"type":"sphere","center":[100,100,20],"radius":15}, {"type":"cylinder","a":[0,0,0],"b":[100,0,0],"radius":10}, {"type":"capsule","a":[0,0,0],"b":[100,0,0],"radius":10}]
+```
+A prévia isométrica desenha caixas envolventes para formas não AABB, sem pretender ser o modelo visual exato. O ponto de colisão é calculado no segmento. Não há ainda validação do volume articulado inteiro, integração automática com fatiadores, OBB dinâmica, limites de aceleração/rotação, gêmeo digital 3D completo ou pós-processador multieixos.
+
+## Limitações
+O ambiente não executa Windows/macOS e não conseguiu baixar dependências pela rede nem renderizar Chromium por política administrativa. Os instaladores foram construídos, mas não foram executados em seus sistemas-alvo. Primeira instalação Windows requer internet para Python e pode depender da permissão de execução do sistema. Não há assinatura Authenticode própria; não há PKG assinado macOS. O SCAN3D externo e suas dependências científicas não estão no ZIP; fatiamento convencional ainda depende dele. PrusaSlicer é opcional externo. Não foi realizado teste físico. A janela e a barra de tarefas ainda são do navegador. A versão 2.9 final e 3.0 continuam pendentes.
+
+
+---
+
+## Histórico: 2.9
+
+# Mesa 3D 2.9 — fechamento da leva, experimental
+Autoria do projeto: Douglas. Identidade azul/ciano/verde neon preservada.
+
+## Uso
+Abra o programa e selecione Central universal → Gêmeo digital 3D. Importe G-code ou use o exemplo; no laboratório radial ou de esteira, calcule o plano e clique em Enviar ao gêmeo digital. Confirme origem, limites, obstáculos, margens e velocidades. O botão BLU-3 V2 aplica a caixa nominal 235×235×280 do perfil existente, não uma medição. Revalide após alterar parâmetros. Gire/zoome com mouse, use reprodução por segmentos, controle de taxa e exporte relatório JSON. O modo web é demonstrativo e não controla impressoras.
+
+## Arquitetura
+`twin-core.js`: adaptadores para G-code linear (G0/G1, G90/G91, G20/G21, G92, M82/M83), radial e esteira; integração com collision-core e bancada-core. O parser interrompe a confiança no estado após comandos não modelados (homing, macros, arcos etc.). Mantém coordenadas nominais e offsets G92. As lacunas de reposicionamento não são inventadas. A geometria radial representa a peça (não o movimento físico completo do cabeçote); a esteira usa transformação ortonormal de referência, não firmware específico. `twin-ui.js`: Three.js local, OrbitControls, volumes AABB/OBB/esfera/cilindro/cápsula, grade, linhas coloridas, cursor animado, mandril/esteira de referência, exportação. O cabeçote é aproximado por envelope conservador esférico, e a bancada pelo máximo de altura da matriz, não uma compensação. Limites de velocidade nominal, rotação e motores XYZ/CoreXY são verificações preliminares. Os perfis são editáveis no simulador; não alteram firmware. O relatório tem três estados, nenhum autoriza impressão real.
+
+## Limitações
+Sem simulação completa de aceleração, fluxo dinâmico, colisão entre peças móveis, auto-colisão, arcos/homing, cinemática 5/6 eixos ou gêmeo completo com todos componentes. Limites de Z individuais de firmware não são inferidos; velocidade é teto genérico. Os movimentos de reposicionamento dos motores especiais continuam não planejados. Não há intertravamento com a impressão física. A integração convencional ocorre por importação de G-code, não por aprovação automática do fatiador. SCAN3D continua externo. Não há homologação em hardware nem execução dos instaladores nos sistemas alvo. E-mail de contato não informado. Os instaladores continuam abrindo navegador, janela nativa fica para a v3.0.
+
+Referências consultadas em 09/12/2026: https://www.klipper3d.org/Kinematics.html (CoreXY); https://marlinfw.org/docs/gcode/G000-G001.html e https://marlinfw.org/docs/gcode/G092.html (coordenadas e origem); https://marlinfw.org/docs/gcode/ (comandos). Implementação própria, sem incorporar código dessas referências. Three.js já fazia parte do projeto, licença em vendor/three/LICENSE.
+
+
+---
+
+## Histórico: 3.0A
+
+# Mesa 3D v3.0A — autonomia inicial
+
+- Fatiador geométrico Python local, sem bibliotecas externas: interseção plano-triângulo, fechamento por grafo de segmentos, contornos e raster alternado com regra par/ímpar. Somente prévia; não gera arquivo físico, não possui offset, suportes, paredes múltiplas, topo/base, retração ou validação mecânica. Os botões de exportar/imprimir ficam bloqueados e a API recusa o marcador experimental. O SCAN3D existente continua opcional no modo automático, quando disponível; foto 3D e comparação/inversão ainda externas.
+- Central de motores: inventário e disponibilidade, registro declarativo de plugins (não execução), conferência manual SHA-256 de pacote e encerramento autorizado para atualizar.
+- Sessões: salva geometria e transformações explicitamente em DADOS/gerencia/session.json, mantém uma anterior, substituição atômica, limite 24 MiB. Não é retomada de impressão física; não restaura perfil, câmera ou fila. Sem autosave nesta entrega.
+- Windows: inicializador EXE abre Edge em modo aplicativo com perfil separado quando instalado, caso contrário navegador padrão. Ainda não é um host WebView2 próprio nem garante ícone próprio na barra de tarefas. Atalho e instalador mantêm ícone. O perfil separado não migra automaticamente localStorage do navegador antigo; arquivos existentes são preservados.
+- Mantém distribuição GitHub, aviso no celular, pacotes Windows, Debian/Ubuntu e macOS assistido. A primeira instalação do Python ainda exige rede. CSS/Three.js locais; nenhuma dependência Python nova.
+- Referências técnicas: Minetto et al., Computer-Aided Design 92 (2017), https://www.inf.ufpr.br/murilo/public/CAD-slicing.pdf ; CGAL Polygon Mesh Processing https://doc.cgal.org/6.1/Polygon_mesh_processing/index.html ; Microsoft WebView2 distribuição https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution . Implementação própria; não copiado código destas fontes.
+- Sem testes físicos nem execução Windows/macOS. Pendente: fatiador de produção, janela nativa, runtime offline integrado, atualização automática autenticada, plugins executáveis isolados, recuperação completa, PIN/QR.
+
+
+---
+
+## Histórico: 3.0B
+
+# Mesa 3D 3.0B — continuidade local e distribuição (09/12/2026)
+- Salvamento automático opt-in da geometria, a cada 30 segundos enquanto a aba está visível, com revisão, deduplicação e cópia anterior separadas dos checkpoints manuais. Para iniciar, clique Auto: iniciar; para recuperar clique Recuperar auto ou Auto anterior. Ao detectar conflito entre janelas, o auto pausa. Não inclui estado físico da impressora, não garante salvar antes de uma interrupção, limite 24 MiB.
+- Laboratório de vinculação no menu Motores: PIN aleatório de seis dígitos, válido 120 segundos, cinco tentativas, uso único, token temporário por 30 minutos, revogação, escopo somente status. O servidor continua 127.0.0.1. Não há acesso pelo celular, QR, TLS ou autorização remota nesta versão. Não exponha a porta 8862 na rede/internet.
+- Instalador Windows 10/11 x64 mantém atalhos, desinstalador e atualização preservando dados. Para instalação sem internet, coloque o instalador oficial `python-3.13.17-amd64.exe` ao lado do Setup antes de executar; a assinatura Authenticode é conferida. O pacote Python NÃO está incorporado; se ausente, tenta download oficial. Se runtime já existe e passa verificação, dispensa download. Edge modo aplicativo permanece; não há WebView2 nativo compilado.
+- Linux DEB Debian/Ubuntu e macOS ZIP assistido reconstruídos. Não houve teste em Windows/macOS ou impressora física. SCAN3D continua necessário para fatiamento físico convencional e foto 3D; prévia local é independente, não exporta G-code físico. Plugins declarativos e verificação manual SHA-256 permanecem.
+- Documentação do GitHub preservada, sem e-mail inventado. Celular público continua mostrando aviso para usar o computador.
+
+Referências: https://www.python.org/downloads/release/python-31317/ ; https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution .
+
+
+---
+
+## Histórico: 3.0C
+
+# Mesa 3D 3.0C — Conhecimento local
+
+Base 3.0B preservada. Abra a bancada local e clique em **Conhecimento** (ou Aprendizado). Selecione impressora, material, sintoma e evidências; consulte hipóteses, faça as verificações do fabricante com segurança e registre o resultado observado. A pontuação é a quantidade de evidências coincidentes; não é uma probabilidade. Histórico só é comparado com a mesma impressora e material, até 2.000 relatos recentes. Sem alteração automática de firmware, temperatura, movimento ou impressão.
+
+## Engenharia
+- `PROGRAMA/conhecimento.py`: SQLite com transações, episódios, nós tipados, relações, contadores; sem biblioteca externa. Registros operacionais existentes passam também ao grafo local; o histórico JSONL anterior continua intacto, sem migração retroativa. Relatos podem incluir perfil, expectativa, correção, resultado, observação e evidência textual. Relatos são autodeclarados; não comprovam causalidade.
+- `PROGRAMA/web/conhecimento.html` e `.js`: interface local e exportação JSON. Dados exibidos como texto, não HTML interpolado.
+- API local `/api/conhecimento`, `/api/conhecimento/catalogo`, POST `/api/conhecimento/diagnostico`, `/api/conhecimento/caso`, `/api/conhecimento/exportar`. `/api/grafo` inclui o novo grafo e, se disponíveis, os grafos GEP externos antigos.
+- Banco em `MESA3D_DATA/DADOS/conhecimento.sqlite` (ou PROGRAMA/DADOS em modo fonte). Não distribuído no pacote público. Exportação manual limitada a 1000 episódios, 10000 nós, 20000 arestas; totais acompanham o JSON. Revisar antes de compartilhar. O esquema `mesa3d.knowledge.v1` é de intercâmbio; importação no NERAEL exige adaptador e validação do contrato GEP real, que não está disponível neste pacote.
+
+## Fontes e limites
+Cinco referências Prusa Knowledge Base, registradas em `web/mimetismo.json` com URLs, data de consulta e finalidade. Regras escritas para Mesa 3D; não incorporam código de terceiros. Guias de Prusa não substituem o manual do modelo instalado.
+
+Permanecem pendentes: QR e acesso remoto seguro, plugins executáveis, WebView2, runtime Python incorporado, fatiamento físico independente, homologação Windows/Linux/macOS e impressoras. GitHub Pages continua demonstração sem controle físico. Não há capturas reais novas. E-mail do autor ainda não fornecido.
+
+
+---
+
+## Histórico: 3.1A
+
+# Mesa 3D v3.1A — fatiamento geométrico avançado
+
+Autor do projeto: Douglas. Continuidade da v3.0C. Selecione **Local avançado — paredes e topo/base (prévia)** na bancada. O modo simples anterior e o SCAN3D permanecem disponíveis. Não é fatiador homologado para operação física.
+
+## Motor
+- Seções triangulares do motor anterior; polígonos por paridade, furos e ilhas internas.
+- Deslocamento interno do centro das linhas: `(i + 0,5) × largura`, com buffer negativo; união, diferença e interseção de polígonos. Aceita concavidades e separação de regiões estreitas. Malhas com seções inválidas e peças sobrepostas são recusadas.
+- Paredes: 0–12; topo/base: 0–30 camadas. Regiões sólidas locais são calculadas pela falta de cobertura nos próximos/anteriores N cortes, não apenas pelo índice global da camada. Preenchimento raster alternado 0–100%; topo e base com passo nominal igual à largura de linha. Áreas estreitas podem ficar sem preenchimento; não há gap fill ou largura adaptativa.
+- Comprimento por tipo, estimativas de material/tempo, aviso de paredes não geradas. Estimativas idealizadas, sem aceleração, sobreposição calibrada, retração, suporte, fluxo real ou compensação.
+- O texto de trajetória continua marcado como SIMULACAO_NAO_IMPRIMIR; envio e exportação pelo programa são bloqueados. Não remover a marcação nem enviar à máquina.
+
+## Dependências opcionais
+Shapely 2.1.2 (testado), distribuído separadamente via pip; não copiamos seu código/bibliotecas para o repositório. Shapely tem licença BSD-3-Clause e utiliza GEOS (LGPL); consulte as licenças dos pacotes instalados e NumPy. O Setup Windows tenta instalar automaticamente via pip; se falhar, conserva o modo simples e mostra aviso. Requer internet quando não instalado. Para reparar manualmente no PowerShell: `& "$env:LOCALAPPDATA\Mesa3D\runtime\python.exe" -m ensurepip --upgrade` e depois `& "$env:LOCALAPPDATA\Mesa3D\runtime\python.exe" -m pip install --only-binary=:all: shapely==2.1.2`. Linux Debian/Ubuntu: `sudo apt install python3-shapely` (versão da distribuição, não homologada). macOS: o instalador tenta ambiente virtual em Application Support. Outros sistemas: instale Shapely no mesmo Python que inicia o servidor. Sem dependência, o novo motor recusa a operação com orientação; demais motores continuam disponíveis.
+
+## Referências
+- https://help.prusa3d.com/article/layers-and-perimeters_1748 — paredes e camadas sólidas; conceitos, sem copiar código.
+- https://shapely.readthedocs.io/en/stable/reference/shapely.buffer.html — operação buffer e deslocamentos negativos.
+- https://github.com/shapely/shapely — biblioteca e licença.
+
+## Limitações e próxima leva
+Sem suporte convencional ou em árvore, padrões Gyroid/Honeycomb/Voronoi, reparação de malha ou emissão de G-code físico. Janela WebView2, QR remoto, instalação integralmente offline, homologação Windows/macOS/Linux de destino e impressora física continuam pendentes. Nenhuma captura visual nova foi produzida.
+
+
+---
+
+## Histórico: 3.1B
+
+# Mesa 3D v3.1B — suportes experimentais
+Autor: Douglas. Continuidade da v3.1A, sem remover os motores existentes. Selecionar **Local avançado** na bancada, abrir **Suportes locais experimentais**, escolher Convencional ou Ramificado e clicar em Fatiar agora. Desativado é o padrão; os controles do painel substituem as opções do perfil apenas para este motor. A página GitHub é demonstração; requer servidor local para fatiar.
+
+## Algoritmo e parâmetros
+- Detecção por cortes: B[k] = S[k] − buffer(S[k−1], r), com r = h / tan(ângulo medido da horizontal). Diferença geométrica identifica balanços. Não analisa pontes, orientação de faces nem anisotropia real.
+- A folga Z vira ceil(folga/h) camadas vazias. A projeção do balanço k inicia em k−1−gap; se negativa, registra área sem cobertura. A folga XY é aplicada ao modelo por buffer; o envelope é recortado aos limites da mesa. A exclusão considera também cortes acima/abaixo até o gap Z.
+- Convencional: propagação vertical de regiões de suporte de cima para baixo. Ramificado: erosão moderada da seção e deslocamento limitado em direção ao vizinho próximo; mantém seção mínima heurística e pode unir regiões. Não é um algoritmo orgânico completo; não há otimização global ou resistência mecânica.
+- Em ambos, somente componentes com sobreposição positiva com suporte conectado à mesa são preservados. Suporte sobre o modelo não foi implementado. Não há desvio completo em torno de obstáculos. A interface é estimada por projeção das sementes nas últimas N camadas de suporte e preenchida com raster denso; corpo em raster espaçado. O modo ramificado inclui contorno adicional. Centro das linhas recuado meia largura para evitar extrusão fora do envelope. Regiões estreitas podem ficar sem trajetórias.
+- Ângulo do balanço 5–90°, densidade 5–100%, folgas XY/Z 0–5 mm, interface 0–10 camadas, ângulo de ramo 0–45° a partir da vertical. O alcance do ramo é h*tan(ângulo). A estimativa de volume é o envelope, não o material extrudado. A área sem cobertura é soma geométrica por camada de contato, não garantia de suporte de linhas, estabilidade ou aderência.
+- Resumo contém `suportes`: tipo, balanços, área total e sem cobertura, número de camadas, volume do envelope e gap Z. Tipos de trajetória `Support material` e `Support material interface` aparecem na legenda existente.
+- G-code marcado SIMULACAO_NAO_IMPRIMIR: exportação/envio físico bloqueados pelo programa. Não retirar marcação. Sem validação física, não use para imprimir.
+
+## Dependências e distribuição
+Shapely 2.1.2 testado; mesma dependência opcional da v3.1A (ver LEIA-ME_3.1A.md). O instalador tenta obter a dependência, sem promessa de instalação offline integral. Sem Shapely, o motor simples continua disponível. Windows/Linux/macOS reconstruídos; execução em seus sistemas de destino não homologada. WebView2, QR remoto, plugins executáveis e instalação totalmente offline permanecem pendentes. Capturas reais novas não produzidas.
+
+## Referências conceituais (sem copiar código)
+- https://help.prusa3d.com/article/support-material_1698
+- https://help.prusa3d.com/article/organic-supports_480131
+- https://shapely.readthedocs.io/en/stable/reference/shapely.buffer.html
+
+Próxima etapa: padrões Gyroid, Honeycomb, Voronoi e outros preenchimentos.
+
+
+---
+
+## Histórico: 3.1C
+
+# Mesa 3D v3.1C — Preenchimentos locais avançados
+
+Base v3.1B preservada. Autoria do programa: Douglas. Identidade azul/ciano e verde neon preservada.
+
+## Uso
+1. Instale a versão local e abra a bancada. Carregue uma malha válida.
+2. Selecione o motor Local avançado e abra **Preenchimentos locais experimentais**.
+3. Selecione o padrão (ou use o perfil), configure a densidade no perfil e, para Voronoi, a semente inteira de 0 a 2147483647.
+4. Fatie e consulte a visualização e o relatório do preenchimento. As trajetórias são somente de simulação. Não exporte nem envie à impressora.
+
+## Engenharia
+- Linhas alternadas: raster anterior preservado. Grade: duas famílias perpendiculares. Triângulos: três famílias 0/60/120 graus. A distância entre linhas de cada família é largura * número de famílias / fração de densidade.
+- Honeycomb: hexágonos regulares, com arestas compartilhadas emitidas uma única vez; lado 2w/(sqrt(3)f). Mesma fase XY entre camadas.
+- Gyroid: aproximação nodal da superfície triperiódica sin(X)cos(Y)+sin(Y)cos(Z)+sin(Z)cos(X)=0, X=2πx/P e análogos, P=3.2w/f (heurística de densidade), amostragem P/20, Marching Squares com avaliação do centro em casos ambíguos. Varia com Z. Não é superfície mínima exata nem algoritmo homologado.
+- Voronoi: sementes em grade com perturbação pseudoaleatória determinística por célula, espaçamento 2w/f, diagrama 2D via GEOS/Shapely. Mantém a fase global; não é Voronoi volumétrico.
+- Concêntrico: anéis de deslocamento interno, passo w/f.
+- Recorte geométrico no núcleo esparso de cada camada, preservando furos. Paredes, topo/base e suportes não usam esses padrões; permanecem no motor anterior. A 100% usa linhas; 0% não gera núcleo. Cúbico de perfil ainda recua para linhas com aviso; opção inválida explícita é rejeitada.
+- Densidade estimada = soma (comprimento × largura × espessura) / volume do núcleo. Não desconta interseções ou sobreposição; não mede resistência. Sinaliza camadas internas sem linhas. Há limites de complexidade por camada e limite acumulado de amostragem Gyroid.
+- Sem otimização de ancoragem, retração, pressão, resistência mecânica, FEM ou calibração física. Requer Shapely (testado com 2.1.2); o motor simples segue disponível. G-code virtual marcado, exportação/envio bloqueados pela aplicação; não é um arquivo para máquina.
+
+## Referências estudadas (implementação própria)
+- Prusa: https://help.prusa3d.com/article/infill-patterns_177130 — categorias de preenchimento, documentação consultada; sem cópia de código.
+- Shapely: https://shapely.readthedocs.io/en/stable/reference/shapely.voronoi_polygons.html — biblioteca geométrica BSD-3-Clause, operação Voronoi; usa API shapely.ops.voronoi_diagram por compatibilidade.
+- https://doi.org/10.1080/15376494.2023.2276837 — aplicação de diagramas de Voronoi a estruturas celulares, apenas referência conceitual.
+
+Instaladores reconstruídos; dependências continuam assistidas, não incorporadas. Sem homologação em Windows, Linux/macOS de destino ou impressora. WebView2 e instalação totalmente offline pendentes. Consulte docs/TESTES.md e os logs da versão.
+
+
+---
+
+## Histórico: 3.1D
+
+# Mesa 3D v3.1D — Editor de preenchimento por regiões
+Autoria do projeto: Douglas. Base v3.1C, sem substituir os motores anteriores.
+
+## Uso local
+1. Importe a peça na bancada e ajuste a posição. Escolha **Local avançado** no seletor de motor.
+2. Abra **Preenchimentos locais experimentais > Desenhar padrões / regiões**.
+3. Desenhe traços com mouse ou toque na célula quadrada, informe nome e passo em mm a 20%, salve. É possível editar, limpar, desfazer o último traço e excluir desenhos não utilizados.
+4. Escolha o desenho salvo no seletor global ou crie regiões: arraste no mapa XY da mesa (as caixas cinza representam os objetos), ajuste X/Y/Z mínimos e máximos, selecione padrão, densidade e ângulo; clique Adicionar região. Edite ou exclua regiões na lista. A última região adicionada tem prioridade em sobreposições. Regiões são volumes retangulares absolutos, não acompanham automaticamente peças movidas. Z é avaliado pelo centro de cada camada.
+5. Defina uma direção de carga XY para o relatório; o botão Alinhar linhas à carga XY configura linhas direcionais para a região em edição. Isso é somente uma heurística geométrica. Não calcula forças, tensões ou resistência real.
+6. Feche a janela e fatie. O relatório mostra comprimento, volume estimado por região, densidade nominal/estimada e alinhamento; paredes, topo/base e suportes mantêm regras anteriores. A 100% usa linhas; a 0% não há linhas esparsas. A biblioteca e regiões são persistidas no armazenamento do navegador local, não no checkpoint de geometria.
+
+## Algoritmo
+Particiona o núcleo esparso por interseção e diferença, em ordem inversa da lista. Repetição de traços normalizados no plano XY, recorte por região e furos. Passo efetivo = passo de referência × 20/densidade. Linhas coincidentes são deduplicadas entre regiões; contato mecânico e ancoragem entre padrões não são garantidos. Limites de 24 desenhos, 100 traços e 3000 pontos por desenho, 32 regiões. A análise calcula o tensor de orientação XY ponderado pelo comprimento e A=Σ l cos²(theta-carga)/Σ l, entre 0 e 1. Não há análise de elementos finitos, carga em newtons, compressão, flexão, fadiga ou certificação estrutural. Valores de densidade personalizada não calibrados. Não há pintura 3D livre de volumes ou visualização colorida por padrão no G-code nesta versão; o mapa mostra regiões coloridas e caixas dos objetos.
+
+## Referências (conceitos; não código copiado)
+- https://help.prusa3d.com/article/modifiers_1767 — modificadores locais.
+- https://help.prusa3d.com/article/infill-patterns_177130 — padrões e preenchimento sólido.
+- https://www.mdpi.com/2073-4360/13/19/3368 — anisotropia e influência da orientação, material e parâmetros.
+
+## Limites de distribuição
+Shapely é necessário no motor avançado. A prévia permanece bloqueada para exportação e envio físico. GitHub Pages é demonstração, sem motor Python local. WebView2 e runtime offline completo continuam pendentes. Nenhuma homologação física/Windows real foi realizada nesta leva.
+
+
+---
+
+## Histórico: 3.1E
+
+# Mesa 3D v3.1E — Diagnóstico e reparação de malhas
+Autoria do projeto: Douglas. Continuação da v3.1D.
+
+## Uso
+Importe STL/OBJ/3MF na bancada. Em Extras, escolha **Diagnóstico e reparação avançada**. Selecione a peça, configure a tolerância de soldagem (0 = posições idênticas; máximo 0,1 mm em coordenadas do modelo). Clique Diagnosticar / preparar reparo. Compare contagens antes/depois e a projeção isométrica amostrada de arestas (laranja abertas, vermelho não-manifold, lilás orientação). Opcionalmente marque fechamento de buracos e limite o diâmetro (10 mm padrão). Clique Aplicar proposta para substituir a geometria mantendo as transformações; Ctrl+Z restaura. Exporte o relatório JSON. A ferramenta legada de abertura de STL truncado continua disponível separadamente.
+
+## Algoritmo e limites
+Motor JS local e estático, sem dependência nova: soldagem espacial determinística, remoção de faces degeneradas/duplicadas, orientação de vizinhos por paridade de arestas, diagnóstico de arestas, componentes por aresta e leques de faces desconectados. Uma casca fechada única invertida pode ser reorientada para fora; cascas aninhadas não são orientadas globalmente. Tampas opcionais apenas em laços simples, com até 128 vértices e desvio planar máximo de 0,01 mm; projeção dominante e triangulação ear clipping sem novo vértice, rejeição de laços cruzados e verificação de incidências após a proposta. Limite de 32 tampas por execução e 300 mil faces/vértices de entrada. A prévia é amostrada, não renderização completa de interseções. Não detecta auto-interseções 3D gerais, espessura, choque das tampas com superfícies internas, ou buracos intencionais. Não reconstrói regiões complexas faltantes, não remalha e não garante que o modelo possa ser impresso. O reparo pode alterar detalhes, especialmente ao aumentar a tolerância. Volume assinado não é volume confiável em malhas abertas. O cálculo síncrono pode demorar em malhas grandes. O fechamento vem desmarcado.
+
+## Regiões de preenchimento
+No editor de desenhos/regiões selecione Retângulo, Elipse ou Polígono livre. Arraste retângulos e elipses; no polígono clique 3 a 128 vértices em ordem no mapa XY, ajuste Z e salve. O fatiador valida polígonos e recorta o núcleo pelas geometrias extrudadas; a última região tem prioridade. Padrões, densidades, ângulos e desenhos anteriores permanecem compatíveis. A interface não tem pincel 3D na superfície nem transformação vinculada ao objeto; regiões usam coordenadas da mesa. Fatiador independente ainda restrito à simulação, Shapely opcional.
+
+## Referências
+- https://doc.cgal.org/latest/PMP_Mesh_repair/ — conceitos de orientação e reparo topológico; não foi incorporado código do CGAL.
+- https://threejs.org/docs/pages/ShapeUtils.html — referência de triangulação de polígonos; o motor usa algoritmo próprio.
+
+## Distribuição
+Identidade visual e atalhos preservados, pacotes reconstruídos. WebView2 e runtime offline completo permanecem pendentes. Sem homologação Windows ou impressora física. Consulte docs/TESTES.md e logs da versão.
+
+
+---
+
+## Histórico: 3.2A
+
+# Mesa 3D v3.2A — Cinemáticas e pacote único
+
+- ZIP único sem pasta externa: `index.html`, `README.md`, `.github/workflows/pages.yml`, `Mesa3D.exe` e `downloads/` na raiz. O EXE na raiz é o instalador, ambos os BAT chamam esse arquivo. O executável instalado é um inicializador diferente e mantém os dados em `%LOCALAPPDATA%\Mesa3D`.
+- Placa 3D azul profundo (#123e60), linhas menores azul (#1685b6), principais verde neon (#38ff9c), volume ciano (#20c9ff). Cores de alertas e eixos XYZ preservadas. Gêmeo digital também tem grade azul/verde.
+- Central de engenharia > Laboratório multieixos: seis cinemáticas com trajetórias JSON [X,Y,Z,A,B,t], parâmetros físicos, amostragem e limites de velocidades e aceleração aproximada. Delta usa três torres simétricas; SCARA usa dois elos planares; Polar usa raio e ângulo contínuo; XYZAB compensa a ponta da ferramenta via rotação Rx(A)Ry(B). Nenhum comando físico é emitido. Coordenadas e ângulos são nominais, sem calibração de hardware, firmware, colisões entre elos ou planejamento dinâmico. O relatório é JSON, não G-code.
+- O laboratório tem gráficos dos eixos e não substitui o gêmeo digital de colisão existente. Não é fatiamento multieixos de malhas; ainda faltam modelos reais de 6 eixos, compensações, integração de obstáculos e firmware.
+- Instalação Windows por usuário, com internet para Python/Shapely se ausentes; WebView2 nativo, assinatura do instalador, testes Windows e físicos pendentes. A primeira instalação offline completa não foi implementada. O GitHub Pages é uma demonstração estática; no celular mostra o aviso de desktop. Linux DEB e macOS assistido permanecem.
+- As versões anteriores preservam os históricos privados. Este pacote não contém dados, arquivos de saída, logs de utilização ou cópias de trabalho antigas. O e-mail no README continua a preencher pelo autor.
+
+Referências: https://www.klipper3d.org/Kinematics.html ; https://marlinfw.org/docs/settings/kinematics.html ; https://marlinfw.org/docs/settings/stepper_drivers.html . Implementação independente, sem copiar firmware.
+
+## Validação desta entrega
+120 testes Python; 123 verificações JavaScript (17 novas); 55 verificações HTTP; 5 verificações de distribuição. Total: 303. Relatórios em `docs/TESTES_*_3.2A.txt`. O teste do pacote extraiu o ZIP embutido no instalador e confirmou o inicializador distinto, os novos módulos e as cores atualizadas. Não houve teste visual nem execução do instalador em Windows real.
+
+
+---
+
+## Histórico: 3.2B
+
+# Mesa 3D v3.2B — Telemetria e calibração assistida
+
+Autor do projeto: Douglas. Continuidade de v3.2A, sem alterações nos materiais neon da bancada e mantendo ZIP único para GitHub Pages.
+
+## Uso
+1. Instale pelo `Mesa3D.exe` da raiz ou pelo download correspondente ao sistema operacional.
+2. Abra a Central universal e procure **Telemetria e calibração**.
+3. Escolha Moonraker, OctoPrint ou PrusaLink, informe o endereço IP privado autorizado e a chave, se exigida. Clique em Consultar sensores. A chave permanece no campo da sessão e não é exportada nem persistida pelo novo módulo. HTTP sem TLS transmite a chave sem criptografia na LAN; prefira HTTPS com certificado válido quando disponível.
+4. Consulte os valores, o horário de recebimento e as falhas. Um objeto anunciado pelo firmware não comprova a existência, calibração ou funcionamento físico do sensor. A posição é a reportada pelo firmware, não medida independente. O painel faz consultas manuais, não monitoramento contínuo.
+5. Na calibração assistida, informe o eixo, uma referência conhecida e pelo menos três medições independentes. A média, desvio amostral, amplitude e erro relativo são calculados. O fator nominal/média e os passos hipotéticos são apenas estimativas, não comandos. Não altere passos de motores com base somente nas dimensões de uma peça impressa: contração, fluxo, folga e outros erros podem explicar o desvio. Para E, meça comprimento real de filamento.
+6. Exporte o último relatório em JSON, sem credenciais. Não há escrita de firmware nem acionamento de componentes pelo novo painel.
+
+## Implementação
+- `PROGRAMA/sensores.py`: normalização de três APIs, inventário de objetos Moonraker com lista de tipos permitidos, cálculos dimensionais.
+- `PROGRAMA/web/sensores-ui.js`: painel na Central universal.
+- `POST /api/sensores/consulta` e `POST /api/sensores/calibracao`: servidor local, restrito a loopback; consultas remotas somente a IPv4 privado, sem redirecionamentos.
+- `PROGRAMA/test_sensores.py`: testes com respostas simuladas; nenhuma consulta a equipamento real.
+- A consulta bruta de Duet e Repetier da versão anterior permanece disponível. Autenticação Digest do PrusaLink não foi implementada no novo módulo; apenas configurações que aceitam a chave usada pelo adaptador anterior são candidatas à compatibilidade. Sensores USB independentes, câmeras, acelerômetros, leitura física direta de fins de curso, calibração automática, firmware e compatibilidade com cada modelo real continuam pendentes.
+- Modo web público continua demonstração, sem acesso à impressora; no celular aparece aviso de uso em computador.
+
+## Referências consultadas
+- Moonraker: https://moonraker.readthedocs.io/en/latest/external_api/printer/ e https://moonraker.readthedocs.io/en/latest/printer_objects/
+- OctoPrint: https://docs.octoprint.org/en/main/api/printer.html
+- PrusaLink: https://github.com/prusa3d/Prusa-Link-Web/blob/master/spec/openapi.yaml
+Implementação própria, sem copiar código de terceiros. Versões/compatibilidade física e licenças do conjunto de dependências ainda exigem auditoria antes da distribuição pública definitiva.
+
+## Pendências de distribuição
+WebView2 nativo e runtime totalmente offline ainda não implementados. Instaladores cross-build não homologados nos sistemas-alvo. Sem teste físico de impressora ou visual de navegador nesta rodada. Veja relatórios em `docs/`.
+
+
+---
+
+## Histórico: 3.2C.1
+
+# Mesa 3D 3.2C.1 — correção de instalação
+Windows: extraia o ZIP inteiro, execute Mesa3D.exe ou um BAT da raiz. Se falhar, envie `%LOCALAPPDATA%\Mesa3D\mesa3d-instalacao.log`. Para falha de abertura após instalar, envie `mesa3d-inicializacao.log`, `mesa3d-launcher.log`, `mesa3d-servidor.log` e `mesa3d-desktop.log` na mesma pasta. Não apague dados nem interrompa impressão ativa. O instalador reaproveita Python compatível, tenta ambiente isolado para extras, valida o pacote oficial se precisar baixar Python e mantém backup dos arquivos antigos. WebView2 e Shapely são opcionais; internet pode ser necessária. Se atalhos falharem, consulte o log e abra `%LOCALAPPDATA%\Programs\Mesa3D\Mesa3D.exe`.
+Linux Debian/Ubuntu: execute `sh iniciar.sh` em terminal (autorize sudo). Outras distribuições: instale Python 3.10+ e execute `sh DISTRIBUICAO/unix-launch.sh`. macOS: `sh iniciar.sh` em terminal ou extraia o ZIP macOS e execute o .command; Se Python estiver ausente, o instalador oferece download oficial verificado e instalação com autorização administrativa. Pode exigir aprovação do app não assinado. Não desative Gatekeeper globalmente. Nenhum instalador é assinado pelo autor.
+A inicialização compartilhada verifica versão/porta, rejeita serviços estrangeiros, registra erros e mantém servidor ativo ao fechar janela para não interromper impressões. Nenhum comando físico é enviado pelos testes.
+
+
+---
+
+## Histórico: 3.2C
+
+# Mesa 3D 3.2C — distribuição e desktop
+
+Desenvolvido por Douglas. Continuidade da 3.2B, com código e executáveis no mesmo ZIP público. Extraia tudo e execute Mesa3D.exe (instalador Windows x64). A instalação é por usuário em `%LOCALAPPDATA%\Programs\Mesa3D`; dados e dependências ficam em `%LOCALAPPDATA%\Mesa3D`. Os atalhos da raiz chamam o instalador, enquanto o atalho instalado chama o aplicativo.
+
+## Nova janela Windows
+O inicializador tenta executar `desktop_windows.py` usando pywebview 6.2.1, WinForms e Edge WebView2; sem API Python exposta ao JavaScript. O host verifica a versão do servidor local, tenta aplicar o ICO oficial na janela nativa, configura AppUserModelID e usa perfil persistente separado. Se a execução falhar, abre Edge em modo aplicativo e depois o navegador padrão, como antes. O atalho Mesa 3D (navegador) permite acessar o perfil Edge anterior, sem apagar preferências ou desenhos já salvos nele. As configurações de navegador NÃO migram automaticamente para o perfil WebView2. Fechar a janela não encerra uma impressão ou servidor. Use a tela de distribuição para encerrar o servidor antes de atualizar, somente com a impressora parada.
+
+## Dependências
+O instalador verifica o Python privado (>=3.10), instala o Python oficial 3.13.17 x64 quando necessário, valida Authenticode, verifica Shapely e tenta instalar pywebview. Verifica WebView2 no registro e, quando ausente, usa o bootstrapper oficial Microsoft com assinatura validada. Se as bibliotecas opcionais falharem, mantém os modos anteriores. CSS e JavaScript já fazem parte do aplicativo; não são programas a instalar.
+
+Para preparação offline, coloque ao lado do EXE `python-3.13.17-amd64.exe` oficial, `MicrosoftEdgeWebView2RuntimeInstallerX64.exe` oficial (Evergreen Standalone x64) e uma pasta `wheelhouse` contendo wheels Windows compatíveis com o Python instalado e todas as dependências transitivas de `DISTRIBUICAO/requirements-windows.txt`. Use um PC Windows conectado para executar `py -3.13 -m pip download --only-binary=:all: -r DISTRIBUICAO/requirements-windows.txt -d wheelhouse`. Revise a procedência e os hashes desses arquivos antes de copiar. Quando a pasta existe, pip usa apenas os wheels locais. O instalador não inclui esses binários/wheels: rede indisponível no ambiente de compilação. O modo totalmente offline depende desse preparo ou das dependências instaladas.
+
+## GitHub
+Suba todo o conteúdo extraído na raiz, incluindo `.github`, `.nojekyll`, `README.md` e `index.html`. Habilite GitHub Actions em Settings > Pages. O celular exibe aviso de uso no computador. No desktop a versão web é demonstrativa; download encaminha ao pacote adequado quando detectado. Windows x64, Linux Debian/Ubuntu e macOS com instalação assistida. Não contém dados privados. E-mail de contato ainda não informado.
+
+## Referências
+- https://pywebview.flowrl.com/api/ e https://pywebview.flowrl.com/guide/web_engine
+- https://pypi.org/project/pywebview/6.2.1/
+- https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution
+- https://www.python.org/downloads/release/python-31317/
+
+## Limites
+Executáveis não assinados pelo autor; SmartScreen pode alertar. A janela nativa e seu ícone na barra de tarefas, a instalação/atualização em Windows real e os equipamentos físicos não foram homologados. Fatiador independente continua experimental, sem envio à impressora. Linux/macOS preservam o modo anterior. O uso offline após instalação é distinto da instalação offline completa. Não representa encerramento de todas as metas do manual original.
+
+
+---
+
+## Registro: BROWSER_3.0B
+
+```text
+Traceback (most recent call last):
+  File "/mnt/data/mesa30b/Mesa3D/DISTRIBUICAO/test_browser.py", line 15, in <module>
+    page.goto('http://127.0.0.1:8765/');page.frame_locator('#workbench').locator('#tela3d').wait_for();frame=page.frame_locator('#workbench');page.wait_for_timeout(2200);assert frame.locator('#tela3d').is_visible();assert page.locator('#desktop').is_visible();page.screenshot(path=shots/'01-portal-desktop.png');print('PASS portal desktop')
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/sync_api/_generated.py", line 9050, in goto
+    self._sync(
+    ~~~~~~~~~~^
+        self._impl_obj.goto(
+        ^^^^^^^^^^^^^^^^^^^^
+            url=url, timeout=timeout, waitUntil=wait_until, referer=referer
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        )
+        ^
+    )
+    ^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_sync_base.py", line 115, in _sync
+    return task.result()
+           ~~~~~~~~~~~^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_page.py", line 552, in goto
+    return await self._main_frame.goto(**locals_to_params(locals()))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_frame.py", line 153, in goto
+    await self._channel.send(
+        "goto", self._navigation_timeout, locals_to_params(locals())
+    )
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_connection.py", line 69, in send
+    return await self._connection.wrap_api_call(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_connection.py", line 559, in wrap_api_call
+    raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+playwright._impl._errors.Error: Page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at http://127.0.0.1:8765/
+Call log:
+  - navigating to "http://127.0.0.1:8765/", waiting until "load"
+
+
+```
+
+---
+
+## Registro: BROWSER_3.1E
+
+```text
+Traceback (most recent call last):
+  File "/mnt/data/mesa31e/Mesa3D/DISTRIBUICAO/test_browser.py", line 15, in <module>
+    page.goto('http://127.0.0.1:8765/');page.frame_locator('#workbench').locator('#tela3d').wait_for();frame=page.frame_locator('#workbench');page.wait_for_timeout(2200);assert frame.locator('#tela3d').is_visible();assert page.locator('#desktop').is_visible();page.screenshot(path=shots/'01-portal-desktop.png');print('PASS portal desktop')
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/sync_api/_generated.py", line 9050, in goto
+    self._sync(
+    ~~~~~~~~~~^
+        self._impl_obj.goto(
+        ^^^^^^^^^^^^^^^^^^^^
+            url=url, timeout=timeout, waitUntil=wait_until, referer=referer
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        )
+        ^
+    )
+    ^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_sync_base.py", line 115, in _sync
+    return task.result()
+           ~~~~~~~~~~~^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_page.py", line 552, in goto
+    return await self._main_frame.goto(**locals_to_params(locals()))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_frame.py", line 153, in goto
+    await self._channel.send(
+        "goto", self._navigation_timeout, locals_to_params(locals())
+    )
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_connection.py", line 69, in send
+    return await self._connection.wrap_api_call(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_connection.py", line 559, in wrap_api_call
+    raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+playwright._impl._errors.Error: Page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at http://127.0.0.1:8765/
+Call log:
+  - navigating to "http://127.0.0.1:8765/", waiting until "load"
+
+
+```
+
+---
+
+## Registro: BROWSER_3.2C
+
+```text
+Traceback (most recent call last):
+  File "/tmp/m32c/DISTRIBUICAO/test_browser.py", line 15, in <module>
+    page.goto('http://127.0.0.1:8765/');page.frame_locator('#workbench').locator('#tela3d').wait_for();frame=page.frame_locator('#workbench');page.wait_for_timeout(2200);assert frame.locator('#tela3d').is_visible();assert page.locator('#desktop').is_visible();page.screenshot(path=shots/'01-portal-desktop.png');print('PASS portal desktop')
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/sync_api/_generated.py", line 9050, in goto
+    self._sync(
+    ~~~~~~~~~~^
+        self._impl_obj.goto(
+        ^^^^^^^^^^^^^^^^^^^^
+            url=url, timeout=timeout, waitUntil=wait_until, referer=referer
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        )
+        ^
+    )
+    ^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_sync_base.py", line 115, in _sync
+    return task.result()
+           ~~~~~~~~~~~^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_page.py", line 552, in goto
+    return await self._main_frame.goto(**locals_to_params(locals()))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_frame.py", line 153, in goto
+    await self._channel.send(
+        "goto", self._navigation_timeout, locals_to_params(locals())
+    )
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_connection.py", line 69, in send
+    return await self._connection.wrap_api_call(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_connection.py", line 559, in wrap_api_call
+    raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+playwright._impl._errors.Error: Page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at http://127.0.0.1:8765/
+Call log:
+  - navigating to "http://127.0.0.1:8765/", waiting until "load"
+
+
+```
+
+---
+
+## Registro: GITHUB
+
+# Como publicar
+1. Crie um repositório e extraia o conteúdo do ZIP único na raiz (não deixe uma pasta Mesa3D adicional entre a raiz e index.html).
+2. Revise licença e autoria, substitua o campo de e-mail no README.md pelo endereço autorizado. Confira se não há dados de clientes, arquivos de aprendizado, projetos particulares ou tokens.
+3. Envie arquivos para a branch main. O README.md será a apresentação automática do repositório.
+4. Em Settings > Pages > Build and deployment, escolha GitHub Actions. Execute o workflow Mesa 3D Pages. Ele publica apenas a seleção pública: index, portal, interface, modelos STL de demonstração e instaladores, sem o servidor e sem dados privados.
+5. Abra o endereço publicado pelo GitHub Pages em um computador e em um celular. O botão identifica o sistema, verifica portas previamente autorizadas e oferece o pacote. A escolha do navegador não é prova de conexão física. Windows x64 é o instalador disponível; arquiteturas não reconhecidas têm seleção manual. Não é necessário um URL fixo de repositório para os downloads relativos.
+6. Opcionalmente publique os instaladores também em Releases. Antes de cada atualização, encerre o servidor local pelo botão Instalação; não interrompa uma impressão.
+
+O GitHub Pages não executa Python. A demonstração mantém a interface de preparação e dados de perfis locais de exemplo; APIs físicas e operações de servidor são bloqueadas. O site não tenta acessar clandestinamente a rede local. O servidor instalado escuta apenas no loopback. A v3.0B contém um laboratório local de PIN, sem pareamento remoto nem QR.
+
+Fontes técnicas: https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site ; https://developer.mozilla.org/en-US/docs/Web/API/Web_Serial_API ; https://www.python.org/getit/windows/ .
+
+## Integrações locais anteriores
+Os caminhos externos podem ser configurados por variáveis de ambiente: `IMP3D_SCAN3D`, `IMP3D_PRUSA`, `IMP3D_PERFIS`, `IMP3D_GEP`, `IMP3D_GEP_SCAN`, `IMP3D_FORJA_GEP`, `IMP3D_PECAS_TESTE`. A persistência padrão instalada usa a pasta de dados do usuário, e não caminhos específicos de outro computador. Para restaurar os históricos anteriores, copie seus dados após fazer backup e com o programa fechado. O ZIP único não contém o histórico de aprendizado nem G-code de saída do usuário. Revise também as referências históricas e os direitos dos ícones antes de publicar.
+
+A partir da v3.2A o `Mesa3D.exe` na raiz é uma cópia do instalador em `downloads/`. O executável instalado é outro binário, incorporado no pacote, e abre a bancada. Não publique o conteúdo da pasta de dados local. Envie todos os arquivos extraídos, incluindo `.github` e `.nojekyll`.
+
+
+---
+
+## Registro: HTTP_2.9
+
+```text
+PASS index estático
+PASS HTML público sem marcador local
+PASS marcador local
+PASS versão API
+PASS perfis locais
+PASS perfis estáticos
+PASS download Mesa3D-Linux.deb
+PASS download Mesa3D-Setup-Windows-x64.exe
+PASS download Mesa3D-macOS.zip
+PASS gêmeo digital local
+PASS motor gêmeo digital público
+PASS painel instalação local
+PASS bloqueio origem externa
+PASS encerramento autorizado
+
+```
+
+---
+
+## Registro: HTTP_3.0A
+
+```text
+PASS index estático
+PASS HTML público sem marcador local
+PASS marcador local
+PASS versão API
+PASS perfis locais
+PASS perfis estáticos
+PASS download Mesa3D-Linux.deb
+PASS download Mesa3D-Setup-Windows-x64.exe
+PASS download Mesa3D-macOS.zip
+PASS gêmeo digital local
+PASS motor gêmeo digital público
+PASS painel instalação local
+PASS central motores
+PASS inventário
+PASS sessão HTTP
+PASS catálogo plugin HTTP
+PASS recusa impressão experimental
+PASS bloqueio origem externa
+PASS encerramento autorizado
+
+```
+
+---
+
+## Registro: HTTP_3.0B
+
+```text
+PASS index estático
+PASS HTML público sem marcador local
+PASS marcador local
+PASS versão API
+PASS perfis locais
+PASS perfis estáticos
+PASS download Mesa3D-Linux.deb
+PASS download Mesa3D-Setup-Windows-x64.exe
+PASS download Mesa3D-macOS.zip
+PASS gêmeo digital local
+PASS motor gêmeo digital público
+PASS painel instalação local
+PASS central motores
+PASS inventário
+PASS sessão HTTP
+PASS catálogo plugin HTTP
+PASS recusa impressão experimental
+PASS autosave HTTP
+PASS conflito autosave HTTP
+PASS vínculo leitura HTTP
+PASS revogação HTTP
+PASS token revogado bloqueado
+PASS host externo bloqueado
+PASS bloqueio origem externa
+PASS encerramento autorizado
+
+```
+
+---
+
+## Registro: HTTP_3.0C
+
+```text
+PASS index estático
+PASS HTML público sem marcador local
+PASS marcador local
+PASS versão API
+PASS perfis locais
+PASS perfis estáticos
+PASS download Mesa3D-Linux.deb
+PASS download Mesa3D-Setup-Windows-x64.exe
+PASS download Mesa3D-macOS.zip
+PASS gêmeo digital local
+PASS motor gêmeo digital público
+PASS painel instalação local
+PASS central motores
+PASS inventário
+PASS interface conhecimento
+PASS catálogo diagnóstico
+PASS diagnóstico HTTP
+PASS relato HTTP
+PASS contagem conhecimento
+PASS exportação HTTP
+PASS grafo local HTTP
+PASS sessão HTTP
+PASS catálogo plugin HTTP
+PASS recusa impressão experimental
+PASS autosave HTTP
+PASS conflito autosave HTTP
+PASS vínculo leitura HTTP
+PASS revogação HTTP
+PASS token revogado bloqueado
+PASS host externo bloqueado
+PASS bloqueio origem externa
+PASS encerramento autorizado
+
+```
+
+---
+
+## Registro: HTTP_3.1A
+
+```text
+PASS index estático
+PASS HTML público sem marcador local
+PASS marcador local
+PASS versão API
+PASS perfis locais
+PASS perfis estáticos
+PASS download Mesa3D-Linux.deb
+PASS download Mesa3D-Setup-Windows-x64.exe
+PASS download Mesa3D-macOS.zip
+PASS gêmeo digital local
+PASS motor gêmeo digital público
+PASS painel instalação local
+PASS central motores
+PASS inventário
+PASS interface conhecimento
+PASS catálogo diagnóstico
+PASS fatiador avançado HTTP
+PASS bloqueio prévia avançada HTTP
+PASS diagnóstico HTTP
+PASS relato HTTP
+PASS contagem conhecimento
+PASS exportação HTTP
+PASS grafo local HTTP
+PASS sessão HTTP
+PASS catálogo plugin HTTP
+PASS recusa impressão experimental
+PASS autosave HTTP
+PASS conflito autosave HTTP
+PASS vínculo leitura HTTP
+PASS revogação HTTP
+PASS token revogado bloqueado
+PASS host externo bloqueado
+PASS bloqueio origem externa
+PASS encerramento autorizado
+
+```
+
+---
+
+## Registro: HTTP_3.1B
+
+```text
+PASS index estático
+PASS HTML público sem marcador local
+PASS marcador local
+PASS versão API
+PASS perfis locais
+PASS perfis estáticos
+PASS download Mesa3D-Linux.deb
+PASS download Mesa3D-Setup-Windows-x64.exe
+PASS download Mesa3D-macOS.zip
+PASS gêmeo digital local
+PASS motor gêmeo digital público
+PASS painel instalação local
+PASS central motores
+PASS inventário
+PASS interface conhecimento
+PASS catálogo diagnóstico
+PASS fatiador avançado HTTP
+PASS bloqueio prévia avançada HTTP
+PASS suportes HTTP
+PASS controles de suporte HTTP
+PASS bloqueio suporte experimental HTTP
+PASS diagnóstico HTTP
+PASS relato HTTP
+PASS contagem conhecimento
+PASS exportação HTTP
+PASS grafo local HTTP
+PASS sessão HTTP
+PASS catálogo plugin HTTP
+PASS recusa impressão experimental
+PASS autosave HTTP
+PASS conflito autosave HTTP
+PASS vínculo leitura HTTP
+PASS revogação HTTP
+PASS token revogado bloqueado
+PASS host externo bloqueado
+PASS bloqueio origem externa
+PASS encerramento autorizado
+
+```
+
+---
+
+## Registro: HTTP_3.1C
+
+```text
+PASS index estático
+PASS HTML público sem marcador local
+PASS marcador local
+PASS versão API
+PASS perfis locais
+PASS perfis estáticos
+PASS download Mesa3D-Linux.deb
+PASS download Mesa3D-Setup-Windows-x64.exe
+PASS download Mesa3D-macOS.zip
+PASS gêmeo digital local
+PASS motor gêmeo digital público
+PASS painel instalação local
+PASS central motores
+PASS inventário
+PASS interface conhecimento
+PASS catálogo diagnóstico
+PASS fatiador avançado HTTP
+PASS bloqueio prévia avançada HTTP
+PASS suportes HTTP
+PASS controles de suporte HTTP
+PASS controles preenchimento HTTP
+PASS preenchimento HTTP giroide
+PASS preenchimento HTTP colmeia
+PASS preenchimento HTTP voronoi
+PASS bloqueio preenchimento experimental HTTP
+PASS bloqueio suporte experimental HTTP
+PASS diagnóstico HTTP
+PASS relato HTTP
+PASS contagem conhecimento
+PASS exportação HTTP
+PASS grafo local HTTP
+PASS sessão HTTP
+PASS catálogo plugin HTTP
+PASS recusa impressão experimental
+PASS autosave HTTP
+PASS conflito autosave HTTP
+PASS vínculo leitura HTTP
+PASS revogação HTTP
+PASS token revogado bloqueado
+PASS host externo bloqueado
+PASS bloqueio origem externa
+PASS encerramento autorizado
+
+```
+
+---
+
+## Registro: REGRESSAO_3.0A
+
+```text
+### PROGRAMA/web/test_bancada.cjs
+8 testes aprovados
+### PROGRAMA/web/test_belt.cjs
+11 verificações belt OK
+### PROGRAMA/web/test_collision.cjs
+8 verificações collision OK
+### PROGRAMA/web/test_collision_shapes.cjs
+12 verificações shapes OK
+### PROGRAMA/web/test_radial.cjs
+12 verificações radiais aprovadas
+### PROGRAMA/web/test_twin.cjs
+PASS absoluto e relativo
+PASS G92 preserva posição física
+PASS polegadas
+PASS G-code compacto
+PASS extrusão relativa
+PASS comando arco não certificado
+PASS homing não certificado
+PASS macro não interpretada
+PASS sem velocidade
+PASS colisão entre extremos
+PASS trajetória livre
+PASS limite XYZ
+PASS velocidade XYZ
+PASS corexy transformação
+PASS corexy motor acima do limite
+PASS envelope do cabeçote
+PASS malha bancada envelope
+PASS malha inválida
+PASS sem trajetória
+PASS origem inválida
+PASS radial deposição preservada
+PASS radial lacunas não ligadas
+PASS radial ângulo e RPM
+PASS radial máquina versus peça
+PASS esteira deposição preservada
+PASS esteira transformação
+PASS esteira incompleta
+PASS registro corrompido
+PASS margem inválida
+29 cenários aprovados
+### DISTRIBUICAO/test_portal.cjs
+9 verificações de plataforma OK
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.002s
+
+OK
+
+```
+
+---
+
+## Registro: REGRESSAO_JS_3.0B
+
+```text
+8 testes aprovados
+11 verificações belt OK
+8 verificações collision OK
+12 verificações shapes OK
+12 verificações radiais aprovadas
+PASS absoluto e relativo
+PASS G92 preserva posição física
+PASS polegadas
+PASS G-code compacto
+PASS extrusão relativa
+PASS comando arco não certificado
+PASS homing não certificado
+PASS macro não interpretada
+PASS sem velocidade
+PASS colisão entre extremos
+PASS trajetória livre
+PASS limite XYZ
+PASS velocidade XYZ
+PASS corexy transformação
+PASS corexy motor acima do limite
+PASS envelope do cabeçote
+PASS malha bancada envelope
+PASS malha inválida
+PASS sem trajetória
+PASS origem inválida
+PASS radial deposição preservada
+PASS radial lacunas não ligadas
+PASS radial ângulo e RPM
+PASS radial máquina versus peça
+PASS esteira deposição preservada
+PASS esteira transformação
+PASS esteira incompleta
+PASS registro corrompido
+PASS margem inválida
+29 cenários aprovados
+9 verificações de plataforma OK
+
+```
+
+---
+
+## Registro: RELATORIO_3.2C.1
+
+# Relatório hotfix
+- Falha original `exit status 1`: etapa desconhecida por falta de log; não foi reproduzida em Windows real.
+- Corrigidos BATs que não aguardavam, ausência de diagnóstico persistente, descoberta de Python instalado, fallback de dependências opcionais, staging no mesmo volume, backup de atualização, identificação de serviço e timeout de inicialização.
+- 10.000 ciclos de injeção de falhas nas funções compartilhadas: 3.334 Windows, 3.333 Linux, 3.333 macOS. São casos simulados com seed fixa, não instalações de SO.
+- Regressão: 137 Python, 123 JS, 59 HTTP e 5 verificações de pacote. Linux: DEB extraído em diretório com espaços, preflight em pasta com acento, inicialização real, reuso do servidor, versão correta, encerramento autorizado, recusa de porta estrangeira real. Não instalou o DEB globalmente.
+- Windows EXE cross-compilado, conteúdo incorporado verificado. PowerShell e macOS não executados neste ambiente. Workflow manual criado, não executado. Download de dependências bloqueado por DNS; não são incorporadas. Sem assinatura do autor, sem teste em impressora real.
+
+
+---
+
+## Registro: RELATORIO_3.2C
+
+# Relatório v3.2C
+
+- 137 testes Python aprovados (5 novos sobre identidade/versão e perfil do desktop).
+- 123 verificações JavaScript aprovadas (contagens declaradas pelas suítes).
+- 59 verificações HTTP aprovadas.
+- 5 grupos de verificações de distribuição aprovados, incluindo comparação dos binários e inspeção do ZIP incorporado.
+- Total 324 verificações, segundo as convenções de contagem anteriores.
+- Tentativa de teste visual: não concluída, Chromium bloqueou URL local com ERR_BLOCKED_BY_ADMINISTRATOR. Nenhum novo print real.
+- Compilação cruzada Go para Windows x64, não execução em Windows. Pacotes Linux e macOS reconstruídos; não homologados em sistemas de destino. Nenhuma impressora física testada.
+- Workflow Windows manual disponível, não executado neste ambiente.
+- Rede externa indisponível no ambiente de compilação: não foi possível incorporar Python, WebView2 nem wheels. Instalação offline exige preparo separado.
+- O cronograma 3.2 termina aqui; a homologação e as pendências do manual de engenharia continuam abertas.
+
+
+---
+
+## Registro: TESTES
+
+# Relatório de testes — 2.9-beta
+## Executados com êxito
+- Motor bancada: 8 verificações.
+- Motor esteira: 11 verificações.
+- Motor radial: 12 verificações.
+- Frota: 4 testes Python.
+- Colisão AABB: 8 verificações.
+- Formas adicionais: 12 verificações.
+- Detecção de plataforma: 9 verificações.
+Total: 64 verificações unitárias/regressão, sem falhas nesses grupos.
+- HTTP: 12 verificações (index estático, marcador público, marcador local, versão, perfis locais, perfis estáticos, 3 downloads, painel local, bloqueio origem externa e encerramento autorizado). Uma execução inicial falhou por servidor ainda indisponível; repetição com espera de prontidão passou.
+- Sintaxe JavaScript e Python, compilação PE32+ x64 com recursos de ícone; inspeção de metadados DEB; teste de integridade ZIP macOS.
+
+## Não concluídos
+- Chromium foi bloqueado por política administrativa (ERR_BLOCKED_BY_ADMINISTRATOR); não há captura real desta versão nem teste visual completo.
+- Não foram executados os instaladores no Windows, Linux instalado ou macOS, nem foi testado o download do Python oficial (rede de execução sem resolução externa). A assinatura do Python será conferida no Windows antes de instalação.
+- Nenhuma conexão física com impressora, validação de hardware ou homologação do motor multieixos.
+- Nenhum teste de publicação GitHub Pages real: repositório e URL não foram fornecidos.
+
+Scripts reproduzíveis em DISTRIBUICAO e PROGRAMA/web. As verificações não substituem testes de integração com hardware.
+
+## Regressão 2.9
+- 64 verificações anteriores aprovadas novamente; 29 cenários novos de integração aprovados (93 no total).
+- 14 verificações HTTP aprovadas, incluindo gêmeo digital local e motor público.
+- Compilação Windows PE32+ x64, pacote DEB versão 2.9 e ZIP macOS íntegro.
+- Sintaxe dos módulos JS novos e compilação Python verificadas.
+- Playwright voltou a falhar por ERR_BLOCKED_BY_ADMINISTRATOR; sem captura ou homologação visual.
+- Não houve instalação real em Windows/macOS/Linux nem testes físicos.
+
+## v3.0A
+- 17 testes Python novos (`PROGRAMA/test_autonomia.py`) aprovados, 93 verificações de regressão aprovadas, 19 verificações HTTP aprovadas. Veja TESTE_AUTONOMIA_3.0A.txt, REGRESSAO_3.0A.txt e HTTP_3.0A.txt.
+- Windows x64: Go cross-compilado e recursos ICO incorporados; instalação/execução Windows não ensaiadas. Linux DEB e macOS ZIP reconstruídos, não instalados nos destinos. Nenhuma validação de impressora física ou de interface visual nesta rodada.
+- O novo motor usa G-code virtual exclusivamente como formato de visualização. Nenhum arquivo de impressão é produzido. Testes confirmam bloqueio na API de imprimir e salvar texto marcado, mas não constituem garantia contra edição manual fora da aplicação.
+
+## v3.0B
+- 16 testes novos de continuidade aprovados; 110 regressões aprovadas (89 JS, 17 autonomia, 4 frota); 25 verificações HTTP aprovadas. Total: 151 verificações. Logs `TESTE_CONTINUIDADE_3.0B.txt`, `TESTE_AUTONOMIA_3.0B.txt`, `TESTE_FROTA_3.0B.txt`, `REGRESSAO_JS_3.0B.txt`, `HTTP_3.0B.txt`.
+- `node --check` nos dois JS alterados/adicionados: aprovado. Chromium bloqueado por ERR_BLOCKED_BY_ADMINISTRATOR (BROWSER_3.0B.txt), sem capturas nem homologação visual. Sem teste físico ou em Windows/macOS.
+
+### v3.1B
+87 testes Python (14 novos), 89 verificações JavaScript, 37 verificações HTTP, sintaxe do app.js validada. Ver logs TESTES_PY_3.1B.txt, TESTES_JS_3.1B.txt, HTTP_3.1B.txt. Todos aprovados. Sem execução Windows/Linux/macOS de destino, captura visual ou teste físico. Suporte ramificado é protótipo geométrico; apenas prévia. Instaladores recompilados, não homologados.
+
+### v3.1C
+101 testes Python (14 novos), 89 verificações JavaScript e 42 verificações HTTP (5 novas): 232 verificações aprovadas. Sintaxe do app.js validada. Logs TESTES_PY_3.1C.txt, TESTES_JS_3.1C.txt, HTTP_3.1C.txt. Testados recorte de furos, ausência de arestas duplicadas na colmeia, equação nodal/variação em Z, reprodução por semente, densidade crescente em amostras, fallback e limites, API e bloqueio de envio físico. Não foram executados testes visuais nem instalações nos sistemas de destino nesta rodada. Nenhuma homologação física. Instaladores reconstruídos; dependência Shapely opcional, não incorporada. Padrões geométricos não certificam resistência.
+
+### 3.1D
+115 testes Python aprovados (14 novos), 89 verificações JavaScript anteriores aprovadas, 46 verificações HTTP aprovadas (4 novas). Sintaxe ES modules de app.js e regioes-ui.js verificada. Sem teste visual/gestual em navegador real nesta rodada; sem teste físico ou instalação Windows real. Ver logs TESTES_*_3.1D.txt. O motor regional e a análise direcional são experimentais, não cálculo de resistência.
+
+### v3.1E
+120 testes Python (5 novos), 106 verificações JavaScript (17 novas), 51 verificações HTTP (5 novas): 277 aprovadas. Sintaxe de app.js, regioes-ui.js e módulos mesh-repair validada. Cobertura: cubo fechado, faces repetidas/degeneradas/invertidas, soldagem, contorno côncavo, limite de diâmetro, contorno não plano, não-manifold, dados inválidos, elipses/polígonos, prioridade e recorte regional. Teste Playwright tentou abrir a página, mas foi bloqueado por ERR_BLOCKED_BY_ADMINISTRATOR; sem validação visual/gestual. Não houve homologação de instaladores no sistema de destino ou impressão física. Logs TESTES_*_3.1E.txt e BROWSER_3.1E.txt. Instalação offline integral e WebView2 pendentes.
+
+
+---
+
+## Registro: TESTES_10000_3.2C.1
+
+```json
+{
+  "seed": 3212026,
+  "total": 10000,
+  "mode": "fault injection on shared Python code; native OS installation not executed",
+  "results": {
+    "Windows": {
+      "cycles": 3334,
+      "passed": 3334,
+      "cases": {
+        "startup:race": 224,
+        "install:valid": 245,
+        "startup:foreign": 205,
+        "install:no_profiles": 250,
+        "startup:late": 178,
+        "startup:ready": 191,
+        "install:old_python": 209,
+        "startup:old": 224,
+        "install:import_error": 230,
+        "install:disk": 241,
+        "startup:crash": 233,
+        "install:missing": 248,
+        "install:permission": 244,
+        "startup:spawn_error": 208,
+        "startup:timeout": 204
+      }
+    },
+    "Linux": {
+      "cycles": 3333,
+      "passed": 3333,
+      "cases": {
+        "startup:late": 213,
+        "install:missing": 220,
+        "install:old_python": 261,
+        "startup:ready": 203,
+        "install:permission": 248,
+        "startup:race": 205,
+        "install:no_profiles": 242,
+        "startup:foreign": 195,
+        "install:valid": 231,
+        "startup:crash": 212,
+        "startup:spawn_error": 202,
+        "install:import_error": 241,
+        "startup:timeout": 220,
+        "install:disk": 223,
+        "startup:old": 217
+      }
+    },
+    "macOS": {
+      "cycles": 3333,
+      "passed": 3333,
+      "cases": {
+        "startup:late": 209,
+        "install:import_error": 230,
+        "startup:old": 190,
+        "install:missing": 226,
+        "startup:crash": 206,
+        "install:disk": 259,
+        "startup:foreign": 184,
+        "install:permission": 251,
+        "startup:spawn_error": 230,
+        "startup:ready": 210,
+        "install:old_python": 250,
+        "install:no_profiles": 218,
+        "startup:race": 220,
+        "startup:timeout": 218,
+        "install:valid": 232
+      }
+    }
+  }
+}
+
+```
+
+---
+
+## Registro: TESTES_HTTP_3.1D
+
+```text
+PASS index estático
+PASS HTML público sem marcador local
+PASS marcador local
+PASS versão API
+PASS perfis locais
+PASS perfis estáticos
+PASS download Mesa3D-Linux.deb
+PASS download Mesa3D-Setup-Windows-x64.exe
+PASS download Mesa3D-macOS.zip
+PASS gêmeo digital local
+PASS motor gêmeo digital público
+PASS painel instalação local
+PASS central motores
+PASS inventário
+PASS interface conhecimento
+PASS catálogo diagnóstico
+PASS fatiador avançado HTTP
+PASS bloqueio prévia avançada HTTP
+PASS suportes HTTP
+PASS controles de suporte HTTP
+PASS controles preenchimento HTTP
+PASS preenchimento HTTP giroide
+PASS preenchimento HTTP colmeia
+PASS preenchimento HTTP voronoi
+PASS editor regional HTTP
+PASS desenho e regiões HTTP
+PASS análise direcional HTTP
+PASS bloqueio regional experimental HTTP
+PASS bloqueio preenchimento experimental HTTP
+PASS bloqueio suporte experimental HTTP
+PASS diagnóstico HTTP
+PASS relato HTTP
+PASS contagem conhecimento
+PASS exportação HTTP
+PASS grafo local HTTP
+PASS sessão HTTP
+PASS catálogo plugin HTTP
+PASS recusa impressão experimental
+PASS autosave HTTP
+PASS conflito autosave HTTP
+PASS vínculo leitura HTTP
+PASS revogação HTTP
+PASS token revogado bloqueado
+PASS host externo bloqueado
+PASS bloqueio origem externa
+PASS encerramento autorizado
+
+```
+
+---
+
+## Registro: TESTES_HTTP_3.1E
+
+```text
+PASS index estático
+PASS HTML público sem marcador local
+PASS marcador local
+PASS versão API
+PASS perfis locais
+PASS perfis estáticos
+PASS download Mesa3D-Linux.deb
+PASS download Mesa3D-Setup-Windows-x64.exe
+PASS download Mesa3D-macOS.zip
+PASS gêmeo digital local
+PASS motor gêmeo digital público
+PASS painel instalação local
+PASS controles reparo e forma regional
+PASS módulo e MIME mesh-repair-core.mjs
+PASS módulo e MIME mesh-repair-ui.mjs
+PASS reparo público
+PASS central motores
+PASS inventário
+PASS interface conhecimento
+PASS catálogo diagnóstico
+PASS fatiador avançado HTTP
+PASS bloqueio prévia avançada HTTP
+PASS suportes HTTP
+PASS controles de suporte HTTP
+PASS controles preenchimento HTTP
+PASS preenchimento HTTP giroide
+PASS preenchimento HTTP colmeia
+PASS preenchimento HTTP voronoi
+PASS editor regional HTTP
+PASS desenho e regiões HTTP
+PASS regiões elípticas e poligonais HTTP
+PASS análise direcional HTTP
+PASS bloqueio regional experimental HTTP
+PASS bloqueio preenchimento experimental HTTP
+PASS bloqueio suporte experimental HTTP
+PASS diagnóstico HTTP
+PASS relato HTTP
+PASS contagem conhecimento
+PASS exportação HTTP
+PASS grafo local HTTP
+PASS sessão HTTP
+PASS catálogo plugin HTTP
+PASS recusa impressão experimental
+PASS autosave HTTP
+PASS conflito autosave HTTP
+PASS vínculo leitura HTTP
+PASS revogação HTTP
+PASS token revogado bloqueado
+PASS host externo bloqueado
+PASS bloqueio origem externa
+PASS encerramento autorizado
+
+```
+
+---
+
+## Registro: TESTES_HTTP_3.2A
+
+```text
+PASS index estático
+PASS HTML público sem marcador local
+PASS marcador local
+PASS versão API
+PASS perfis locais
+PASS perfis estáticos
+PASS download Mesa3D-Linux.deb
+PASS download Mesa3D-Setup-Windows-x64.exe
+PASS download Mesa3D-macOS.zip
+PASS gêmeo digital local
+PASS motor gêmeo digital público
+PASS laboratório multieixos local e público
+PASS motor multieixos servido
+PASS cores da geometria 3D
+PASS executável raiz igual instalador
+PASS painel instalação local
+PASS controles reparo e forma regional
+PASS módulo e MIME mesh-repair-core.mjs
+PASS módulo e MIME mesh-repair-ui.mjs
+PASS reparo público
+PASS central motores
+PASS inventário
+PASS interface conhecimento
+PASS catálogo diagnóstico
+PASS fatiador avançado HTTP
+PASS bloqueio prévia avançada HTTP
+PASS suportes HTTP
+PASS controles de suporte HTTP
+PASS controles preenchimento HTTP
+PASS preenchimento HTTP giroide
+PASS preenchimento HTTP colmeia
+PASS preenchimento HTTP voronoi
+PASS editor regional HTTP
+PASS desenho e regiões HTTP
+PASS regiões elípticas e poligonais HTTP
+PASS análise direcional HTTP
+PASS bloqueio regional experimental HTTP
+PASS bloqueio preenchimento experimental HTTP
+PASS bloqueio suporte experimental HTTP
+PASS diagnóstico HTTP
+PASS relato HTTP
+PASS contagem conhecimento
+PASS exportação HTTP
+PASS grafo local HTTP
+PASS sessão HTTP
+PASS catálogo plugin HTTP
+PASS recusa impressão experimental
+PASS autosave HTTP
+PASS conflito autosave HTTP
+PASS vínculo leitura HTTP
+PASS revogação HTTP
+PASS token revogado bloqueado
+PASS host externo bloqueado
+PASS bloqueio origem externa
+PASS encerramento autorizado
+
+```
+
+---
+
+## Registro: TESTES_HTTP_3.2B
+
+```text
+PASS index estático
+PASS HTML público sem marcador local
+PASS marcador local
+PASS versão API
+PASS perfis locais
+PASS perfis estáticos
+PASS download Mesa3D-Linux.deb
+PASS download Mesa3D-Setup-Windows-x64.exe
+PASS download Mesa3D-macOS.zip
+PASS gêmeo digital local
+PASS motor gêmeo digital público
+PASS laboratório multieixos local e público
+PASS motor multieixos servido
+PASS cores da geometria 3D
+PASS executável raiz igual instalador
+PASS painel instalação local
+PASS controles reparo e forma regional
+PASS módulo e MIME mesh-repair-core.mjs
+PASS módulo e MIME mesh-repair-ui.mjs
+PASS reparo público
+PASS central motores
+PASS inventário
+PASS interface conhecimento
+PASS catálogo diagnóstico
+PASS fatiador avançado HTTP
+PASS bloqueio prévia avançada HTTP
+PASS suportes HTTP
+PASS controles de suporte HTTP
+PASS controles preenchimento HTTP
+PASS preenchimento HTTP giroide
+PASS preenchimento HTTP colmeia
+PASS preenchimento HTTP voronoi
+PASS editor regional HTTP
+PASS desenho e regiões HTTP
+PASS regiões elípticas e poligonais HTTP
+PASS análise direcional HTTP
+PASS bloqueio regional experimental HTTP
+PASS bloqueio preenchimento experimental HTTP
+PASS bloqueio suporte experimental HTTP
+PASS painel sensores local e público
+PASS script sensores servido
+PASS calibração HTTP
+PASS consulta de sensor IP público recusada
+PASS diagnóstico HTTP
+PASS relato HTTP
+PASS contagem conhecimento
+PASS exportação HTTP
+PASS grafo local HTTP
+PASS sessão HTTP
+PASS catálogo plugin HTTP
+PASS recusa impressão experimental
+PASS autosave HTTP
+PASS conflito autosave HTTP
+PASS vínculo leitura HTTP
+PASS revogação HTTP
+PASS token revogado bloqueado
+PASS host externo bloqueado
+PASS bloqueio origem externa
+PASS encerramento autorizado
+
+```
+
+---
+
+## Registro: TESTES_HTTP_3.2C.1
+
+```text
+PASS index estático
+PASS HTML público sem marcador local
+PASS marcador local
+PASS versão API
+PASS perfis locais
+PASS perfis estáticos
+PASS download Mesa3D-Linux.deb
+PASS download Mesa3D-Setup-Windows-x64.exe
+PASS download Mesa3D-macOS.zip
+PASS gêmeo digital local
+PASS motor gêmeo digital público
+PASS laboratório multieixos local e público
+PASS motor multieixos servido
+PASS cores da geometria 3D
+PASS executável raiz igual instalador
+PASS painel instalação local
+PASS controles reparo e forma regional
+PASS módulo e MIME mesh-repair-core.mjs
+PASS módulo e MIME mesh-repair-ui.mjs
+PASS reparo público
+PASS central motores
+PASS inventário
+PASS interface conhecimento
+PASS catálogo diagnóstico
+PASS fatiador avançado HTTP
+PASS bloqueio prévia avançada HTTP
+PASS suportes HTTP
+PASS controles de suporte HTTP
+PASS controles preenchimento HTTP
+PASS preenchimento HTTP giroide
+PASS preenchimento HTTP colmeia
+PASS preenchimento HTTP voronoi
+PASS editor regional HTTP
+PASS desenho e regiões HTTP
+PASS regiões elípticas e poligonais HTTP
+PASS análise direcional HTTP
+PASS bloqueio regional experimental HTTP
+PASS bloqueio preenchimento experimental HTTP
+PASS bloqueio suporte experimental HTTP
+PASS painel sensores local e público
+PASS script sensores servido
+PASS calibração HTTP
+PASS consulta de sensor IP público recusada
+PASS diagnóstico HTTP
+PASS relato HTTP
+PASS contagem conhecimento
+PASS exportação HTTP
+PASS grafo local HTTP
+PASS sessão HTTP
+PASS catálogo plugin HTTP
+PASS recusa impressão experimental
+PASS autosave HTTP
+PASS conflito autosave HTTP
+PASS vínculo leitura HTTP
+PASS revogação HTTP
+PASS token revogado bloqueado
+PASS host externo bloqueado
+PASS bloqueio origem externa
+PASS encerramento autorizado
+
+```
+
+---
+
+## Registro: TESTES_HTTP_3.2C
+
+```text
+PASS index estático
+PASS HTML público sem marcador local
+PASS marcador local
+PASS versão API
+PASS perfis locais
+PASS perfis estáticos
+PASS download Mesa3D-Linux.deb
+PASS download Mesa3D-Setup-Windows-x64.exe
+PASS download Mesa3D-macOS.zip
+PASS gêmeo digital local
+PASS motor gêmeo digital público
+PASS laboratório multieixos local e público
+PASS motor multieixos servido
+PASS cores da geometria 3D
+PASS executável raiz igual instalador
+PASS painel instalação local
+PASS controles reparo e forma regional
+PASS módulo e MIME mesh-repair-core.mjs
+PASS módulo e MIME mesh-repair-ui.mjs
+PASS reparo público
+PASS central motores
+PASS inventário
+PASS interface conhecimento
+PASS catálogo diagnóstico
+PASS fatiador avançado HTTP
+PASS bloqueio prévia avançada HTTP
+PASS suportes HTTP
+PASS controles de suporte HTTP
+PASS controles preenchimento HTTP
+PASS preenchimento HTTP giroide
+PASS preenchimento HTTP colmeia
+PASS preenchimento HTTP voronoi
+PASS editor regional HTTP
+PASS desenho e regiões HTTP
+PASS regiões elípticas e poligonais HTTP
+PASS análise direcional HTTP
+PASS bloqueio regional experimental HTTP
+PASS bloqueio preenchimento experimental HTTP
+PASS bloqueio suporte experimental HTTP
+PASS painel sensores local e público
+PASS script sensores servido
+PASS calibração HTTP
+PASS consulta de sensor IP público recusada
+PASS diagnóstico HTTP
+PASS relato HTTP
+PASS contagem conhecimento
+PASS exportação HTTP
+PASS grafo local HTTP
+PASS sessão HTTP
+PASS catálogo plugin HTTP
+PASS recusa impressão experimental
+PASS autosave HTTP
+PASS conflito autosave HTTP
+PASS vínculo leitura HTTP
+PASS revogação HTTP
+PASS token revogado bloqueado
+PASS host externo bloqueado
+PASS bloqueio origem externa
+PASS encerramento autorizado
+
+```
+
+---
+
+## Registro: TESTES_JS_3.0C
+
+```text
+8 testes aprovados
+11 verificações belt OK
+8 verificações collision OK
+12 verificações shapes OK
+12 verificações radiais aprovadas
+PASS absoluto e relativo
+PASS G92 preserva posição física
+PASS polegadas
+PASS G-code compacto
+PASS extrusão relativa
+PASS comando arco não certificado
+PASS homing não certificado
+PASS macro não interpretada
+PASS sem velocidade
+PASS colisão entre extremos
+PASS trajetória livre
+PASS limite XYZ
+PASS velocidade XYZ
+PASS corexy transformação
+PASS corexy motor acima do limite
+PASS envelope do cabeçote
+PASS malha bancada envelope
+PASS malha inválida
+PASS sem trajetória
+PASS origem inválida
+PASS radial deposição preservada
+PASS radial lacunas não ligadas
+PASS radial ângulo e RPM
+PASS radial máquina versus peça
+PASS esteira deposição preservada
+PASS esteira transformação
+PASS esteira incompleta
+PASS registro corrompido
+PASS margem inválida
+29 cenários aprovados
+9 verificações de plataforma OK
+
+```
+
+---
+
+## Registro: TESTES_JS_3.1A
+
+```text
+=== PROGRAMA/web/test_bancada.cjs
+8 testes aprovados
+=== PROGRAMA/web/test_belt.cjs
+11 verificações belt OK
+=== PROGRAMA/web/test_collision.cjs
+8 verificações collision OK
+=== PROGRAMA/web/test_collision_shapes.cjs
+12 verificações shapes OK
+=== PROGRAMA/web/test_radial.cjs
+12 verificações radiais aprovadas
+=== PROGRAMA/web/test_twin.cjs
+PASS absoluto e relativo
+PASS G92 preserva posição física
+PASS polegadas
+PASS G-code compacto
+PASS extrusão relativa
+PASS comando arco não certificado
+PASS homing não certificado
+PASS macro não interpretada
+PASS sem velocidade
+PASS colisão entre extremos
+PASS trajetória livre
+PASS limite XYZ
+PASS velocidade XYZ
+PASS corexy transformação
+PASS corexy motor acima do limite
+PASS envelope do cabeçote
+PASS malha bancada envelope
+PASS malha inválida
+PASS sem trajetória
+PASS origem inválida
+PASS radial deposição preservada
+PASS radial lacunas não ligadas
+PASS radial ângulo e RPM
+PASS radial máquina versus peça
+PASS esteira deposição preservada
+PASS esteira transformação
+PASS esteira incompleta
+PASS registro corrompido
+PASS margem inválida
+29 cenários aprovados
+=== DISTRIBUICAO/test_portal.cjs
+9 verificações de plataforma OK
+
+```
+
+---
+
+## Registro: TESTES_JS_3.1B
+
+```text
+=== PROGRAMA/web/test_bancada.cjs
+8 testes aprovados
+=== PROGRAMA/web/test_belt.cjs
+11 verificações belt OK
+=== PROGRAMA/web/test_collision.cjs
+8 verificações collision OK
+=== PROGRAMA/web/test_collision_shapes.cjs
+12 verificações shapes OK
+=== PROGRAMA/web/test_radial.cjs
+12 verificações radiais aprovadas
+=== PROGRAMA/web/test_twin.cjs
+PASS absoluto e relativo
+PASS G92 preserva posição física
+PASS polegadas
+PASS G-code compacto
+PASS extrusão relativa
+PASS comando arco não certificado
+PASS homing não certificado
+PASS macro não interpretada
+PASS sem velocidade
+PASS colisão entre extremos
+PASS trajetória livre
+PASS limite XYZ
+PASS velocidade XYZ
+PASS corexy transformação
+PASS corexy motor acima do limite
+PASS envelope do cabeçote
+PASS malha bancada envelope
+PASS malha inválida
+PASS sem trajetória
+PASS origem inválida
+PASS radial deposição preservada
+PASS radial lacunas não ligadas
+PASS radial ângulo e RPM
+PASS radial máquina versus peça
+PASS esteira deposição preservada
+PASS esteira transformação
+PASS esteira incompleta
+PASS registro corrompido
+PASS margem inválida
+29 cenários aprovados
+=== DISTRIBUICAO/test_portal.cjs
+9 verificações de plataforma OK
+
+```
+
+---
+
+## Registro: TESTES_JS_3.1C
+
+```text
+8 testes aprovados
+11 verificações belt OK
+8 verificações collision OK
+12 verificações shapes OK
+12 verificações radiais aprovadas
+PASS absoluto e relativo
+PASS G92 preserva posição física
+PASS polegadas
+PASS G-code compacto
+PASS extrusão relativa
+PASS comando arco não certificado
+PASS homing não certificado
+PASS macro não interpretada
+PASS sem velocidade
+PASS colisão entre extremos
+PASS trajetória livre
+PASS limite XYZ
+PASS velocidade XYZ
+PASS corexy transformação
+PASS corexy motor acima do limite
+PASS envelope do cabeçote
+PASS malha bancada envelope
+PASS malha inválida
+PASS sem trajetória
+PASS origem inválida
+PASS radial deposição preservada
+PASS radial lacunas não ligadas
+PASS radial ângulo e RPM
+PASS radial máquina versus peça
+PASS esteira deposição preservada
+PASS esteira transformação
+PASS esteira incompleta
+PASS registro corrompido
+PASS margem inválida
+29 cenários aprovados
+9 verificações de plataforma OK
+
+```
+
+---
+
+## Registro: TESTES_JS_3.1D
+
+```text
+8 testes aprovados
+11 verificações belt OK
+8 verificações collision OK
+12 verificações shapes OK
+12 verificações radiais aprovadas
+PASS absoluto e relativo
+PASS G92 preserva posição física
+PASS polegadas
+PASS G-code compacto
+PASS extrusão relativa
+PASS comando arco não certificado
+PASS homing não certificado
+PASS macro não interpretada
+PASS sem velocidade
+PASS colisão entre extremos
+PASS trajetória livre
+PASS limite XYZ
+PASS velocidade XYZ
+PASS corexy transformação
+PASS corexy motor acima do limite
+PASS envelope do cabeçote
+PASS malha bancada envelope
+PASS malha inválida
+PASS sem trajetória
+PASS origem inválida
+PASS radial deposição preservada
+PASS radial lacunas não ligadas
+PASS radial ângulo e RPM
+PASS radial máquina versus peça
+PASS esteira deposição preservada
+PASS esteira transformação
+PASS esteira incompleta
+PASS registro corrompido
+PASS margem inválida
+29 cenários aprovados
+9 verificações de plataforma OK
+
+```
+
+---
+
+## Registro: TESTES_JS_3.1E
+
+```text
+8 testes aprovados
+11 verificações belt OK
+8 verificações collision OK
+12 verificações shapes OK
+PASS cubo fechado
+PASS diagnóstico sem alteração
+PASS duplicatas e degeneradas
+PASS faces invertidas localmente
+PASS casca invertida
+PASS buraco desligado por padrão
+PASS buraco plano fechado sem novos vértices
+PASS limite de diâmetro
+PASS contorno não plano recusado
+PASS aresta não manifold reportada
+PASS duas cascas tocando num vértice
+PASS soldagem exata e tolerância
+PASS contorno côncavo
+PASS coordenada inválida
+PASS índice inválido
+PASS malha vazia rejeitada
+PASS defeitos coloríveis
+17 cenários mesh repair aprovados
+12 verificações radiais aprovadas
+PASS absoluto e relativo
+PASS G92 preserva posição física
+PASS polegadas
+PASS G-code compacto
+PASS extrusão relativa
+PASS comando arco não certificado
+PASS homing não certificado
+PASS macro não interpretada
+PASS sem velocidade
+PASS colisão entre extremos
+PASS trajetória livre
+PASS limite XYZ
+PASS velocidade XYZ
+PASS corexy transformação
+PASS corexy motor acima do limite
+PASS envelope do cabeçote
+PASS malha bancada envelope
+PASS malha inválida
+PASS sem trajetória
+PASS origem inválida
+PASS radial deposição preservada
+PASS radial lacunas não ligadas
+PASS radial ângulo e RPM
+PASS radial máquina versus peça
+PASS esteira deposição preservada
+PASS esteira transformação
+PASS esteira incompleta
+PASS registro corrompido
+PASS margem inválida
+29 cenários aprovados
+9 verificações de plataforma OK
+
+```
+
+---
+
+## Registro: TESTES_JS_3.2A
+
+```text
+=== PROGRAMA/web/test_bancada.cjs ===
+8 testes aprovados
+=== PROGRAMA/web/test_belt.cjs ===
+11 verificações belt OK
+=== PROGRAMA/web/test_collision.cjs ===
+8 verificações collision OK
+=== PROGRAMA/web/test_collision_shapes.cjs ===
+12 verificações shapes OK
+=== PROGRAMA/web/test_mesh_repair.cjs ===
+PASS cubo fechado
+PASS diagnóstico sem alteração
+PASS duplicatas e degeneradas
+PASS faces invertidas localmente
+PASS casca invertida
+PASS buraco desligado por padrão
+PASS buraco plano fechado sem novos vértices
+PASS limite de diâmetro
+PASS contorno não plano recusado
+PASS aresta não manifold reportada
+PASS duas cascas tocando num vértice
+PASS soldagem exata e tolerância
+PASS contorno côncavo
+PASS coordenada inválida
+PASS índice inválido
+PASS malha vazia rejeitada
+PASS defeitos coloríveis
+17 cenários mesh repair aprovados
+=== PROGRAMA/web/test_multiaxis.cjs ===
+PASS XYZ
+PASS CoreXY
+PASS Delta simetria
+PASS Delta fora alcance
+PASS Polar unwrap
+PASS Polar centro
+PASS SCARA FK
+PASS SCARA fora alcance
+PASS XYZAB zero
+PASS XYZAB inclinação 90 B
+PASS Rejeita AB inválido
+PASS Velocidade por eixo
+PASS Amostra singularidade interior
+PASS Limites de eixo
+PASS Tempo inválido
+PASS Limite de amostragem
+PASS Aceleração estimada
+17 testes
+=== PROGRAMA/web/test_radial.cjs ===
+12 verificações radiais aprovadas
+=== PROGRAMA/web/test_twin.cjs ===
+PASS absoluto e relativo
+PASS G92 preserva posição física
+PASS polegadas
+PASS G-code compacto
+PASS extrusão relativa
+PASS comando arco não certificado
+PASS homing não certificado
+PASS macro não interpretada
+PASS sem velocidade
+PASS colisão entre extremos
+PASS trajetória livre
+PASS limite XYZ
+PASS velocidade XYZ
+PASS corexy transformação
+PASS corexy motor acima do limite
+PASS envelope do cabeçote
+PASS malha bancada envelope
+PASS malha inválida
+PASS sem trajetória
+PASS origem inválida
+PASS radial deposição preservada
+PASS radial lacunas não ligadas
+PASS radial ângulo e RPM
+PASS radial máquina versus peça
+PASS esteira deposição preservada
+PASS esteira transformação
+PASS esteira incompleta
+PASS registro corrompido
+PASS margem inválida
+29 cenários aprovados
+=== DISTRIBUICAO/test_portal.cjs ===
+9 verificações de plataforma OK
+
+```
+
+---
+
+## Registro: TESTES_JS_3.2B
+
+```text
+--- PROGRAMA/web/test_bancada.cjs
+8 testes aprovados
+--- PROGRAMA/web/test_belt.cjs
+11 verificações belt OK
+--- PROGRAMA/web/test_collision.cjs
+8 verificações collision OK
+--- PROGRAMA/web/test_collision_shapes.cjs
+12 verificações shapes OK
+--- PROGRAMA/web/test_mesh_repair.cjs
+PASS cubo fechado
+PASS diagnóstico sem alteração
+PASS duplicatas e degeneradas
+PASS faces invertidas localmente
+PASS casca invertida
+PASS buraco desligado por padrão
+PASS buraco plano fechado sem novos vértices
+PASS limite de diâmetro
+PASS contorno não plano recusado
+PASS aresta não manifold reportada
+PASS duas cascas tocando num vértice
+PASS soldagem exata e tolerância
+PASS contorno côncavo
+PASS coordenada inválida
+PASS índice inválido
+PASS malha vazia rejeitada
+PASS defeitos coloríveis
+17 cenários mesh repair aprovados
+--- PROGRAMA/web/test_multiaxis.cjs
+PASS XYZ
+PASS CoreXY
+PASS Delta simetria
+PASS Delta fora alcance
+PASS Polar unwrap
+PASS Polar centro
+PASS SCARA FK
+PASS SCARA fora alcance
+PASS XYZAB zero
+PASS XYZAB inclinação 90 B
+PASS Rejeita AB inválido
+PASS Velocidade por eixo
+PASS Amostra singularidade interior
+PASS Limites de eixo
+PASS Tempo inválido
+PASS Limite de amostragem
+PASS Aceleração estimada
+17 testes
+--- PROGRAMA/web/test_radial.cjs
+12 verificações radiais aprovadas
+--- PROGRAMA/web/test_twin.cjs
+PASS absoluto e relativo
+PASS G92 preserva posição física
+PASS polegadas
+PASS G-code compacto
+PASS extrusão relativa
+PASS comando arco não certificado
+PASS homing não certificado
+PASS macro não interpretada
+PASS sem velocidade
+PASS colisão entre extremos
+PASS trajetória livre
+PASS limite XYZ
+PASS velocidade XYZ
+PASS corexy transformação
+PASS corexy motor acima do limite
+PASS envelope do cabeçote
+PASS malha bancada envelope
+PASS malha inválida
+PASS sem trajetória
+PASS origem inválida
+PASS radial deposição preservada
+PASS radial lacunas não ligadas
+PASS radial ângulo e RPM
+PASS radial máquina versus peça
+PASS esteira deposição preservada
+PASS esteira transformação
+PASS esteira incompleta
+PASS registro corrompido
+PASS margem inválida
+29 cenários aprovados
+--- DISTRIBUICAO/test_portal.cjs
+9 verificações de plataforma OK
+
+```
+
+---
+
+## Registro: TESTES_JS_3.2C.1
+
+```text
+8 testes aprovados
+11 verificações belt OK
+8 verificações collision OK
+12 verificações shapes OK
+PASS cubo fechado
+PASS diagnóstico sem alteração
+PASS duplicatas e degeneradas
+PASS faces invertidas localmente
+PASS casca invertida
+PASS buraco desligado por padrão
+PASS buraco plano fechado sem novos vértices
+PASS limite de diâmetro
+PASS contorno não plano recusado
+PASS aresta não manifold reportada
+PASS duas cascas tocando num vértice
+PASS soldagem exata e tolerância
+PASS contorno côncavo
+PASS coordenada inválida
+PASS índice inválido
+PASS malha vazia rejeitada
+PASS defeitos coloríveis
+17 cenários mesh repair aprovados
+PASS XYZ
+PASS CoreXY
+PASS Delta simetria
+PASS Delta fora alcance
+PASS Polar unwrap
+PASS Polar centro
+PASS SCARA FK
+PASS SCARA fora alcance
+PASS XYZAB zero
+PASS XYZAB inclinação 90 B
+PASS Rejeita AB inválido
+PASS Velocidade por eixo
+PASS Amostra singularidade interior
+PASS Limites de eixo
+PASS Tempo inválido
+PASS Limite de amostragem
+PASS Aceleração estimada
+17 testes
+12 verificações radiais aprovadas
+PASS absoluto e relativo
+PASS G92 preserva posição física
+PASS polegadas
+PASS G-code compacto
+PASS extrusão relativa
+PASS comando arco não certificado
+PASS homing não certificado
+PASS macro não interpretada
+PASS sem velocidade
+PASS colisão entre extremos
+PASS trajetória livre
+PASS limite XYZ
+PASS velocidade XYZ
+PASS corexy transformação
+PASS corexy motor acima do limite
+PASS envelope do cabeçote
+PASS malha bancada envelope
+PASS malha inválida
+PASS sem trajetória
+PASS origem inválida
+PASS radial deposição preservada
+PASS radial lacunas não ligadas
+PASS radial ângulo e RPM
+PASS radial máquina versus peça
+PASS esteira deposição preservada
+PASS esteira transformação
+PASS esteira incompleta
+PASS registro corrompido
+PASS margem inválida
+29 cenários aprovados
+9 verificações de plataforma OK
+
+```
+
+---
+
+## Registro: TESTES_JS_3.2C
+
+```text
+--- PROGRAMA/web/test_bancada.cjs
+8 testes aprovados
+--- PROGRAMA/web/test_belt.cjs
+11 verificações belt OK
+--- PROGRAMA/web/test_collision.cjs
+8 verificações collision OK
+--- PROGRAMA/web/test_collision_shapes.cjs
+12 verificações shapes OK
+--- PROGRAMA/web/test_mesh_repair.cjs
+PASS cubo fechado
+PASS diagnóstico sem alteração
+PASS duplicatas e degeneradas
+PASS faces invertidas localmente
+PASS casca invertida
+PASS buraco desligado por padrão
+PASS buraco plano fechado sem novos vértices
+PASS limite de diâmetro
+PASS contorno não plano recusado
+PASS aresta não manifold reportada
+PASS duas cascas tocando num vértice
+PASS soldagem exata e tolerância
+PASS contorno côncavo
+PASS coordenada inválida
+PASS índice inválido
+PASS malha vazia rejeitada
+PASS defeitos coloríveis
+17 cenários mesh repair aprovados
+--- PROGRAMA/web/test_multiaxis.cjs
+PASS XYZ
+PASS CoreXY
+PASS Delta simetria
+PASS Delta fora alcance
+PASS Polar unwrap
+PASS Polar centro
+PASS SCARA FK
+PASS SCARA fora alcance
+PASS XYZAB zero
+PASS XYZAB inclinação 90 B
+PASS Rejeita AB inválido
+PASS Velocidade por eixo
+PASS Amostra singularidade interior
+PASS Limites de eixo
+PASS Tempo inválido
+PASS Limite de amostragem
+PASS Aceleração estimada
+17 testes
+--- PROGRAMA/web/test_radial.cjs
+12 verificações radiais aprovadas
+--- PROGRAMA/web/test_twin.cjs
+PASS absoluto e relativo
+PASS G92 preserva posição física
+PASS polegadas
+PASS G-code compacto
+PASS extrusão relativa
+PASS comando arco não certificado
+PASS homing não certificado
+PASS macro não interpretada
+PASS sem velocidade
+PASS colisão entre extremos
+PASS trajetória livre
+PASS limite XYZ
+PASS velocidade XYZ
+PASS corexy transformação
+PASS corexy motor acima do limite
+PASS envelope do cabeçote
+PASS malha bancada envelope
+PASS malha inválida
+PASS sem trajetória
+PASS origem inválida
+PASS radial deposição preservada
+PASS radial lacunas não ligadas
+PASS radial ângulo e RPM
+PASS radial máquina versus peça
+PASS esteira deposição preservada
+PASS esteira transformação
+PASS esteira incompleta
+PASS registro corrompido
+PASS margem inválida
+29 cenários aprovados
+--- DISTRIBUICAO/test_portal.cjs
+9 verificações de plataforma OK
+
+```
+
+---
+
+## Registro: TESTES_PACOTE_3.2A
+
+```text
+PASS executável raiz é instalador PE
+PASS payload incorporado íntegro, atualizado e com inicializador distinto
+PASS arquivos GitHub na raiz
+PASS executores BAT chamam instalador raiz
+PASS checksums dos downloads
+
+```
+
+---
+
+## Registro: TESTES_PACOTE_3.2B
+
+```text
+PASS executável raiz é instalador PE
+PASS payload incorporado íntegro, atualizado e com inicializador distinto
+PASS arquivos GitHub na raiz
+PASS executores BAT chamam instalador raiz
+PASS checksums dos downloads
+
+```
+
+---
+
+## Registro: TESTES_PACOTE_3.2C.1
+
+```text
+PASS executável raiz é instalador PE
+PASS payload incorporado íntegro, atualizado e com inicializador distinto
+PASS arquivos GitHub na raiz
+PASS executores BAT chamam instalador raiz
+PASS checksums dos downloads
+
+```
+
+---
+
+## Registro: TESTES_PACOTE_3.2C
+
+```text
+PASS executável raiz é instalador PE
+PASS payload incorporado íntegro, atualizado e com inicializador distinto
+PASS arquivos GitHub na raiz
+PASS executores BAT chamam instalador raiz
+PASS checksums dos downloads
+
+```
+
+---
+
+## Registro: TESTES_PY_3.0C
+
+```text
+test_bad_index (test_autonomia.Geometry.test_bad_index) ... ok
+test_contour (test_autonomia.Geometry.test_contour) ... ok
+test_density_zero (test_autonomia.Geometry.test_density_zero) ... ok
+test_hole (test_autonomia.Geometry.test_hole) ... ok
+test_multiple (test_autonomia.Geometry.test_multiple) ... ok
+test_nonfinite (test_autonomia.Geometry.test_nonfinite) ... ok
+test_open (test_autonomia.Geometry.test_open) ... ok
+test_outside (test_autonomia.Geometry.test_outside) ... ok
+test_partial_layer (test_autonomia.Geometry.test_partial_layer) ... ok
+test_preview (test_autonomia.Geometry.test_preview) ... ok
+test_transform (test_autonomia.Geometry.test_transform) ... ok
+test_server (test_autonomia.Integration.test_server) ... ok
+test_bad_schema (test_autonomia.Management.test_bad_schema) ... ok
+test_inventory (test_autonomia.Management.test_inventory) ... ok
+test_plugin (test_autonomia.Management.test_plugin) ... ok
+test_plugin_path (test_autonomia.Management.test_plugin_path) ... ok
+test_save_restore (test_autonomia.Management.test_save_restore) ... ok
+test_catalog (test_conhecimento.KnowledgeTest.test_catalog) ... ok
+test_concurrency (test_conhecimento.KnowledgeTest.test_concurrency) ... ok
+test_dup_evidence (test_conhecimento.KnowledgeTest.test_dup_evidence) ... ok
+test_empty (test_conhecimento.KnowledgeTest.test_empty) ... ok
+test_export (test_conhecimento.KnowledgeTest.test_export) ... ok
+test_failed_experiment (test_conhecimento.KnowledgeTest.test_failed_experiment) ... ok
+test_graph (test_conhecimento.KnowledgeTest.test_graph) ... ok
+test_history (test_conhecimento.KnowledgeTest.test_history) ... ok
+test_invalid_evidence (test_conhecimento.KnowledgeTest.test_invalid_evidence) ... ok
+test_invalid_hypothesis (test_conhecimento.KnowledgeTest.test_invalid_hypothesis) ... ok
+test_invalid_result (test_conhecimento.KnowledgeTest.test_invalid_result) ... ok
+test_invalid_symptom (test_conhecimento.KnowledgeTest.test_invalid_symptom) ... ok
+test_missing_outcome (test_conhecimento.KnowledgeTest.test_missing_outcome) ... ok
+test_missing_printer (test_conhecimento.KnowledgeTest.test_missing_printer) ... ok
+test_no_evidence (test_conhecimento.KnowledgeTest.test_no_evidence) ... ok
+test_operational_event (test_conhecimento.KnowledgeTest.test_operational_event) ... ok
+test_other_material (test_conhecimento.KnowledgeTest.test_other_material) ... ok
+test_persistence (test_conhecimento.KnowledgeTest.test_persistence) ... ok
+test_ranking (test_conhecimento.KnowledgeTest.test_ranking) ... ok
+test_record (test_conhecimento.KnowledgeTest.test_record) ... ok
+test_untested (test_conhecimento.KnowledgeTest.test_untested) ... ok
+test_attempts (test_continuidade.Tests.test_attempts) ... ok
+test_bad_schema (test_continuidade.Tests.test_bad_schema) ... ok
+test_conflict (test_continuidade.Tests.test_conflict) ... ok
+test_duplicate (test_continuidade.Tests.test_duplicate) ... ok
+test_exchange (test_continuidade.Tests.test_exchange) ... ok
+test_expiry (test_continuidade.Tests.test_expiry) ... ok
+test_initial (test_continuidade.Tests.test_initial) ... ok
+test_new_invalidates (test_continuidade.Tests.test_new_invalidates) ... ok
+test_nonfinite (test_continuidade.Tests.test_nonfinite) ... ok
+test_pin (test_continuidade.Tests.test_pin) ... ok
+test_previous (test_continuidade.Tests.test_previous) ... ok
+test_restart (test_continuidade.Tests.test_restart) ... ok
+test_revoke (test_continuidade.Tests.test_revoke) ... ok
+test_save (test_continuidade.Tests.test_save) ... ok
+test_single_use (test_continuidade.Tests.test_single_use) ... ok
+test_token_expiry (test_continuidade.Tests.test_token_expiry) ... ok
+test_failure (test_frota_api.Tests.test_failure) ... ok
+test_ip (test_frota_api.Tests.test_ip) ... ok
+test_probe (test_frota_api.Tests.test_probe) ... ok
+test_unsupported (test_frota_api.Tests.test_unsupported) ... ok
+
+----------------------------------------------------------------------
+Ran 58 tests in 0.179s
+
+OK
+
+```
+
+---
+
+## Registro: TESTES_PY_3.1A
+
+```text
+test_bad_index (test_autonomia.Geometry.test_bad_index) ... ok
+test_contour (test_autonomia.Geometry.test_contour) ... ok
+test_density_zero (test_autonomia.Geometry.test_density_zero) ... ok
+test_hole (test_autonomia.Geometry.test_hole) ... ok
+test_multiple (test_autonomia.Geometry.test_multiple) ... ok
+test_nonfinite (test_autonomia.Geometry.test_nonfinite) ... ok
+test_open (test_autonomia.Geometry.test_open) ... ok
+test_outside (test_autonomia.Geometry.test_outside) ... ok
+test_partial_layer (test_autonomia.Geometry.test_partial_layer) ... ok
+test_preview (test_autonomia.Geometry.test_preview) ... ok
+test_transform (test_autonomia.Geometry.test_transform) ... ok
+test_server (test_autonomia.Integration.test_server) ... ok
+test_bad_schema (test_autonomia.Management.test_bad_schema) ... ok
+test_inventory (test_autonomia.Management.test_inventory) ... ok
+test_plugin (test_autonomia.Management.test_plugin) ... ok
+test_plugin_path (test_autonomia.Management.test_plugin_path) ... ok
+test_save_restore (test_autonomia.Management.test_save_restore) ... ok
+test_bad_params (test_avancado.Advanced.test_bad_params) ... ok
+test_concave (test_avancado.Advanced.test_concave) ... ok
+test_empty (test_avancado.Advanced.test_empty) ... ok
+test_hole_and_island (test_avancado.Advanced.test_hole_and_island) ... ok
+test_invalid (test_avancado.Advanced.test_invalid) ... ok
+test_local_shelf (test_avancado.Advanced.test_local_shelf) ... ok
+test_marker (test_avancado.Advanced.test_marker) ... ok
+test_missing_dependency (test_avancado.Advanced.test_missing_dependency) ... ok
+test_offset (test_avancado.Advanced.test_offset) ... ok
+test_overlap (test_avancado.Advanced.test_overlap) ... ok
+test_skins (test_avancado.Advanced.test_skins) ... ok
+test_split (test_avancado.Advanced.test_split) ... ok
+test_thin (test_avancado.Advanced.test_thin) ... ok
+test_touching (test_avancado.Advanced.test_touching) ... ok
+test_walls (test_avancado.Advanced.test_walls) ... ok
+test_catalog (test_conhecimento.KnowledgeTest.test_catalog) ... ok
+test_concurrency (test_conhecimento.KnowledgeTest.test_concurrency) ... ok
+test_dup_evidence (test_conhecimento.KnowledgeTest.test_dup_evidence) ... ok
+test_empty (test_conhecimento.KnowledgeTest.test_empty) ... ok
+test_export (test_conhecimento.KnowledgeTest.test_export) ... ok
+test_failed_experiment (test_conhecimento.KnowledgeTest.test_failed_experiment) ... ok
+test_graph (test_conhecimento.KnowledgeTest.test_graph) ... ok
+test_history (test_conhecimento.KnowledgeTest.test_history) ... ok
+test_invalid_evidence (test_conhecimento.KnowledgeTest.test_invalid_evidence) ... ok
+test_invalid_hypothesis (test_conhecimento.KnowledgeTest.test_invalid_hypothesis) ... ok
+test_invalid_result (test_conhecimento.KnowledgeTest.test_invalid_result) ... ok
+test_invalid_symptom (test_conhecimento.KnowledgeTest.test_invalid_symptom) ... ok
+test_missing_outcome (test_conhecimento.KnowledgeTest.test_missing_outcome) ... ok
+test_missing_printer (test_conhecimento.KnowledgeTest.test_missing_printer) ... ok
+test_no_evidence (test_conhecimento.KnowledgeTest.test_no_evidence) ... ok
+test_operational_event (test_conhecimento.KnowledgeTest.test_operational_event) ... ok
+test_other_material (test_conhecimento.KnowledgeTest.test_other_material) ... ok
+test_persistence (test_conhecimento.KnowledgeTest.test_persistence) ... ok
+test_ranking (test_conhecimento.KnowledgeTest.test_ranking) ... ok
+test_record (test_conhecimento.KnowledgeTest.test_record) ... ok
+test_untested (test_conhecimento.KnowledgeTest.test_untested) ... ok
+test_attempts (test_continuidade.Tests.test_attempts) ... ok
+test_bad_schema (test_continuidade.Tests.test_bad_schema) ... ok
+test_conflict (test_continuidade.Tests.test_conflict) ... ok
+test_duplicate (test_continuidade.Tests.test_duplicate) ... ok
+test_exchange (test_continuidade.Tests.test_exchange) ... ok
+test_expiry (test_continuidade.Tests.test_expiry) ... ok
+test_initial (test_continuidade.Tests.test_initial) ... ok
+test_new_invalidates (test_continuidade.Tests.test_new_invalidates) ... ok
+test_nonfinite (test_continuidade.Tests.test_nonfinite) ... ok
+test_pin (test_continuidade.Tests.test_pin) ... ok
+test_previous (test_continuidade.Tests.test_previous) ... ok
+test_restart (test_continuidade.Tests.test_restart) ... ok
+test_revoke (test_continuidade.Tests.test_revoke) ... ok
+test_save (test_continuidade.Tests.test_save) ... ok
+test_single_use (test_continuidade.Tests.test_single_use) ... ok
+test_token_expiry (test_continuidade.Tests.test_token_expiry) ... ok
+test_failure (test_frota_api.Tests.test_failure) ... ok
+test_ip (test_frota_api.Tests.test_ip) ... ok
+test_probe (test_frota_api.Tests.test_probe) ... ok
+test_unsupported (test_frota_api.Tests.test_unsupported) ... ok
+
+----------------------------------------------------------------------
+Ran 73 tests in 0.370s
+
+OK
+
+```
+
+---
+
+## Registro: TESTES_PY_3.1B
+
+```text
+test_bad_index (test_autonomia.Geometry.test_bad_index) ... ok
+test_contour (test_autonomia.Geometry.test_contour) ... ok
+test_density_zero (test_autonomia.Geometry.test_density_zero) ... ok
+test_hole (test_autonomia.Geometry.test_hole) ... ok
+test_multiple (test_autonomia.Geometry.test_multiple) ... ok
+test_nonfinite (test_autonomia.Geometry.test_nonfinite) ... ok
+test_open (test_autonomia.Geometry.test_open) ... ok
+test_outside (test_autonomia.Geometry.test_outside) ... ok
+test_partial_layer (test_autonomia.Geometry.test_partial_layer) ... ok
+test_preview (test_autonomia.Geometry.test_preview) ... ok
+test_transform (test_autonomia.Geometry.test_transform) ... ok
+test_server (test_autonomia.Integration.test_server) ... ok
+test_bad_schema (test_autonomia.Management.test_bad_schema) ... ok
+test_inventory (test_autonomia.Management.test_inventory) ... ok
+test_plugin (test_autonomia.Management.test_plugin) ... ok
+test_plugin_path (test_autonomia.Management.test_plugin_path) ... ok
+test_save_restore (test_autonomia.Management.test_save_restore) ... ok
+test_bad_params (test_avancado.Advanced.test_bad_params) ... ok
+test_concave (test_avancado.Advanced.test_concave) ... ok
+test_empty (test_avancado.Advanced.test_empty) ... ok
+test_hole_and_island (test_avancado.Advanced.test_hole_and_island) ... ok
+test_invalid (test_avancado.Advanced.test_invalid) ... ok
+test_local_shelf (test_avancado.Advanced.test_local_shelf) ... ok
+test_marker (test_avancado.Advanced.test_marker) ... ok
+test_missing_dependency (test_avancado.Advanced.test_missing_dependency) ... ok
+test_offset (test_avancado.Advanced.test_offset) ... ok
+test_overlap (test_avancado.Advanced.test_overlap) ... ok
+test_skins (test_avancado.Advanced.test_skins) ... ok
+test_split (test_avancado.Advanced.test_split) ... ok
+test_thin (test_avancado.Advanced.test_thin) ... ok
+test_touching (test_avancado.Advanced.test_touching) ... ok
+test_walls (test_avancado.Advanced.test_walls) ... ok
+test_catalog (test_conhecimento.KnowledgeTest.test_catalog) ... ok
+test_concurrency (test_conhecimento.KnowledgeTest.test_concurrency) ... ok
+test_dup_evidence (test_conhecimento.KnowledgeTest.test_dup_evidence) ... ok
+test_empty (test_conhecimento.KnowledgeTest.test_empty) ... ok
+test_export (test_conhecimento.KnowledgeTest.test_export) ... ok
+test_failed_experiment (test_conhecimento.KnowledgeTest.test_failed_experiment) ... ok
+test_graph (test_conhecimento.KnowledgeTest.test_graph) ... ok
+test_history (test_conhecimento.KnowledgeTest.test_history) ... ok
+test_invalid_evidence (test_conhecimento.KnowledgeTest.test_invalid_evidence) ... ok
+test_invalid_hypothesis (test_conhecimento.KnowledgeTest.test_invalid_hypothesis) ... ok
+test_invalid_result (test_conhecimento.KnowledgeTest.test_invalid_result) ... ok
+test_invalid_symptom (test_conhecimento.KnowledgeTest.test_invalid_symptom) ... ok
+test_missing_outcome (test_conhecimento.KnowledgeTest.test_missing_outcome) ... ok
+test_missing_printer (test_conhecimento.KnowledgeTest.test_missing_printer) ... ok
+test_no_evidence (test_conhecimento.KnowledgeTest.test_no_evidence) ... ok
+test_operational_event (test_conhecimento.KnowledgeTest.test_operational_event) ... ok
+test_other_material (test_conhecimento.KnowledgeTest.test_other_material) ... ok
+test_persistence (test_conhecimento.KnowledgeTest.test_persistence) ... ok
+test_ranking (test_conhecimento.KnowledgeTest.test_ranking) ... ok
+test_record (test_conhecimento.KnowledgeTest.test_record) ... ok
+test_untested (test_conhecimento.KnowledgeTest.test_untested) ... ok
+test_attempts (test_continuidade.Tests.test_attempts) ... ok
+test_bad_schema (test_continuidade.Tests.test_bad_schema) ... ok
+test_conflict (test_continuidade.Tests.test_conflict) ... ok
+test_duplicate (test_continuidade.Tests.test_duplicate) ... ok
+test_exchange (test_continuidade.Tests.test_exchange) ... ok
+test_expiry (test_continuidade.Tests.test_expiry) ... ok
+test_initial (test_continuidade.Tests.test_initial) ... ok
+test_new_invalidates (test_continuidade.Tests.test_new_invalidates) ... ok
+test_nonfinite (test_continuidade.Tests.test_nonfinite) ... ok
+test_pin (test_continuidade.Tests.test_pin) ... ok
+test_previous (test_continuidade.Tests.test_previous) ... ok
+test_restart (test_continuidade.Tests.test_restart) ... ok
+test_revoke (test_continuidade.Tests.test_revoke) ... ok
+test_save (test_continuidade.Tests.test_save) ... ok
+test_single_use (test_continuidade.Tests.test_single_use) ... ok
+test_token_expiry (test_continuidade.Tests.test_token_expiry) ... ok
+test_failure (test_frota_api.Tests.test_failure) ... ok
+test_ip (test_frota_api.Tests.test_ip) ... ok
+test_probe (test_frota_api.Tests.test_probe) ... ok
+test_unsupported (test_frota_api.Tests.test_unsupported) ... ok
+test_angle (test_suportes.Supports.test_angle) ... ok
+test_area_bounds (test_suportes.Supports.test_area_bounds) ... ok
+test_blocked (test_suportes.Supports.test_blocked) ... ok
+test_branch_reduces_envelope (test_suportes.Supports.test_branch_reduces_envelope) ... ok
+test_clearance (test_suportes.Supports.test_clearance) ... ok
+test_connected (test_suportes.Supports.test_connected) ... ok
+test_floating (test_suportes.Supports.test_floating) ... ok
+test_gap_too_large (test_suportes.Supports.test_gap_too_large) ... ok
+test_integration (test_suportes.Supports.test_integration) ... ok
+test_interface_disabled (test_suportes.Supports.test_interface_disabled) ... ok
+test_invalid (test_suportes.Supports.test_invalid) ... ok
+test_invalid_density (test_suportes.Supports.test_invalid_density) ... ok
+test_off (test_suportes.Supports.test_off) ... ok
+test_vertical (test_suportes.Supports.test_vertical) ... ok
+
+----------------------------------------------------------------------
+Ran 87 tests in 0.357s
+
+OK
+
+```
+
+---
+
+## Registro: TESTES_PY_3.1C
+
+```text
+test_bad_index (test_autonomia.Geometry.test_bad_index) ... ok
+test_contour (test_autonomia.Geometry.test_contour) ... ok
+test_density_zero (test_autonomia.Geometry.test_density_zero) ... ok
+test_hole (test_autonomia.Geometry.test_hole) ... ok
+test_multiple (test_autonomia.Geometry.test_multiple) ... ok
+test_nonfinite (test_autonomia.Geometry.test_nonfinite) ... ok
+test_open (test_autonomia.Geometry.test_open) ... ok
+test_outside (test_autonomia.Geometry.test_outside) ... ok
+test_partial_layer (test_autonomia.Geometry.test_partial_layer) ... ok
+test_preview (test_autonomia.Geometry.test_preview) ... ok
+test_transform (test_autonomia.Geometry.test_transform) ... ok
+test_server (test_autonomia.Integration.test_server) ... ok
+test_bad_schema (test_autonomia.Management.test_bad_schema) ... ok
+test_inventory (test_autonomia.Management.test_inventory) ... ok
+test_plugin (test_autonomia.Management.test_plugin) ... ok
+test_plugin_path (test_autonomia.Management.test_plugin_path) ... ok
+test_save_restore (test_autonomia.Management.test_save_restore) ... ok
+test_bad_params (test_avancado.Advanced.test_bad_params) ... ok
+test_concave (test_avancado.Advanced.test_concave) ... ok
+test_empty (test_avancado.Advanced.test_empty) ... ok
+test_hole_and_island (test_avancado.Advanced.test_hole_and_island) ... ok
+test_invalid (test_avancado.Advanced.test_invalid) ... ok
+test_local_shelf (test_avancado.Advanced.test_local_shelf) ... ok
+test_marker (test_avancado.Advanced.test_marker) ... ok
+test_missing_dependency (test_avancado.Advanced.test_missing_dependency) ... ok
+test_offset (test_avancado.Advanced.test_offset) ... ok
+test_overlap (test_avancado.Advanced.test_overlap) ... ok
+test_skins (test_avancado.Advanced.test_skins) ... ok
+test_split (test_avancado.Advanced.test_split) ... ok
+test_thin (test_avancado.Advanced.test_thin) ... ok
+test_touching (test_avancado.Advanced.test_touching) ... ok
+test_walls (test_avancado.Advanced.test_walls) ... ok
+test_catalog (test_conhecimento.KnowledgeTest.test_catalog) ... ok
+test_concurrency (test_conhecimento.KnowledgeTest.test_concurrency) ... ok
+test_dup_evidence (test_conhecimento.KnowledgeTest.test_dup_evidence) ... ok
+test_empty (test_conhecimento.KnowledgeTest.test_empty) ... ok
+test_export (test_conhecimento.KnowledgeTest.test_export) ... ok
+test_failed_experiment (test_conhecimento.KnowledgeTest.test_failed_experiment) ... ok
+test_graph (test_conhecimento.KnowledgeTest.test_graph) ... ok
+test_history (test_conhecimento.KnowledgeTest.test_history) ... ok
+test_invalid_evidence (test_conhecimento.KnowledgeTest.test_invalid_evidence) ... ok
+test_invalid_hypothesis (test_conhecimento.KnowledgeTest.test_invalid_hypothesis) ... ok
+test_invalid_result (test_conhecimento.KnowledgeTest.test_invalid_result) ... ok
+test_invalid_symptom (test_conhecimento.KnowledgeTest.test_invalid_symptom) ... ok
+test_missing_outcome (test_conhecimento.KnowledgeTest.test_missing_outcome) ... ok
+test_missing_printer (test_conhecimento.KnowledgeTest.test_missing_printer) ... ok
+test_no_evidence (test_conhecimento.KnowledgeTest.test_no_evidence) ... ok
+test_operational_event (test_conhecimento.KnowledgeTest.test_operational_event) ... ok
+test_other_material (test_conhecimento.KnowledgeTest.test_other_material) ... ok
+test_persistence (test_conhecimento.KnowledgeTest.test_persistence) ... ok
+test_ranking (test_conhecimento.KnowledgeTest.test_ranking) ... ok
+test_record (test_conhecimento.KnowledgeTest.test_record) ... ok
+test_untested (test_conhecimento.KnowledgeTest.test_untested) ... ok
+test_attempts (test_continuidade.Tests.test_attempts) ... ok
+test_bad_schema (test_continuidade.Tests.test_bad_schema) ... ok
+test_conflict (test_continuidade.Tests.test_conflict) ... ok
+test_duplicate (test_continuidade.Tests.test_duplicate) ... ok
+test_exchange (test_continuidade.Tests.test_exchange) ... ok
+test_expiry (test_continuidade.Tests.test_expiry) ... ok
+test_initial (test_continuidade.Tests.test_initial) ... ok
+test_new_invalidates (test_continuidade.Tests.test_new_invalidates) ... ok
+test_nonfinite (test_continuidade.Tests.test_nonfinite) ... ok
+test_pin (test_continuidade.Tests.test_pin) ... ok
+test_previous (test_continuidade.Tests.test_previous) ... ok
+test_restart (test_continuidade.Tests.test_restart) ... ok
+test_revoke (test_continuidade.Tests.test_revoke) ... ok
+test_save (test_continuidade.Tests.test_save) ... ok
+test_single_use (test_continuidade.Tests.test_single_use) ... ok
+test_token_expiry (test_continuidade.Tests.test_token_expiry) ... ok
+test_failure (test_frota_api.Tests.test_failure) ... ok
+test_ip (test_frota_api.Tests.test_ip) ... ok
+test_probe (test_frota_api.Tests.test_probe) ... ok
+test_unsupported (test_frota_api.Tests.test_unsupported) ... ok
+test_all_inside (test_preenchimentos.Infill.test_all_inside) ... ok
+test_api_pattern (test_preenchimentos.Infill.test_api_pattern) ... ok
+test_density_trend (test_preenchimentos.Infill.test_density_trend) ... ok
+test_gyroid_field (test_preenchimentos.Infill.test_gyroid_field) ... ok
+test_gyroid_z (test_preenchimentos.Infill.test_gyroid_z) ... ok
+test_honeycomb_angles (test_preenchimentos.Infill.test_honeycomb_angles) ... ok
+test_invalid (test_preenchimentos.Infill.test_invalid) ... ok
+test_limit (test_preenchimentos.Infill.test_limit) ... ok
+test_no_duplicate_honeycomb (test_preenchimentos.Infill.test_no_duplicate_honeycomb) ... ok
+test_profile_and_fallback (test_preenchimentos.Infill.test_profile_and_fallback) ... ok
+test_solid (test_preenchimentos.Infill.test_solid) ... ok
+test_unique_patterns (test_preenchimentos.Infill.test_unique_patterns) ... ok
+test_voronoi_seed (test_preenchimentos.Infill.test_voronoi_seed) ... ok
+test_zero (test_preenchimentos.Infill.test_zero) ... ok
+test_angle (test_suportes.Supports.test_angle) ... ok
+test_area_bounds (test_suportes.Supports.test_area_bounds) ... ok
+test_blocked (test_suportes.Supports.test_blocked) ... ok
+test_branch_reduces_envelope (test_suportes.Supports.test_branch_reduces_envelope) ... ok
+test_clearance (test_suportes.Supports.test_clearance) ... ok
+test_connected (test_suportes.Supports.test_connected) ... ok
+test_floating (test_suportes.Supports.test_floating) ... ok
+test_gap_too_large (test_suportes.Supports.test_gap_too_large) ... ok
+test_integration (test_suportes.Supports.test_integration) ... ok
+test_interface_disabled (test_suportes.Supports.test_interface_disabled) ... ok
+test_invalid (test_suportes.Supports.test_invalid) ... ok
+test_invalid_density (test_suportes.Supports.test_invalid_density) ... ok
+test_off (test_suportes.Supports.test_off) ... ok
+test_vertical (test_suportes.Supports.test_vertical) ... ok
+
+----------------------------------------------------------------------
+Ran 101 tests in 1.183s
+
+OK
+
+```
+
+---
+
+## Registro: TESTES_PY_3.1D
+
+```text
+...................................................................................................................
+----------------------------------------------------------------------
+Ran 115 tests in 1.075s
+
+OK
+
+```
+
+---
+
+## Registro: TESTES_PY_3.1E
+
+```text
+/opt/pyvenv/lib/python3.13/site-packages/shapely/decorators.py:173: DeprecationWarning: The 'resolution' argument is deprecated. Use 'quad_segs' instead
+  result = func(*args, **kwargs)
+/opt/pyvenv/lib/python3.13/site-packages/shapely/decorators.py:173: DeprecationWarning: The 'resolution' argument is deprecated. Use 'quad_segs' instead
+  result = func(*args, **kwargs)
+----------------------------------------------------------------------
+Ran 120 tests in 1.191s
+
+OK
+
+```
+
+---
+
+## Registro: TESTES_PY_3.2A
+
+```text
+test_bad_index (test_autonomia.Geometry.test_bad_index) ... ok
+test_contour (test_autonomia.Geometry.test_contour) ... ok
+test_density_zero (test_autonomia.Geometry.test_density_zero) ... ok
+test_hole (test_autonomia.Geometry.test_hole) ... ok
+test_multiple (test_autonomia.Geometry.test_multiple) ... ok
+test_nonfinite (test_autonomia.Geometry.test_nonfinite) ... ok
+test_open (test_autonomia.Geometry.test_open) ... ok
+test_outside (test_autonomia.Geometry.test_outside) ... ok
+test_partial_layer (test_autonomia.Geometry.test_partial_layer) ... ok
+test_preview (test_autonomia.Geometry.test_preview) ... ok
+test_transform (test_autonomia.Geometry.test_transform) ... ok
+test_server (test_autonomia.Integration.test_server) ... ok
+test_bad_schema (test_autonomia.Management.test_bad_schema) ... ok
+test_inventory (test_autonomia.Management.test_inventory) ... ok
+test_plugin (test_autonomia.Management.test_plugin) ... ok
+test_plugin_path (test_autonomia.Management.test_plugin_path) ... ok
+test_save_restore (test_autonomia.Management.test_save_restore) ... ok
+test_bad_params (test_avancado.Advanced.test_bad_params) ... ok
+test_concave (test_avancado.Advanced.test_concave) ... ok
+test_empty (test_avancado.Advanced.test_empty) ... ok
+test_hole_and_island (test_avancado.Advanced.test_hole_and_island) ... ok
+test_invalid (test_avancado.Advanced.test_invalid) ... ok
+test_local_shelf (test_avancado.Advanced.test_local_shelf) ... ok
+test_marker (test_avancado.Advanced.test_marker) ... ok
+test_missing_dependency (test_avancado.Advanced.test_missing_dependency) ... ok
+test_offset (test_avancado.Advanced.test_offset) ... ok
+test_overlap (test_avancado.Advanced.test_overlap) ... ok
+test_skins (test_avancado.Advanced.test_skins) ... ok
+test_split (test_avancado.Advanced.test_split) ... ok
+test_thin (test_avancado.Advanced.test_thin) ... ok
+test_touching (test_avancado.Advanced.test_touching) ... ok
+test_walls (test_avancado.Advanced.test_walls) ... ok
+test_catalog (test_conhecimento.KnowledgeTest.test_catalog) ... ok
+test_concurrency (test_conhecimento.KnowledgeTest.test_concurrency) ... ok
+test_dup_evidence (test_conhecimento.KnowledgeTest.test_dup_evidence) ... ok
+test_empty (test_conhecimento.KnowledgeTest.test_empty) ... ok
+test_export (test_conhecimento.KnowledgeTest.test_export) ... ok
+test_failed_experiment (test_conhecimento.KnowledgeTest.test_failed_experiment) ... ok
+test_graph (test_conhecimento.KnowledgeTest.test_graph) ... ok
+test_history (test_conhecimento.KnowledgeTest.test_history) ... ok
+test_invalid_evidence (test_conhecimento.KnowledgeTest.test_invalid_evidence) ... ok
+test_invalid_hypothesis (test_conhecimento.KnowledgeTest.test_invalid_hypothesis) ... ok
+test_invalid_result (test_conhecimento.KnowledgeTest.test_invalid_result) ... ok
+test_invalid_symptom (test_conhecimento.KnowledgeTest.test_invalid_symptom) ... ok
+test_missing_outcome (test_conhecimento.KnowledgeTest.test_missing_outcome) ... ok
+test_missing_printer (test_conhecimento.KnowledgeTest.test_missing_printer) ... ok
+test_no_evidence (test_conhecimento.KnowledgeTest.test_no_evidence) ... ok
+test_operational_event (test_conhecimento.KnowledgeTest.test_operational_event) ... ok
+test_other_material (test_conhecimento.KnowledgeTest.test_other_material) ... ok
+test_persistence (test_conhecimento.KnowledgeTest.test_persistence) ... ok
+test_ranking (test_conhecimento.KnowledgeTest.test_ranking) ... ok
+test_record (test_conhecimento.KnowledgeTest.test_record) ... ok
+test_untested (test_conhecimento.KnowledgeTest.test_untested) ... ok
+test_attempts (test_continuidade.Tests.test_attempts) ... ok
+test_bad_schema (test_continuidade.Tests.test_bad_schema) ... ok
+test_conflict (test_continuidade.Tests.test_conflict) ... ok
+test_duplicate (test_continuidade.Tests.test_duplicate) ... ok
+test_exchange (test_continuidade.Tests.test_exchange) ... ok
+test_expiry (test_continuidade.Tests.test_expiry) ... ok
+test_initial (test_continuidade.Tests.test_initial) ... ok
+test_new_invalidates (test_continuidade.Tests.test_new_invalidates) ... ok
+test_nonfinite (test_continuidade.Tests.test_nonfinite) ... ok
+test_pin (test_continuidade.Tests.test_pin) ... ok
+test_previous (test_continuidade.Tests.test_previous) ... ok
+test_restart (test_continuidade.Tests.test_restart) ... ok
+test_revoke (test_continuidade.Tests.test_revoke) ... ok
+test_save (test_continuidade.Tests.test_save) ... ok
+test_single_use (test_continuidade.Tests.test_single_use) ... ok
+test_token_expiry (test_continuidade.Tests.test_token_expiry) ... ok
+test_failure (test_frota_api.Tests.test_failure) ... ok
+test_ip (test_frota_api.Tests.test_ip) ... ok
+test_probe (test_frota_api.Tests.test_probe) ... ok
+test_unsupported (test_frota_api.Tests.test_unsupported) ... ok
+test_all_inside (test_preenchimentos.Infill.test_all_inside) ... ok
+test_api_pattern (test_preenchimentos.Infill.test_api_pattern) ... ok
+test_density_trend (test_preenchimentos.Infill.test_density_trend) ... ok
+test_gyroid_field (test_preenchimentos.Infill.test_gyroid_field) ... ok
+test_gyroid_z (test_preenchimentos.Infill.test_gyroid_z) ... ok
+test_honeycomb_angles (test_preenchimentos.Infill.test_honeycomb_angles) ... ok
+test_invalid (test_preenchimentos.Infill.test_invalid) ... ok
+test_limit (test_preenchimentos.Infill.test_limit) ... ok
+test_no_duplicate_honeycomb (test_preenchimentos.Infill.test_no_duplicate_honeycomb) ... ok
+test_profile_and_fallback (test_preenchimentos.Infill.test_profile_and_fallback) ... ok
+test_solid (test_preenchimentos.Infill.test_solid) ... ok
+test_unique_patterns (test_preenchimentos.Infill.test_unique_patterns) ... ok
+test_voronoi_seed (test_preenchimentos.Infill.test_voronoi_seed) ... ok
+test_zero (test_preenchimentos.Infill.test_zero) ... ok
+test_bad_bounds (test_regioes.Regions.test_bad_bounds) ... ok
+test_bad_pattern (test_regioes.Regions.test_bad_pattern) ... ok
+test_bad_point (test_regioes.Regions.test_bad_point) ... ok
+test_crossed_polygon (test_regioes.Regions.test_crossed_polygon) ... ok
+test_custom_clip (test_regioes.Regions.test_custom_clip) ... ok
+test_custom_repeated (test_regioes.Regions.test_custom_repeated) ... ok
+test_directional (test_regioes.Regions.test_directional) ... ok
+test_ellipse (test_regioes.Regions.test_ellipse) ... /opt/pyvenv/lib/python3.13/site-packages/shapely/decorators.py:173: DeprecationWarning: The 'resolution' argument is deprecated. Use 'quad_segs' instead
+  result = func(*args, **kwargs)
+ok
+test_full (test_regioes.Regions.test_full) ... ok
+test_global_custom (test_regioes.Regions.test_global_custom) ... ok
+test_integration (test_regioes.Regions.test_integration) ... ok
+test_metrics (test_regioes.Regions.test_metrics) ... ok
+test_partition (test_regioes.Regions.test_partition) ... ok
+test_polygon_concave (test_regioes.Regions.test_polygon_concave) ... ok
+test_polygon_outside (test_regioes.Regions.test_polygon_outside) ... ok
+test_polygon_with_ellipse_priority (test_regioes.Regions.test_polygon_with_ellipse_priority) ... /opt/pyvenv/lib/python3.13/site-packages/shapely/decorators.py:173: DeprecationWarning: The 'resolution' argument is deprecated. Use 'quad_segs' instead
+  result = func(*args, **kwargs)
+ok
+test_priority (test_regioes.Regions.test_priority) ... ok
+test_z (test_regioes.Regions.test_z) ... ok
+test_zero (test_regioes.Regions.test_zero) ... ok
+test_angle (test_suportes.Supports.test_angle) ... ok
+test_area_bounds (test_suportes.Supports.test_area_bounds) ... ok
+test_blocked (test_suportes.Supports.test_blocked) ... ok
+test_branch_reduces_envelope (test_suportes.Supports.test_branch_reduces_envelope) ... ok
+test_clearance (test_suportes.Supports.test_clearance) ... ok
+test_connected (test_suportes.Supports.test_connected) ... ok
+test_floating (test_suportes.Supports.test_floating) ... ok
+test_gap_too_large (test_suportes.Supports.test_gap_too_large) ... ok
+test_integration (test_suportes.Supports.test_integration) ... ok
+test_interface_disabled (test_suportes.Supports.test_interface_disabled) ... ok
+test_invalid (test_suportes.Supports.test_invalid) ... ok
+test_invalid_density (test_suportes.Supports.test_invalid_density) ... ok
+test_off (test_suportes.Supports.test_off) ... ok
+test_vertical (test_suportes.Supports.test_vertical) ... ok
+
+----------------------------------------------------------------------
+Ran 120 tests in 1.168s
+
+OK
+
+```
+
+---
+
+## Registro: TESTES_PY_3.2B
+
+```text
+test_bad_index (test_autonomia.Geometry.test_bad_index) ... ok
+test_contour (test_autonomia.Geometry.test_contour) ... ok
+test_density_zero (test_autonomia.Geometry.test_density_zero) ... ok
+test_hole (test_autonomia.Geometry.test_hole) ... ok
+test_multiple (test_autonomia.Geometry.test_multiple) ... ok
+test_nonfinite (test_autonomia.Geometry.test_nonfinite) ... ok
+test_open (test_autonomia.Geometry.test_open) ... ok
+test_outside (test_autonomia.Geometry.test_outside) ... ok
+test_partial_layer (test_autonomia.Geometry.test_partial_layer) ... ok
+test_preview (test_autonomia.Geometry.test_preview) ... ok
+test_transform (test_autonomia.Geometry.test_transform) ... ok
+test_server (test_autonomia.Integration.test_server) ... ok
+test_bad_schema (test_autonomia.Management.test_bad_schema) ... ok
+test_inventory (test_autonomia.Management.test_inventory) ... ok
+test_plugin (test_autonomia.Management.test_plugin) ... ok
+test_plugin_path (test_autonomia.Management.test_plugin_path) ... ok
+test_save_restore (test_autonomia.Management.test_save_restore) ... ok
+test_bad_params (test_avancado.Advanced.test_bad_params) ... ok
+test_concave (test_avancado.Advanced.test_concave) ... ok
+test_empty (test_avancado.Advanced.test_empty) ... ok
+test_hole_and_island (test_avancado.Advanced.test_hole_and_island) ... ok
+test_invalid (test_avancado.Advanced.test_invalid) ... ok
+test_local_shelf (test_avancado.Advanced.test_local_shelf) ... ok
+test_marker (test_avancado.Advanced.test_marker) ... ok
+test_missing_dependency (test_avancado.Advanced.test_missing_dependency) ... ok
+test_offset (test_avancado.Advanced.test_offset) ... ok
+test_overlap (test_avancado.Advanced.test_overlap) ... ok
+test_skins (test_avancado.Advanced.test_skins) ... ok
+test_split (test_avancado.Advanced.test_split) ... ok
+test_thin (test_avancado.Advanced.test_thin) ... ok
+test_touching (test_avancado.Advanced.test_touching) ... ok
+test_walls (test_avancado.Advanced.test_walls) ... ok
+test_catalog (test_conhecimento.KnowledgeTest.test_catalog) ... ok
+test_concurrency (test_conhecimento.KnowledgeTest.test_concurrency) ... ok
+test_dup_evidence (test_conhecimento.KnowledgeTest.test_dup_evidence) ... ok
+test_empty (test_conhecimento.KnowledgeTest.test_empty) ... ok
+test_export (test_conhecimento.KnowledgeTest.test_export) ... ok
+test_failed_experiment (test_conhecimento.KnowledgeTest.test_failed_experiment) ... ok
+test_graph (test_conhecimento.KnowledgeTest.test_graph) ... ok
+test_history (test_conhecimento.KnowledgeTest.test_history) ... ok
+test_invalid_evidence (test_conhecimento.KnowledgeTest.test_invalid_evidence) ... ok
+test_invalid_hypothesis (test_conhecimento.KnowledgeTest.test_invalid_hypothesis) ... ok
+test_invalid_result (test_conhecimento.KnowledgeTest.test_invalid_result) ... ok
+test_invalid_symptom (test_conhecimento.KnowledgeTest.test_invalid_symptom) ... ok
+test_missing_outcome (test_conhecimento.KnowledgeTest.test_missing_outcome) ... ok
+test_missing_printer (test_conhecimento.KnowledgeTest.test_missing_printer) ... ok
+test_no_evidence (test_conhecimento.KnowledgeTest.test_no_evidence) ... ok
+test_operational_event (test_conhecimento.KnowledgeTest.test_operational_event) ... ok
+test_other_material (test_conhecimento.KnowledgeTest.test_other_material) ... ok
+test_persistence (test_conhecimento.KnowledgeTest.test_persistence) ... ok
+test_ranking (test_conhecimento.KnowledgeTest.test_ranking) ... ok
+test_record (test_conhecimento.KnowledgeTest.test_record) ... ok
+test_untested (test_conhecimento.KnowledgeTest.test_untested) ... ok
+test_attempts (test_continuidade.Tests.test_attempts) ... ok
+test_bad_schema (test_continuidade.Tests.test_bad_schema) ... ok
+test_conflict (test_continuidade.Tests.test_conflict) ... ok
+test_duplicate (test_continuidade.Tests.test_duplicate) ... ok
+test_exchange (test_continuidade.Tests.test_exchange) ... ok
+test_expiry (test_continuidade.Tests.test_expiry) ... ok
+test_initial (test_continuidade.Tests.test_initial) ... ok
+test_new_invalidates (test_continuidade.Tests.test_new_invalidates) ... ok
+test_nonfinite (test_continuidade.Tests.test_nonfinite) ... ok
+test_pin (test_continuidade.Tests.test_pin) ... ok
+test_previous (test_continuidade.Tests.test_previous) ... ok
+test_restart (test_continuidade.Tests.test_restart) ... ok
+test_revoke (test_continuidade.Tests.test_revoke) ... ok
+test_save (test_continuidade.Tests.test_save) ... ok
+test_single_use (test_continuidade.Tests.test_single_use) ... ok
+test_token_expiry (test_continuidade.Tests.test_token_expiry) ... ok
+test_failure (test_frota_api.Tests.test_failure) ... ok
+test_ip (test_frota_api.Tests.test_ip) ... ok
+test_probe (test_frota_api.Tests.test_probe) ... ok
+test_unsupported (test_frota_api.Tests.test_unsupported) ... ok
+test_all_inside (test_preenchimentos.Infill.test_all_inside) ... ok
+test_api_pattern (test_preenchimentos.Infill.test_api_pattern) ... ok
+test_density_trend (test_preenchimentos.Infill.test_density_trend) ... ok
+test_gyroid_field (test_preenchimentos.Infill.test_gyroid_field) ... ok
+test_gyroid_z (test_preenchimentos.Infill.test_gyroid_z) ... ok
+test_honeycomb_angles (test_preenchimentos.Infill.test_honeycomb_angles) ... ok
+test_invalid (test_preenchimentos.Infill.test_invalid) ... ok
+test_limit (test_preenchimentos.Infill.test_limit) ... ok
+test_no_duplicate_honeycomb (test_preenchimentos.Infill.test_no_duplicate_honeycomb) ... ok
+test_profile_and_fallback (test_preenchimentos.Infill.test_profile_and_fallback) ... ok
+test_solid (test_preenchimentos.Infill.test_solid) ... ok
+test_unique_patterns (test_preenchimentos.Infill.test_unique_patterns) ... ok
+test_voronoi_seed (test_preenchimentos.Infill.test_voronoi_seed) ... ok
+test_zero (test_preenchimentos.Infill.test_zero) ... ok
+test_bad_bounds (test_regioes.Regions.test_bad_bounds) ... ok
+test_bad_pattern (test_regioes.Regions.test_bad_pattern) ... ok
+test_bad_point (test_regioes.Regions.test_bad_point) ... ok
+test_crossed_polygon (test_regioes.Regions.test_crossed_polygon) ... ok
+test_custom_clip (test_regioes.Regions.test_custom_clip) ... ok
+test_custom_repeated (test_regioes.Regions.test_custom_repeated) ... ok
+test_directional (test_regioes.Regions.test_directional) ... ok
+test_ellipse (test_regioes.Regions.test_ellipse) ... /opt/pyvenv/lib/python3.13/site-packages/shapely/decorators.py:173: DeprecationWarning: The 'resolution' argument is deprecated. Use 'quad_segs' instead
+  result = func(*args, **kwargs)
+ok
+test_full (test_regioes.Regions.test_full) ... ok
+test_global_custom (test_regioes.Regions.test_global_custom) ... ok
+test_integration (test_regioes.Regions.test_integration) ... ok
+test_metrics (test_regioes.Regions.test_metrics) ... ok
+test_partition (test_regioes.Regions.test_partition) ... ok
+test_polygon_concave (test_regioes.Regions.test_polygon_concave) ... ok
+test_polygon_outside (test_regioes.Regions.test_polygon_outside) ... ok
+test_polygon_with_ellipse_priority (test_regioes.Regions.test_polygon_with_ellipse_priority) ... /opt/pyvenv/lib/python3.13/site-packages/shapely/decorators.py:173: DeprecationWarning: The 'resolution' argument is deprecated. Use 'quad_segs' instead
+  result = func(*args, **kwargs)
+ok
+test_priority (test_regioes.Regions.test_priority) ... ok
+test_z (test_regioes.Regions.test_z) ... ok
+test_zero (test_regioes.Regions.test_zero) ... ok
+test_bad_values (test_sensores.TestSensors.test_bad_values) ... ok
+test_block (test_sensores.TestSensors.test_block) ... ok
+test_cal (test_sensores.TestSensors.test_cal) ... ok
+test_cal_invalid (test_sensores.TestSensors.test_cal_invalid) ... ok
+test_cal_warnings (test_sensores.TestSensors.test_cal_warnings) ... ok
+test_failure (test_sensores.TestSensors.test_failure) ... ok
+test_fallback (test_sensores.TestSensors.test_fallback) ... ok
+test_missing (test_sensores.TestSensors.test_missing) ... ok
+test_moon (test_sensores.TestSensors.test_moon) ... ok
+test_octo (test_sensores.TestSensors.test_octo) ... ok
+test_prusa (test_sensores.TestSensors.test_prusa) ... ok
+test_query_allowlist (test_sensores.TestSensors.test_query_allowlist) ... ok
+test_angle (test_suportes.Supports.test_angle) ... ok
+test_area_bounds (test_suportes.Supports.test_area_bounds) ... ok
+test_blocked (test_suportes.Supports.test_blocked) ... ok
+test_branch_reduces_envelope (test_suportes.Supports.test_branch_reduces_envelope) ... ok
+test_clearance (test_suportes.Supports.test_clearance) ... ok
+test_connected (test_suportes.Supports.test_connected) ... ok
+test_floating (test_suportes.Supports.test_floating) ... ok
+test_gap_too_large (test_suportes.Supports.test_gap_too_large) ... ok
+test_integration (test_suportes.Supports.test_integration) ... ok
+test_interface_disabled (test_suportes.Supports.test_interface_disabled) ... ok
+test_invalid (test_suportes.Supports.test_invalid) ... ok
+test_invalid_density (test_suportes.Supports.test_invalid_density) ... ok
+test_off (test_suportes.Supports.test_off) ... ok
+test_vertical (test_suportes.Supports.test_vertical) ... ok
+
+----------------------------------------------------------------------
+Ran 132 tests in 1.028s
+
+OK
+
+```
+
+---
+
+## Registro: TESTES_PY_3.2C.1
+
+```text
+.................................................................................................../opt/pyvenv/lib/python3.13/site-packages/shapely/decorators.py:173: DeprecationWarning: The 'resolution' argument is deprecated. Use 'quad_segs' instead
+  result = func(*args, **kwargs)
+......../opt/pyvenv/lib/python3.13/site-packages/shapely/decorators.py:173: DeprecationWarning: The 'resolution' argument is deprecated. Use 'quad_segs' instead
+  result = func(*args, **kwargs)
+..............................
+----------------------------------------------------------------------
+Ran 137 tests in 1.058s
+
+OK
+
+```
+
+---
+
+## Registro: TESTES_PY_3.2C
+
+```text
+test_bad_index (test_autonomia.Geometry.test_bad_index) ... ok
+test_contour (test_autonomia.Geometry.test_contour) ... ok
+test_density_zero (test_autonomia.Geometry.test_density_zero) ... ok
+test_hole (test_autonomia.Geometry.test_hole) ... ok
+test_multiple (test_autonomia.Geometry.test_multiple) ... ok
+test_nonfinite (test_autonomia.Geometry.test_nonfinite) ... ok
+test_open (test_autonomia.Geometry.test_open) ... ok
+test_outside (test_autonomia.Geometry.test_outside) ... ok
+test_partial_layer (test_autonomia.Geometry.test_partial_layer) ... ok
+test_preview (test_autonomia.Geometry.test_preview) ... ok
+test_transform (test_autonomia.Geometry.test_transform) ... ok
+test_server (test_autonomia.Integration.test_server) ... ok
+test_bad_schema (test_autonomia.Management.test_bad_schema) ... ok
+test_inventory (test_autonomia.Management.test_inventory) ... ok
+test_plugin (test_autonomia.Management.test_plugin) ... ok
+test_plugin_path (test_autonomia.Management.test_plugin_path) ... ok
+test_save_restore (test_autonomia.Management.test_save_restore) ... ok
+test_bad_params (test_avancado.Advanced.test_bad_params) ... ok
+test_concave (test_avancado.Advanced.test_concave) ... ok
+test_empty (test_avancado.Advanced.test_empty) ... ok
+test_hole_and_island (test_avancado.Advanced.test_hole_and_island) ... ok
+test_invalid (test_avancado.Advanced.test_invalid) ... ok
+test_local_shelf (test_avancado.Advanced.test_local_shelf) ... ok
+test_marker (test_avancado.Advanced.test_marker) ... ok
+test_missing_dependency (test_avancado.Advanced.test_missing_dependency) ... ok
+test_offset (test_avancado.Advanced.test_offset) ... ok
+test_overlap (test_avancado.Advanced.test_overlap) ... ok
+test_skins (test_avancado.Advanced.test_skins) ... ok
+test_split (test_avancado.Advanced.test_split) ... ok
+test_thin (test_avancado.Advanced.test_thin) ... ok
+test_touching (test_avancado.Advanced.test_touching) ... ok
+test_walls (test_avancado.Advanced.test_walls) ... ok
+test_catalog (test_conhecimento.KnowledgeTest.test_catalog) ... ok
+test_concurrency (test_conhecimento.KnowledgeTest.test_concurrency) ... ok
+test_dup_evidence (test_conhecimento.KnowledgeTest.test_dup_evidence) ... ok
+test_empty (test_conhecimento.KnowledgeTest.test_empty) ... ok
+test_export (test_conhecimento.KnowledgeTest.test_export) ... ok
+test_failed_experiment (test_conhecimento.KnowledgeTest.test_failed_experiment) ... ok
+test_graph (test_conhecimento.KnowledgeTest.test_graph) ... ok
+test_history (test_conhecimento.KnowledgeTest.test_history) ... ok
+test_invalid_evidence (test_conhecimento.KnowledgeTest.test_invalid_evidence) ... ok
+test_invalid_hypothesis (test_conhecimento.KnowledgeTest.test_invalid_hypothesis) ... ok
+test_invalid_result (test_conhecimento.KnowledgeTest.test_invalid_result) ... ok
+test_invalid_symptom (test_conhecimento.KnowledgeTest.test_invalid_symptom) ... ok
+test_missing_outcome (test_conhecimento.KnowledgeTest.test_missing_outcome) ... ok
+test_missing_printer (test_conhecimento.KnowledgeTest.test_missing_printer) ... ok
+test_no_evidence (test_conhecimento.KnowledgeTest.test_no_evidence) ... ok
+test_operational_event (test_conhecimento.KnowledgeTest.test_operational_event) ... ok
+test_other_material (test_conhecimento.KnowledgeTest.test_other_material) ... ok
+test_persistence (test_conhecimento.KnowledgeTest.test_persistence) ... ok
+test_ranking (test_conhecimento.KnowledgeTest.test_ranking) ... ok
+test_record (test_conhecimento.KnowledgeTest.test_record) ... ok
+test_untested (test_conhecimento.KnowledgeTest.test_untested) ... ok
+test_attempts (test_continuidade.Tests.test_attempts) ... ok
+test_bad_schema (test_continuidade.Tests.test_bad_schema) ... ok
+test_conflict (test_continuidade.Tests.test_conflict) ... ok
+test_duplicate (test_continuidade.Tests.test_duplicate) ... ok
+test_exchange (test_continuidade.Tests.test_exchange) ... ok
+test_expiry (test_continuidade.Tests.test_expiry) ... ok
+test_initial (test_continuidade.Tests.test_initial) ... ok
+test_new_invalidates (test_continuidade.Tests.test_new_invalidates) ... ok
+test_nonfinite (test_continuidade.Tests.test_nonfinite) ... ok
+test_pin (test_continuidade.Tests.test_pin) ... ok
+test_previous (test_continuidade.Tests.test_previous) ... ok
+test_restart (test_continuidade.Tests.test_restart) ... ok
+test_revoke (test_continuidade.Tests.test_revoke) ... ok
+test_save (test_continuidade.Tests.test_save) ... ok
+test_single_use (test_continuidade.Tests.test_single_use) ... ok
+test_token_expiry (test_continuidade.Tests.test_token_expiry) ... ok
+test_bad_response (test_desktop.DesktopContract.test_bad_response) ... ok
+test_expected_state (test_desktop.DesktopContract.test_expected_state) ... ok
+test_old_version (test_desktop.DesktopContract.test_old_version) ... ok
+test_profile_separate (test_desktop.DesktopContract.test_profile_separate) ... ok
+test_wrong_service (test_desktop.DesktopContract.test_wrong_service) ... ok
+test_failure (test_frota_api.Tests.test_failure) ... ok
+test_ip (test_frota_api.Tests.test_ip) ... ok
+test_probe (test_frota_api.Tests.test_probe) ... ok
+test_unsupported (test_frota_api.Tests.test_unsupported) ... ok
+test_all_inside (test_preenchimentos.Infill.test_all_inside) ... ok
+test_api_pattern (test_preenchimentos.Infill.test_api_pattern) ... ok
+test_density_trend (test_preenchimentos.Infill.test_density_trend) ... ok
+test_gyroid_field (test_preenchimentos.Infill.test_gyroid_field) ... ok
+test_gyroid_z (test_preenchimentos.Infill.test_gyroid_z) ... ok
+test_honeycomb_angles (test_preenchimentos.Infill.test_honeycomb_angles) ... ok
+test_invalid (test_preenchimentos.Infill.test_invalid) ... ok
+test_limit (test_preenchimentos.Infill.test_limit) ... ok
+test_no_duplicate_honeycomb (test_preenchimentos.Infill.test_no_duplicate_honeycomb) ... ok
+test_profile_and_fallback (test_preenchimentos.Infill.test_profile_and_fallback) ... ok
+test_solid (test_preenchimentos.Infill.test_solid) ... ok
+test_unique_patterns (test_preenchimentos.Infill.test_unique_patterns) ... ok
+test_voronoi_seed (test_preenchimentos.Infill.test_voronoi_seed) ... ok
+test_zero (test_preenchimentos.Infill.test_zero) ... ok
+test_bad_bounds (test_regioes.Regions.test_bad_bounds) ... ok
+test_bad_pattern (test_regioes.Regions.test_bad_pattern) ... ok
+test_bad_point (test_regioes.Regions.test_bad_point) ... ok
+test_crossed_polygon (test_regioes.Regions.test_crossed_polygon) ... ok
+test_custom_clip (test_regioes.Regions.test_custom_clip) ... ok
+test_custom_repeated (test_regioes.Regions.test_custom_repeated) ... ok
+test_directional (test_regioes.Regions.test_directional) ... ok
+test_ellipse (test_regioes.Regions.test_ellipse) ... /opt/pyvenv/lib/python3.13/site-packages/shapely/decorators.py:173: DeprecationWarning: The 'resolution' argument is deprecated. Use 'quad_segs' instead
+  result = func(*args, **kwargs)
+ok
+test_full (test_regioes.Regions.test_full) ... ok
+test_global_custom (test_regioes.Regions.test_global_custom) ... ok
+test_integration (test_regioes.Regions.test_integration) ... ok
+test_metrics (test_regioes.Regions.test_metrics) ... ok
+test_partition (test_regioes.Regions.test_partition) ... ok
+test_polygon_concave (test_regioes.Regions.test_polygon_concave) ... ok
+test_polygon_outside (test_regioes.Regions.test_polygon_outside) ... ok
+test_polygon_with_ellipse_priority (test_regioes.Regions.test_polygon_with_ellipse_priority) ... /opt/pyvenv/lib/python3.13/site-packages/shapely/decorators.py:173: DeprecationWarning: The 'resolution' argument is deprecated. Use 'quad_segs' instead
+  result = func(*args, **kwargs)
+ok
+test_priority (test_regioes.Regions.test_priority) ... ok
+test_z (test_regioes.Regions.test_z) ... ok
+test_zero (test_regioes.Regions.test_zero) ... ok
+test_bad_values (test_sensores.TestSensors.test_bad_values) ... ok
+test_block (test_sensores.TestSensors.test_block) ... ok
+test_cal (test_sensores.TestSensors.test_cal) ... ok
+test_cal_invalid (test_sensores.TestSensors.test_cal_invalid) ... ok
+test_cal_warnings (test_sensores.TestSensors.test_cal_warnings) ... ok
+test_failure (test_sensores.TestSensors.test_failure) ... ok
+test_fallback (test_sensores.TestSensors.test_fallback) ... ok
+test_missing (test_sensores.TestSensors.test_missing) ... ok
+test_moon (test_sensores.TestSensors.test_moon) ... ok
+test_octo (test_sensores.TestSensors.test_octo) ... ok
+test_prusa (test_sensores.TestSensors.test_prusa) ... ok
+test_query_allowlist (test_sensores.TestSensors.test_query_allowlist) ... ok
+test_angle (test_suportes.Supports.test_angle) ... ok
+test_area_bounds (test_suportes.Supports.test_area_bounds) ... ok
+test_blocked (test_suportes.Supports.test_blocked) ... ok
+test_branch_reduces_envelope (test_suportes.Supports.test_branch_reduces_envelope) ... ok
+test_clearance (test_suportes.Supports.test_clearance) ... ok
+test_connected (test_suportes.Supports.test_connected) ... ok
+test_floating (test_suportes.Supports.test_floating) ... ok
+test_gap_too_large (test_suportes.Supports.test_gap_too_large) ... ok
+test_integration (test_suportes.Supports.test_integration) ... ok
+test_interface_disabled (test_suportes.Supports.test_interface_disabled) ... ok
+test_invalid (test_suportes.Supports.test_invalid) ... ok
+test_invalid_density (test_suportes.Supports.test_invalid_density) ... ok
+test_off (test_suportes.Supports.test_off) ... ok
+test_vertical (test_suportes.Supports.test_vertical) ... ok
+
+----------------------------------------------------------------------
+Ran 137 tests in 1.559s
+
+OK
+
+```
+
+---
+
+## Registro: TESTE_AUTONOMIA_3.0A
+
+```text
+test_bad_index (__main__.Geometry.test_bad_index) ... ok
+test_contour (__main__.Geometry.test_contour) ... ok
+test_density_zero (__main__.Geometry.test_density_zero) ... ok
+test_hole (__main__.Geometry.test_hole) ... ok
+test_multiple (__main__.Geometry.test_multiple) ... ok
+test_nonfinite (__main__.Geometry.test_nonfinite) ... ok
+test_open (__main__.Geometry.test_open) ... ok
+test_outside (__main__.Geometry.test_outside) ... ok
+test_partial_layer (__main__.Geometry.test_partial_layer) ... ok
+test_preview (__main__.Geometry.test_preview) ... ok
+test_transform (__main__.Geometry.test_transform) ... ok
+test_server (__main__.Integration.test_server) ... ok
+test_bad_schema (__main__.Management.test_bad_schema) ... ok
+test_inventory (__main__.Management.test_inventory) ... ok
+test_plugin (__main__.Management.test_plugin) ... ok
+test_plugin_path (__main__.Management.test_plugin_path) ... ok
+test_save_restore (__main__.Management.test_save_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 0.031s
+
+OK
+
+```
+
+---
+
+## Registro: TESTE_AUTONOMIA_3.0B
+
+```text
+test_bad_index (__main__.Geometry.test_bad_index) ... ok
+test_contour (__main__.Geometry.test_contour) ... ok
+test_density_zero (__main__.Geometry.test_density_zero) ... ok
+test_hole (__main__.Geometry.test_hole) ... ok
+test_multiple (__main__.Geometry.test_multiple) ... ok
+test_nonfinite (__main__.Geometry.test_nonfinite) ... ok
+test_open (__main__.Geometry.test_open) ... ok
+test_outside (__main__.Geometry.test_outside) ... ok
+test_partial_layer (__main__.Geometry.test_partial_layer) ... ok
+test_preview (__main__.Geometry.test_preview) ... ok
+test_transform (__main__.Geometry.test_transform) ... ok
+test_server (__main__.Integration.test_server) ... ok
+test_bad_schema (__main__.Management.test_bad_schema) ... ok
+test_inventory (__main__.Management.test_inventory) ... ok
+test_plugin (__main__.Management.test_plugin) ... ok
+test_plugin_path (__main__.Management.test_plugin_path) ... ok
+test_save_restore (__main__.Management.test_save_restore) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 0.044s
+
+OK
+
+```
+
+---
+
+## Registro: TESTE_CONTINUIDADE_3.0B
+
+```text
+test_attempts (__main__.Tests.test_attempts) ... ok
+test_bad_schema (__main__.Tests.test_bad_schema) ... ok
+test_conflict (__main__.Tests.test_conflict) ... ok
+test_duplicate (__main__.Tests.test_duplicate) ... ok
+test_exchange (__main__.Tests.test_exchange) ... ok
+test_expiry (__main__.Tests.test_expiry) ... ok
+test_initial (__main__.Tests.test_initial) ... ok
+test_new_invalidates (__main__.Tests.test_new_invalidates) ... ok
+test_nonfinite (__main__.Tests.test_nonfinite) ... ok
+test_pin (__main__.Tests.test_pin) ... ok
+test_previous (__main__.Tests.test_previous) ... ok
+test_restart (__main__.Tests.test_restart) ... ok
+test_revoke (__main__.Tests.test_revoke) ... ok
+test_save (__main__.Tests.test_save) ... ok
+test_single_use (__main__.Tests.test_single_use) ... ok
+test_token_expiry (__main__.Tests.test_token_expiry) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 0.009s
+
+OK
+
+```
+
+---
+
+## Registro: TESTE_FROTA_3.0B
+
+```text
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.001s
+
+OK
+
+```
+
+---
+
+## Registro: TESTE_GEMEO_2.9
+
+```text
+PASS absoluto e relativo
+PASS G92 preserva posição física
+PASS polegadas
+PASS G-code compacto
+PASS extrusão relativa
+PASS comando arco não certificado
+PASS homing não certificado
+PASS macro não interpretada
+PASS sem velocidade
+PASS colisão entre extremos
+PASS trajetória livre
+PASS limite XYZ
+PASS velocidade XYZ
+PASS corexy transformação
+PASS corexy motor acima do limite
+PASS envelope do cabeçote
+PASS malha bancada envelope
+PASS malha inválida
+PASS sem trajetória
+PASS origem inválida
+PASS radial deposição preservada
+PASS radial lacunas não ligadas
+PASS radial ângulo e RPM
+PASS radial máquina versus peça
+PASS esteira deposição preservada
+PASS esteira transformação
+PASS esteira incompleta
+PASS registro corrompido
+PASS margem inválida
+29 cenários aprovados
+
+```
+
+## Validação executada nesta revisão 3.2C.2
+
+- 142 testes Python concluídos com sucesso (incluindo 5 decisões de inicialização Windows simuladas).
+- 13 novos testes JavaScript do núcleo de manipulação; suíte JavaScript anterior executada sem falha.
+- 59 verificações HTTP concluídas com sucesso.
+- 10.000 ciclos de injeção de falhas no código compartilhado concluídos (não são instalações nativas).
+- Verificação de distribuição: EXE PE, conteúdo incorporado, arquivos de GitHub, BATs, checksums e documentação consolidada.
+- Chromium: `ERR_BLOCKED_BY_ADMINISTRATOR` na navegação local. Nenhuma homologação visual desta revisão.
+- Windows e macOS nativos não executados. Nenhum teste em impressora física.
+
+### Injeção de falhas — resultado
+
+```json
+{
+  "seed": 3212026,
+  "total": 10000,
+  "mode": "fault injection on shared Python code; native OS installation not executed",
+  "results": {
+    "Windows": {
+      "cycles": 3334,
+      "passed": 3334,
+      "cases": {
+        "startup:race": 224,
+        "install:valid": 245,
+        "startup:foreign": 205,
+        "install:no_profiles": 250,
+        "startup:late": 178,
+        "startup:ready": 191,
+        "install:old_python": 209,
+        "startup:old": 224,
+        "install:import_error": 230,
+        "install:disk": 241,
+        "startup:crash": 233,
+        "install:missing": 248,
+        "install:permission": 244,
+        "startup:spawn_error": 208,
+        "startup:timeout": 204
+      }
+    },
+    "Linux": {
+      "cycles": 3333,
+      "passed": 3333,
+      "cases": {
+        "startup:late": 213,
+        "install:missing": 220,
+        "install:old_python": 261,
+        "startup:ready": 203,
+        "install:permission": 248,
+        "startup:race": 205,
+        "install:no_profiles": 242,
+        "startup:foreign": 195,
+        "install:valid": 231,
+        "startup:crash": 212,
+        "startup:spawn_error": 202,
+        "install:import_error": 241,
+        "startup:timeout": 220,
+        "install:disk": 223,
+        "startup:old": 217
+      }
+    },
+    "macOS": {
+      "cycles": 3333,
+      "passed": 3333,
+      "cases": {
+        "startup:late": 209,
+        "install:import_error": 230,
+        "startup:old": 190,
+        "install:missing": 226,
+        "startup:crash": 206,
+        "install:disk": 259,
+        "startup:foreign": 184,
+        "install:permission": 251,
+        "startup:spawn_error": 230,
+        "startup:ready": 210,
+        "install:old_python": 250,
+        "install:no_profiles": 218,
+        "startup:race": 220,
+        "startup:timeout": 218,
+        "install:valid": 232
+      }
+    }
+  }
+}
+
+```
+
+## 3.3A — Testes universais, escala por referência e diagnóstico
+- Quatro STL locais e públicos em `PROGRAMA/web/testes-universais/`: placa 10 × 10 × 1,6 mm; rolamento Ø24 × 3,2 mm (dois anéis e dez esferas); pirâmide telescópica 20 × 20 × 3 mm recolhida (quatro quadros e miolo, dupla inclinação); cúpula Ø12 × 6 mm. Gerador reproduzível em `DISTRIBUICAO/generate_test_models.py`. Malhas fechadas verificadas; movimento físico e tolerâncias não homologados.
+- Escala de referência: dimensão mundial X/Y/Z da peça selecionada, fator = cm × 10 / dimensão atual mm. Todas as instâncias escaladas em torno do centro XY da referência e do plano Z=0, preservando rotações e posições relativas. Alerta fora da mesa; desfazer. Separação preserva transformações e instâncias; exclusão múltipla; importação tenta espaço livre.
+- Assistente: carregar STL, fatiar, importar G-code revisado, conectar USB, iniciar após confirmação, solicitar pausa, aguardar confirmação da pausa de envio, escolher entre 15 sintomas, analisar arquivo exato e prefixo enviado, temperatura, erros recentes, altura nominal, exportar JSON com SHA-256. Não confirma parada mecânica nem altera firmware. Não retoma automaticamente. Fatiador experimental bloqueado para impressão; requer motor externo habilitado ou G-code revisado de fatiador compatível. Fluxo guiado USB/Marlin/virtual; adaptadores de rede mantêm consulta. Referências: https://marlinfw.org/docs/features/host_interface.html e https://marlinfw.org/docs/gcode/.
+
+Registros de diagnóstico são salvos localmente em `DADOS/testes_guiados`, com observação opcional e identificador; não são distribuídos no ZIP. Testes desta leva: 154 Python, 146 JavaScript, 59 HTTP de regressão + 16 HTTP do assistente, 6 conferências de pacote, 10.000 ciclos simulados de inicialização. Chromium bloqueado por política (ERR_BLOCKED_BY_ADMINISTRATOR); Windows/macOS e impressão física não homologados.
+
+## 3.3B — G-code dedicado e homologação por outros ambientes
+
+- Motor dedicado para a placa labirinto de 10 × 10 × 1,6 mm, gerado sob demanda em oito camadas de 0,2 mm. Candidato PLA, Cartesian/Marlin, bico 0,4 mm, filamento 1,75 mm. Defaults 205 °C / 60 °C, velocidade 20 mm/s, parâmetros restritos e auditados. Não homologa a qualidade física nem cobre o rolamento/pirâmide/cúpula. Revisar e supervisionar a primeira camada; não alterar firmware. Modelo fixo: ignora mudanças de posição/escala da bancada e usa o centro nominal da mesa. Não é um fatiador genérico.
+- Assistente Testes universais: Preparar G-code dedicado do labirinto (PLA), Pré-checar G-code atual, Fatiar com PrusaSlicer instalado. O novo adaptador detecta a instalação externa e não depende de SCAN3D ou caminhos do computador original. Não incorpora ou instala PrusaSlicer automaticamente. Configuração nominal cartesiana Marlin, exportação STL, chamada CLI e validação estática. Pode rejeitar comandos de perfis não suportados; não corrige automaticamente. Motor experimental de geometria continua bloqueado para impressão física.
+- A pré-checagem cobre um subconjunto linear de G-code, limites XYZ nominais, alvos térmicos, homing, deposição e desligamento térmico; não é validação de colisão física, material, firmware ou offset. Os dois exemplos antigos do próprio ZIP foram lidos; o homing parcial final foi sinalizado como não analisado. Nenhum G-code de terceiros é executado automaticamente.
+- Referências: perfil público Cura Two Trees Bluer (https://github.com/Ultimaker/Cura/blob/main/resources/definitions/two_trees_bluer.def.json), perfil publicado para Bluer com 230 × 230 × 280 mm — não equivale a confirmação do BLU-3 V2 de 235 × 235 × 280 mm; conferir limites reais. Fabricante: https://twotrees3d.com/pages/twotrees-download ; comandos Marlin https://marlinfw.org/docs/gcode/ ; CLI https://manpages.ubuntu.com/manpages/focal/man1/prusa-slicer.1.html ; instalação https://www.prusa3d.com/page/prusaslicer_424/ ; Playwright https://playwright.dev/docs/ci . Não foram incorporados arquivos de terceiros.
+- Testes locais: Chromium inicializou mas a navegação foi bloqueada por ERR_BLOCKED_BY_ADMINISTRATOR; nenhum screenshot real nesta rodada. Firefox/WebKit não instalados localmente. Workflow browser-matrix executa nove combinações OS/navegador e captura evidência real, com falhas visíveis; não foi executado nesta sessão. Workflow prusa-native tenta instalar e executar PrusaSlicer em Linux CI; também não executado aqui. Workflow install-check existente continua disponível para homologar instalações nativas.
+- Resultado local: 173 testes Python aprovados; regressão JavaScript aprovada; geração, pré-checagem, conexão virtual, pausa confirmada, diagnóstico e conclusão dos 312 comandos pela API. O teste da integração CLI emprega subprocesso simulado, não execução real do PrusaSlicer (ausente no ambiente). Não houve homologação em Windows real ou impressora física.

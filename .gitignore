@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+PROGRAMA/DADOS/
+PROGRAMA/SAIDA/
+*.log
+_site/
+DISTRIBUICAO/setup/payload.zip
+DISTRIBUICAO/setup/install.ps1
+DISTRIBUICAO/setup/resource.syso
+docs/browser-results/
+docs/prusa-native-results/

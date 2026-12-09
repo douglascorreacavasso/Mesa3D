@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><link rel="icon" href="mesa3d.svg"><title>Manual · Impressora 3D</title>
+<style>
+body{margin:0;background:#081525;color:#e0f5ff;font:15px/1.6 "Segoe UI",system-ui,sans-serif}
+main{max-width:860px;margin:0 auto;padding:28px 24px 60px}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 6px;color:#38ff9c;border-bottom:1px solid #28536b;padding-bottom:4px}
+p,li{color:#c9cbd1}b{color:#ecedf0}code,kbd{background:#102337;border:1px solid #28536b;border-radius:4px;padding:0 5px;font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid #28536b;padding:4px 8px;text-align:left}
+.nota{color:#a0c4d7;font-size:13.5px}
+</style></head><body><main>
+<h1>Impressora 3D · manual</h1>
+<p class="nota">Versão 2.0 (07/12/2026). Programa feito pelo Claude para a sua <b>TwoTrees BLU-3 V2 i3</b>, com a tela no jeito do PrusaSlicer 2.9.5. Abre pelo atalho <code>ABRIR_IMPRESSORA_3D.bat</code> (pasta E:\PROJETOS\Impressora 3D).</p>
+
+<h2>Primeiros passos</h2>
+<ol>
+<li>Confira os três perfis no alto da direita. Já vêm os da sua impressora: <b>extrusora no bico</b> (direct drive), <b>0,20 mm QUALITY</b> e <b>PLA</b>.</li>
+<li>Ponha a peça na mesa: botão <b>Adicionar</b> (primeiro da barra de cima, <kbd>Ctrl+I</kbd>) ou arraste o STL/OBJ/3MF para a janela. Para treinar: <b>Extras da BLU-3 › Peças de teste</b>.</li>
+<li>Arraste a peça com o botão esquerdo. Use as ferramentas da esquerda se precisar girar, mudar o tamanho, cortar ou medir.</li>
+<li>Clique em <b>Fatiar agora</b>. A Visualização abre sozinha: confira camada por camada.</li>
+<li><b>Exportar G-code</b> (baixa o arquivo), <b>Cartão SD</b> (grava direto no cartão) ou <b>Enviar para a impressora</b> (USB).</li>
+</ol>
+
+<h2>As abas</h2>
+<table>
+<tr><td><b>Preparar</b></td><td>A mesa 235 × 235 mm. Barra de cima: adicionar, deletar, deletar todos, arranjar, copiar, colar, instâncias, dividir em objetos, desfazer/refazer, buscar configuração.</td></tr>
+<tr><td><b>Visualização</b></td><td>O que vai ser impresso. Legenda com cada tipo de linha (tempo e %; clique para esconder). Troque a vista para altura, largura, velocidade, ventoinha, temperatura, fluxo ou tempo da camada. Régua da direita: camadas (<kbd>↑</kbd><kbd>↓</kbd>). Régua de baixo: o bico dentro da camada (<kbd>←</kbd><kbd>→</kbd>). “Mostrar”: deslocamentos, retrações, costuras, a peça transparente.</td></tr>
+<tr><td><b>Config. de impressão / filamento / impressora</b></td><td>As mesmas páginas do PrusaSlicer. A bolinha de cor diz o modo em que a opção aparece (verde Simples, amarelo Avançado, vermelho Especialista). Opção mudada fica amarela com o valor do perfil ao lado. “Salvar perfil” guarda como perfil seu.</td></tr>
+</table>
+
+<h2>Ferramentas da esquerda</h2>
+<table>
+<tr><td><b>Mover</b> <kbd>M</kbd></td><td>Setas X (vermelha), Y (verde) e Z (azul).</td></tr>
+<tr><td><b>Escala</b> <kbd>S</kbd></td><td>Cubinho do canto muda tudo junto; os dos eixos, uma direção só. Ou escreva a %.</td></tr>
+<tr><td><b>Rotacionar</b> <kbd>R</kbd></td><td>Arraste um anel (Shift = de 15 em 15°) ou use os botões de +90°.</td></tr>
+<tr><td><b>Colocar em uma face</b> <kbd>F</kbd></td><td>Clique numa face plana: ela deita na mesa.</td></tr>
+<tr><td><b>Cortar</b> <kbd>C</kbd></td><td>Escolha a altura; as duas partes viram objetos, com o corte tampado. A parte de cima pode virar para o corte deitar na mesa.</td></tr>
+<tr><td><b>Medir e a régua</b> <kbd>U</kbd></td><td>Dois cliques (na peça ou na mesa) dão a distância e quanto anda em X, Y e Z. Com a peça de verdade na mão: meça o mesmo trecho com a régua, escreva a medida real e clique em “Deixar deste tamanho”.</td></tr>
+</table>
+
+<h2>Extras da BLU-3 (o PrusaSlicer não tem)</h2>
+<table>
+<tr><td><b>Peças de teste</b></td><td>As 8 peças da pasta de testes da sua impressora, um clique cada.</td></tr>
+<tr><td><b>Nivelar a mesa</b></td><td>A BLU-3 não tem sensor. Gera um arquivo que para o bico nos 4 cantos e no centro (folha de papel) e imprime 5 quadradinhos para conferir; ou, pela USB, botões para levar o bico a cada canto e subir/descer o Z de 0,1 e 0,02 mm.</td></tr>
+<tr><td><b>Impressora pela USB</b></td><td>Procurar, conectar, temperaturas, imprimir, pausar, cancelar e parada de emergência.</td></tr>
+<tr><td><b>Conferir o G-code</b></td><td>Lê o G-code de volta, refaz cada camada e compara com a peça: contorno, casca coberta, plástico fora e pontes apoiadas. Na vista “Conferência”, verde = bate, vermelho = não bate.</td></tr>
+<tr><td><b>Comparar com o PrusaSlicer</b></td><td>Fatia a mesma mesa no PrusaSlicer 2.9.5 instalado no PC e mostra os números lado a lado; dá para ver o G-code dele aqui.</td></tr>
+<tr><td><b>Continuar de onde parou</b></td><td>A peça parou no meio e continua presa na mesa: escolha a camada, encoste o bico no topo da peça e imprima o arquivo gerado (não faz home do Z).</td></tr>
+<tr><td><b>Consertar arquivo estragado</b></td><td>Para STL cortado no meio, com números estragados, faces do avesso, triângulos repetidos ou buracos. Lê o que der, conserta e mostra o antes e o depois (arestas abertas, faces, volume). Ctrl+Z desfaz.</td></tr>
+<tr><td><b>Peça densa / para lixar</b></td><td>Densa: 100% cheia. Para lixar: parede e topo grossos.</td></tr>
+<tr><td><b>Abrir um G-code</b></td><td>Ver qualquer G-code (nosso ou de outro fatiador) camada por camada.</td></tr>
+<tr><td><b>O que o programa aprendeu</b></td><td>O grafo desta impressora (tudo o que se faz aqui vira registro).</td></tr>
+</table>
+
+<h2>Atalhos</h2>
+<p><kbd>Ctrl+I</kbd> adicionar · <kbd>Del</kbd> deletar · <kbd>Ctrl+Del</kbd> deletar todos · <kbd>A</kbd> arranjar · <kbd>Ctrl+C</kbd>/<kbd>Ctrl+V</kbd> · <kbd>+</kbd>/<kbd>-</kbd> instâncias · <kbd>Ctrl+Z</kbd>/<kbd>Ctrl+Y</kbd> · <kbd>Ctrl+R</kbd> fatiar · <kbd>Ctrl+G</kbd> exportar · <kbd>Tab</kbd> Preparar/Visualização · <kbd>0</kbd>–<kbd>6</kbd> vistas (iso, cima, baixo, frente, trás, esquerda, direita) · <kbd>Esc</kbd> fecha a ferramenta.</p>
+
+<h2>Avisos</h2>
+<ul>
+<li>Peça vermelha = fora da mesa: arraste para dentro ou use Arranjar.</li>
+<li>O programa só manda algo para a impressora quando você clica.</li>
+<li>O fatiador é o nosso (o mesmo do SCAN3D). O PrusaSlicer de verdade só entra em “Comparar”.</li>
+<li>Os ícones são os do PrusaSlicer (licença AGPL-3.0), ver <code>web\icones\LEIA-ME_ORIGEM.txt</code>.</li>
+</ul>
+</main></body></html>

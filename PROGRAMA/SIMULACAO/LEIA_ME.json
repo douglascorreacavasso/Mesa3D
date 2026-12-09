@@ -1,0 +1,17 @@
+{
+ "01_cubo_calibracao_20mm.stl": "Cubo de 20 mm: o teste mais simples. Fatiar, ver as camadas e conferir medida com a régua.",
+ "02_engrenagem_20dentes_m2.stl": "Engrenagem inteira, 20 dentes, módulo 2, furo de 6 mm. Serve de padrão para o Reparo.",
+ "03_engrenagem_18dentes_dente_quebrado.stl": "Engrenagem com o dente 5 quebrado. Abra no Reparo e use «Copiar do padrão».",
+ "04_engrenagem_24dentes_gasta.stl": "Engrenagem com 6 dentes gastos pela metade. Reparo: «Refazer dentes gastos».",
+ "05_engrenagem_furo_espanado.stl": "Furo do eixo espanado (9 mm em vez de 5). Reparo: «Furo com bucha».",
+ "06_suporte_L.stl": "Suporte em L (parede + base). Bom para testar resistência: o canto é o ponto fraco.",
+ "07_gancho.stl": "Gancho curvo. Testar a resistência com peso pendurado (presença) e movimento.",
+ "08_vaso_parede_fina.stl": "Vaso de parede fina: teste do estilo «Vaso (espiral)» e da umidade.",
+ "09_caixa_flutuando_no_arquivo.stl": "Caixa que no ARQUIVO está 15 mm acima do chão e fora do centro. Veja «Mesa: no arquivo × na impressora».",
+ "10_peca_abaixo_da_mesa.stl": "Peça que no arquivo afunda 12 mm abaixo do zero. O programa tem de subir para a mesa.",
+ "11_grande_nao_cabe.stl": "Barra de 320 mm: não cabe numa mesa de 220. Teste do aviso e do «Cortar com encaixe».",
+ "12_ponte_e_balanco.stl": "Duas torres com ponte de 40 mm e um balanço: teste dos suportes.",
+ "13_torre_fina.stl": "Torre fina de 4×4×60 mm: quebra fácil deitada x em pé. Teste da orientação na resistência.",
+ "20_teste_cubo.gcode": "G-code pronto (99 camadas, 3.7 g) para mandar à impressora VIRTUAL em «Conectar» e ver «Imprimindo agora».",
+ "21_teste_engrenagem.gcode": "G-code pronto (39 camadas, 7.0 g) para mandar à impressora VIRTUAL em «Conectar» e ver «Imprimindo agora»."
+}

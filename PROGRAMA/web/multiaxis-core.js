@@ -1,0 +1,20 @@
+(function(root){'use strict';
+const rad=Math.PI/180, deg=1/rad, f=Number.isFinite;
+const vec=(v,n)=>Array.isArray(v)&&v.length===n&&v.every(f);
+const positive=(v,n)=>{if(!f(v)||v<=0)throw Error(n+' deve ser positivo');return v;};
+const unwrap=(v,p)=>p===undefined?v:v+360*Math.round((p-v)/360);
+function pose(mode,p,c={},prev){if(!vec(p,5))throw Error('Pose precisa de XYZAB finitos');const [x,y,z,a,b]=p;let q,units;
+ switch(mode){
+ case 'cartesian':q=[x,y,z];units=['mm','mm','mm'];break;
+ case 'corexy':q=[x+y,x-y,z];units=['mm','mm','mm'];break;
+ case 'delta':{const R=positive(c.radius,'Raio torres'),L=positive(c.rod,'Haste');q=[90,210,330].map(t=>{let s=L*L-(x-R*Math.cos(t*rad))**2-(y-R*Math.sin(t*rad))**2;if(s<=1e-9)throw Error('Delta: fora do alcance ou singularidade');return z+Math.sqrt(s);});units=['mm','mm','mm'];break;}
+ case 'polar':{const r=Math.hypot(x,y);if(r<1e-7)throw Error('Polar: singularidade no centro');q=[r,unwrap(Math.atan2(y,x)*deg,prev?.[1]),z];units=['mm','deg','mm'];break;}
+ case 'scara':{const l1=positive(c.l1,'Braço 1'),l2=positive(c.l2,'Braço 2');let cos=(x*x+y*y-l1*l1-l2*l2)/(2*l1*l2);if(Math.abs(cos)>=1-1e-9)throw Error('SCARA: fora do alcance ou singularidade');let t2=(c.elbow==='down'?-1:1)*Math.acos(cos),t1=Math.atan2(y,x)-Math.atan2(l2*Math.sin(t2),l1+l2*Math.cos(t2));q=[unwrap(t1*deg,prev?.[0]),unwrap(t2*deg,prev?.[1]),z];units=['deg','deg','mm'];break;}
+ case 'head5':{let L=positive(c.tool,'Comprimento ferramenta');let u=[Math.sin(b*rad),-Math.sin(a*rad)*Math.cos(b*rad),Math.cos(a*rad)*Math.cos(b*rad)];q=[x+L*u[0],y+L*u[1],z+L*u[2],a,b];units=['mm','mm','mm','deg','deg'];break;}
+ default:throw Error('Cinemática desconhecida');}
+ if(mode!=='head5'&&(a!==0||b!==0))throw Error('AB não suportados nesta cinemática');if(!q.every(f))throw Error('Resultado não finito');return{q,units};}
+function analyze(mode,points,c={}){if(!Array.isArray(points)||points.length<2||points.length>1000||points.some(p=>!vec(p,6)))throw Error('Use de 2 a 1000 linhas [X,Y,Z,A,B,tempo]');const step=positive(c.step??1,'Passo linear'),astep=positive(c.angleStep??2,'Passo angular'),v=positive(c.maxLinear??300,'Velocidade linear'),w=positive(c.maxAngular??60,'Velocidade angular'),acc=positive(c.maxAccel??1000,'Aceleração linear'),aa=positive(c.maxAngularAccel??180,'Aceleração angular');const samples=[],issues=[];let last=null,lastVel=null,lastDt=null;
+ const add=(p,t,seg)=>{let r;try{r=pose(mode,p,c,last?.q);}catch(e){issues.push({segment:seg,time:t,type:'alcance',detail:e.message});last=null;lastVel=null;lastDt=null;return;}const {q,units}=r;if(c.limits){if(!Array.isArray(c.limits)||c.limits.length!==q.length||c.limits.some(a=>!vec(a,2)||a[0]>a[1]))throw Error('Limites inválidos');q.forEach((x,i)=>{if(x<c.limits[i][0]||x>c.limits[i][1])issues.push({segment:seg,time:t,type:'limite',axis:i,value:x});});}if(last){let dt=t-last.t;let vel=q.map((x,i)=>(x-last.q[i])/dt);vel.forEach((x,i)=>{if(Math.abs(x)>(units[i]==='deg'?w:v)+1e-8)issues.push({segment:seg,time:t,type:'velocidade',axis:i,value:x});if(lastVel&&Math.abs(x-lastVel[i])/((dt+lastDt)/2)>(units[i]==='deg'?aa:acc)+1e-8)issues.push({segment:seg,time:t,type:'aceleracao_aproximada',axis:i});});lastVel=vel;lastDt=dt;}last={t,q};samples.push({segment:seg,t,tip:p.slice(0,3),q,units});};
+ add(points[0].slice(0,5),points[0][5],0);let total=1;for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],dt=b[5]-a[5];if(!(dt>0))throw Error('Tempos devem crescer');let n=Math.max(1,Math.ceil(Math.hypot(...b.slice(0,3).map((x,j)=>x-a[j]))/step),Math.ceil(Math.max(Math.abs(b[3]-a[3]),Math.abs(b[4]-a[4]))/astep));total+=n;if(total>20000)throw Error('Limite de 20 mil amostras');for(let k=1;k<=n;k++){const u=k/n;add(a.slice(0,5).map((x,j)=>x+(b[j]-x)*u),a[5]+dt*u,i);}}
+ return{mode,status:issues.length?'OCORRENCIAS_NO_MODELO':'SEM_OCORRENCIAS_NAS_AMOSTRAS',experimental:true,physicalAuthorized:false,samples,issues,limitations:'Amostragem discreta; sem certificação, dinâmica completa, colisões de elos ou G-code.'};}
+const api={pose,analyze};if(typeof module!=='undefined')module.exports=api;else root.MultiAxis=api;})(globalThis);
