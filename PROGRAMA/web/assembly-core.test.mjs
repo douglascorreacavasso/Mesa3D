@@ -107,3 +107,42 @@ test('sequence single member',()=>{const q=planAssemblySequence(sequenceGraph(['
 for(const opts of [{base:'Z'},{before:[['A','A']]},{before:[['A','Z']]},{budget:0},{maxAlternatives:11}])test('sequence rejects '+JSON.stringify(opts),()=>assert.throws(()=>planAssemblySequence(chainGraph(),opts)));
 test('sequence duplicate identifiers rejected',()=>{const g=chainGraph();g.parts.push(g.parts[0]);assert.throws(()=>planAssemblySequence(g));});
 test('sequence 32 nodes with chosen root',()=>{const ids=Array.from({length:32},(_,i)=>'P'+i),q=planAssemblySequence(sequenceGraph(ids,ids.slice(1).map((p,i)=>[ids[i],p])),{base:'P0'});assert.deepEqual(q.alternatives[0].order,ids);});
+
+import {validLinkTrajectory,transformLinkTrajectory,makeLinkTrajectory} from './assembly-core.mjs';
+const axes=[[1,0,0],[0,1,0],[0,0,1]];
+const nominal=(type='round')=>({type,center:[3,4,5],motionAxes:axes,depth:8,gap:.25,radius:5,wall:1.6,...(['dovetail_slide','t_slot_slide'].includes(type)?{slide:{axis:'y',length:40}}:{}),...(type==='thread'?{thread:{pitch:2}}:{}),...(type==='bayonet'?{bayonet:{turnDegrees:90}}:{})});
+for(const type of ['round','square','hex','taper','snap_release','snap_retained','snap_oneway','dovetail_slide','t_slot_slide','thread','bayonet'])test('trajectory record '+type,()=>{
+ const r=nominal(type),q=makeLinkTrajectory(r,r,'J1',matrix);
+ assert.equal(q.type,type);assert.deepEqual(q.pivot,r.center);assert.equal(q.gap,r.gap);
+ const a=part('A',[{...link('J1','male',type),trajectory:q}]),b=part('B',[{...link('J1','female',type),trajectory:q}]);
+ assert.equal(assemblyReport([a,b])[0].links[0].trajectoryStatus,'recorded');assert.deepEqual(validAssembly(JSON.parse(JSON.stringify(a.assembly))),a.assembly);
+});
+test('mixed pins share motion pivot and joint id',()=>{
+ const r=nominal('mixed'),a=makeLinkTrajectory(r,{type:'round',radius:2,depth:4},'J1',matrix),b=makeLinkTrajectory(r,{type:'hex',radius:3,depth:5},'J1',matrix);
+ assert.deepEqual(a.pivot,b.pivot);assert.equal(a.joint,b.joint);assert.equal(a.pinDepth,4);assert.equal(b.pinDepth,5);assert.equal(a.depth,8);
+});
+test('inclined orientation retained in part-local coordinates',()=>{
+ const r={...nominal('thread'),motionAxes:[[0,0,-1],[0,1,0],[1,0,0]]},m=[0,1,0,0,-1,0,0,0,0,0,1,0,9,8,7,1],q=makeLinkTrajectory(r,r,'J1',m);
+ assert.deepEqual(q.pivot,[5,11,12]);assert.deepEqual(q.axes,[[0,0,-1],[-1,0,0],[0,1,0]]);
+});
+test('recut transfer preserves shared reference',()=>{
+ const r=nominal(),q=makeLinkTrajectory(r,r,'J1',matrix),a=part('A',[{...link('J1','male'),trajectory:q}]),b=part('B',[{...link('J1','female'),trajectory:q}]);
+ a.assembly.links[0].trajectory=transformLinkTrajectory(q,'round',translation(-10,5,3));a.assembly.matrix=translation(10,-5,-3);
+ assert.equal(assemblyReport([a,b])[0].links[0].trajectoryStatus,'recorded');assert.deepEqual(q.pivot,r.center);
+});
+test('group merge preserves prior local records',()=>{
+ const r=nominal(),q=makeLinkTrajectory(r,r,'J1',matrix),a=part('A',[{...link('J1','male'),trajectory:q}]),b=part('B',[{...link('J1','female'),trajectory:q}]),c=part('C',[],'G2');
+ const rows=[a,b,c].map(p=>({id:p.name,assembly:p.assembly})),p=planGroupJoin(rows,'B','C',translation(10,0,0),translation(20,0,0),'NEW',[[link('J2','male')],[link('J2','female')]]);
+ assert.deepEqual(p.find(x=>x.id==='A').assembly.links[0].trajectory,q);assert.equal(assemblyReport(p.map(x=>({name:x.id,assembly:x.assembly})))[0].links.find(x=>x.id==='J1').trajectoryStatus,'recorded');
+});
+test('legacy and partial records not inferred',()=>{
+ const a=part('A',[link('J1','male')]),b=part('B',[link('J1','female')]);assert.equal(assemblyReport([a,b])[0].links[0].trajectoryStatus,'legacy');
+ const r=nominal();a.assembly.links[0].trajectory=makeLinkTrajectory(r,r,'J1',matrix);assert.equal(assemblyReport([a,b])[0].links[0].trajectoryStatus,'partial');
+});
+test('mismatched references reported',()=>{
+ const r=nominal(),q=makeLinkTrajectory(r,r,'J1',matrix),a=part('A',[{...link('J1','male'),trajectory:q}]),b=part('B',[{...link('J1','female'),trajectory:q}]);b.assembly.matrix=translation(0,0,1);assert.equal(assemblyReport([a,b])[0].links[0].trajectoryStatus,'mismatch');
+});
+for(const change of [{version:2},{pivot:[0,0,NaN]},{axes:[[1,0,0],[1,0,0],[0,0,1]]},{axes:[[1,0,0],[0,1,0],[0,0,-1]]},{gap:0},{pinDepth:100},{joint:'bad joint'},{type:'thread'},{slide:{axis:'x',length:1}}])test('invalid stored trajectory '+JSON.stringify(change),()=>{
+ const r=nominal(),q=makeLinkTrajectory(r,r,'J1',matrix),a=part('A',[{...link('J1','male'),trajectory:{...q,...change}}]);assert.throws(()=>validAssembly(a.assembly));
+});
+test('trajectory rejects scale and reflection transforms',()=>{const r=nominal(),q=makeLinkTrajectory(r,r,'J1',matrix);for(const scale of [2,-1])assert.throws(()=>transformLinkTrajectory(q,'round',matrix.map((v,i)=>i===0?scale:v)));});
