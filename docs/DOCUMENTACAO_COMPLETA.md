@@ -2,6 +2,16 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Planos inclinados — décima sétima etapa experimental (12/12/2026)
+
+A interface já contém os campos de inclinação e azimute da normal do plano. Nesta etapa foi verificada essa implementação existente e corrigido o motor: tolerância de convexidade proporcional às arestas e teste de interseção real entre cada triângulo candidato e a caixa de proteção, em vez de rejeitar todo triângulo cuja caixa delimitadora se sobreponha. A parede mínima e a profundidade continuam protegidas. A primeira bateria exploratória apresentou 16 rejeições em 32 combinações; após as correções, as 32 passaram com posicionamento manual central.
+
+Em Cortar + conectores, indique a altura e os ângulos do plano. Inclinação 0° e azimute 0° mantém o corte horizontal; 90° e 0° define normal +X; 90° e 90° define normal +Y. O plano passa pelo centro XY da caixa da peça na altura selecionada. Para conectar peças existentes, informe a normal comum das faces extremas correspondentes. As coordenadas de posicionamento são relativas ao referencial local do plano. A orientação das peças para impressão deve ser revisada após aplicar; não há reconhecimento automático de faces arbitrárias.
+
+**Homologação parcial:** 44 testes adicionais, incluindo 32 cortes inclinados de quatro perfis, 5 transformações de ida e volta, 3 transformações de pares alinhados, rejeição de profundidade excessiva, dois parâmetros inválidos e extremos do plano. 815 testes anteriores reaplicados: 859 aprovados, zero falhas na bateria final. A verificação utilizou JavaScript com assert equivalente ao Node e rotina de recorte real com tampas antigas omitidas. Os testes de pares transladados verificam a transformação do resultado, não o fluxo completo da interface. Reproduzir com `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connector-preview.test.mjs`. Navegador real, fatiamento, impressão física, resistência e instaladores não homologados.
+
+---
+
 ## Múltiplos encaixes em superfícies complexas — décima sexta etapa experimental (12/12/2026)
 
 Nas ferramentas Cortar + conectores e Conectar duas peças existentes, seções côncavas simples ou vazadas passam a aceitar 2 ou 4 pinos axiais, iguais ou mistos, desde que existam regiões convexas distintas com espaço suficiente. Os quatro perfis básicos (circular, quadrado, hexagonal e cônico) podem ser combinados, com diâmetros e profundidades individuais no modo misto. Os nove perfis localizados continuam disponíveis para encaixes individuais. Os trilhos mantêm a restrição a prismas sólidos retangulares. Os limites de contornos e furos anteriores não mudaram.
