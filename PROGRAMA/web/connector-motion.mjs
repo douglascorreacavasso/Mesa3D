@@ -26,3 +26,17 @@ export function connectorMotion(result,progress){
  const translation=[center[0]-co*center[0]+si*center[1]+offset[0],center[1]-si*center[0]-co*center[1]+offset[1],offset[2]];
  return {mode,phase,warning,offset,angle,translation,progress:t};
 }
+
+// Transform the reference assembly into the actual moving-part pose.
+// The female-moving pose is the inverse of the male-relative rigid transform.
+export function assemblyMotionPose(t,side,progress){
+ if(!t||!Array.isArray(t.pivot)||t.pivot.length!==3||!t.pivot.every(Number.isFinite)||!Array.isArray(t.axes)||t.axes.length!==3||t.axes.some(a=>!Array.isArray(a)||a.length!==3||!a.every(Number.isFinite))||!['male','female'].includes(side))throw Error('Referencial de movimento inválido.');
+ const p=connectorMotion({...t,center:[0,0,0]},progress);
+ const angle=side==='male'?p.angle:-p.angle,co=Math.cos(angle),si=Math.sin(angle);
+ const [x,y,z]=p.offset,d=side==='male'?p.offset:[-co*x+si*y,-si*x-co*y,-z];
+ const dot3=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),world=v=>[0,1,2].map(i=>v.reduce((s,n,j)=>s+n*t.axes[j][i],0));
+ const rotate=v=>{const [a,b,c]=t.axes.map(ax=>dot3(v,ax));return world([co*a-si*b,si*a+co*b,c]);};
+ const cols=[[1,0,0],[0,1,0],[0,0,1]].map(rotate),rp=rotate(t.pivot),wd=world(d),offset=t.pivot.map((v,i)=>v-rp[i]+wd[i]);
+ const matrix=progress===1?[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]:[...cols[0],0,...cols[1],0,...cols[2],0,...offset,1];
+ return {matrix,phase:p.phase,warning:p.warning,mode:p.mode,progress};
+}
