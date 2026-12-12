@@ -2,6 +2,20 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Múltiplos conectores por face — oitava etapa experimental (12/12/2026)
+
+Em Preparar → Cortar + conectores, a opção **Quantidade por face** permite escolher 1, 2 ou 4 pinos circulares, quadrados, hexagonais ou cônicos. Selecione o perfil, quantidade e dimensões; Calcular e verificar apresenta o número de conectores e as dimensões propostas. Aplicar gera duas peças únicas, com todos os machos na metade inferior e todas as cavidades correspondentes na superior. Cada par possui identificação individual no mapa de montagem, com âncora e zona de proteção próprias. Desfazer/refazer e checkpoints utilizam os metadados existentes. Os outros sete modelos permanecem disponíveis individualmente; múltiplos encaixes com rotação ou trilho são rejeitados porque podem exigir trajetórias incompatíveis.
+
+O motor preserva a superfície lateral original e particiona apenas a tampa de corte convexa em regiões convexas, utilizando vértices existentes da borda e, para quatro regiões, um centro interno. Avalia 16 orientações candidatas, selecionando a maior margem mínima entre as regiões válidas. Propõe centros e dimensões comuns, verifica a distância às bordas e às divisões internas e usa as verificações anteriores de espessura. A união das superfícies é auditada integralmente, incluindo as costuras internas. Não cria cilindros sobrepostos como objetos separados, não modifica o contorno original e rejeita dimensões inviáveis. A estratégia é conservadora, não garante encontrar a melhor distribuição possível. A distribuição depende da discretização da borda. Ainda não existe posicionamento manual, quantidade arbitrária, mistura de perfis na mesma face, suporte a seções côncavas ou verificação física de inserção simultânea.
+
+**Exercício:** prisma sólido 40 × 40 × 40 mm, corte a 20 mm, pino circular, 2 ou 4 conectores, diâmetro e profundidade automáticos, folga 0,25 mm e parede 1,6 mm. Calcule, aplique, examine as duas peças e compare o mapa de montagem com um corte de conector único. Aumente a largura até obter uma rejeição e use Ctrl+Z para desfazer. O exercício não comprova resistência nem tolerância física.
+
+**Relatório de homologação parcial:** 93 novos casos (72 combinações de perfil, quantidade, altura e folga; 8 subdivisões; 10 rejeições; 1 equivalência do conector único; 2 vínculos múltiplos). Reaplicados os 304 testes anteriores: **397 aprovados, zero falhas no conjunto executado**. Ambiente JavaScript com assert equivalente ao Node; recorte real com tampas antigas omitidas no teste; análise sintática da aplicação. Reproduzir: `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs`. Não testados: navegador WebGL, indexação Three.js em execução, fatiamento, persistência HTTP real nesta rodada, impressão, resistência, instaladores e plataformas. Não é homologação final.
+
+Pendências: conectores sobre peças previamente cortadas, posicionamento manual, prévia 3D antes de aplicar, combinações de perfis, malhas complexas, calibração física, trajetórias, internacionalização integral e distribuição compilada.
+
+---
+
 ## Trava anular unidirecional — sétima etapa experimental
 
 O catálogo passa de dez para onze modelos. Em Preparar → Cortar + conectores, selecione **Trava unidirecional — montagem sem rampa de retorno**, ajuste diâmetro máximo, profundidade, folga, parede e interferência radial, calcule e aplique. O macho possui ponta cônica de entrada e ombro perpendicular de retenção; a fêmea possui lábio e cavidade correspondentes, sem rampa de saída. A intenção é uma união que não seja desmontada durante o uso normal. Não constitui garantia de irreversibilidade: a inserção depende da deformação elástica, e a retirada pode deformar ou quebrar a peça. Não utilizar em união crítica sem ensaio específico.
