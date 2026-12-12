@@ -27,3 +27,5 @@ test('persist thread profile',()=>{const p=part('P1',[link('J1','male','thread')
 test('persist bayonet profile',()=>{const p=part('P1',[link('J1','male','bayonet')]),q=part('P2',[link('J1','female','bayonet')]);assert.equal(assemblyReport([p,q])[0].links[0].complete,true);assert.deepEqual(validAssembly(JSON.parse(JSON.stringify(p.assembly))),p.assembly);});
 
 test('persist one-way snap profile',()=>{const p=part('P1',[link('J1','male','snap_oneway')]),q=part('P2',[link('J1','female','snap_oneway')]);assert.equal(assemblyReport([p,q])[0].links[0].complete,true);assert.deepEqual(validAssembly(JSON.parse(JSON.stringify(p.assembly))),p.assembly);});
+
+for(const count of [2,4])test('multiple independent links on same pair '+count,()=>{const ls=Array.from({length:count},(_,i)=>link('J1-'+(i+1),'male','round')),rs=ls.map(x=>({...x,side:'female'}));const p=part('P1',ls),q=part('P2',rs),g=assemblyReport([p,q])[0];assert.equal(g.links.length,count);assert.ok(g.links.every(l=>l.complete));assert.deepEqual(validAssembly(JSON.parse(JSON.stringify(p.assembly))),p.assembly);});
