@@ -2,6 +2,20 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Central de trabalhos recuperáveis — trigésima nona etapa experimental (12/12/2026)
+
+O assistente de recuperação passa a consultar todos os trabalhos registrados no SQLite existente, e não apenas o último. A migração cria dois índices de data/identificador e estado/data/identificador, preservando a estrutura e os registros existentes. A busca literal sem distinção entre maiúsculas e minúsculas (Unicode casefold, sem remoção de acentos) consulta nome, metadados da impressora, SHA-256 e ID, sem incluir o corpo do G-code. A paginação por data e identificador usa ordenação decrescente e cursor estável; limite de 20 itens no painel e 50 na API. Inserções mais recentes não deslocam os itens da página seguinte, mas a consulta não é um snapshot de toda a base: alterações de estado durante a navegação podem alterar os resultados filtrados.
+
+O operador pode filtrar envios interrompidos, integralmente confirmados, em andamento/sem fechamento ou não concluídos. O estado sending não distingue um envio ativo de encerramento abrupto sem registro final. O estado sent significa confirmação do envio, não impressão física concluída. Cada trabalho selecionado pode ter seu original carregado ou verificado individualmente por SHA-256 e tamanho UTF-8, com evidência da impressora consultada no momento da seleção. Metadados JSON ilegíveis são sinalizados sem excluir o registro. A verificação de integridade compara o texto com o hash armazenado; não é uma assinatura contra adulteração simultânea do texto e do hash.
+
+A troca de trabalho invalida a geometria, a avaliação, os campos de altura e camada e as confirmações físicas. O plano só pode ser reconstruído depois de carregar o original selecionado, ou de escolher explicitamente o modo independente. Divergência de SHA-256 impede a associação do plano ao registro. A exportação JSON inclui o ID do trabalho e a evidência do dispositivo, quando associado. O indicador de armazenamento apresenta quantidade de registros e tamanho observado do banco e arquivos auxiliares, sem estimar espaço recuperável. Nenhum registro é apagado, arquivado ou compactado automaticamente. A base permanece local; o histórico não inclui impressões anteriores à existência do diário ou realizadas fora dele. Nenhum movimento ou retomada física é autorizado.
+
+**Homologação parcial:** 14 novos testes Python 3.13.5 aprovados com SQLite real, usando cópia local da classe PrintJournal conferida por comprimento e checksum FNV-1a com o código publicado. O blob Git do arquivo de testes publicado coincide com o executado. Casos: banco vazio, filtros, Unicode, busca literal, ID/hash, paginação com datas iguais, inserção entre páginas, original antigo, adulteração, metadados inválidos, parâmetros inválidos, armazenamento, migração de esquema anterior e persistência. A bateria de 1.209 testes JavaScript adaptados foi reaplicada sem falhas; sintaxe de app.js conferida sem imports. As baterias Python anteriores não foram reaplicadas nesta rodada. Não foram executados o servidor integral, endpoints HTTP, navegador, Windows, impressora física ou instaladores. Reproduzir a partir de PROGRAMA com `python -m unittest -v test_recovery_history`.
+
+Próximos passos: backup SQLite consistente e exportação de originais por trabalho, política de retenção explicitamente autorizada, continuação virtual com G-code real de perfis suportados, e integração/homologação do servidor e interface. Nenhuma retomada física habilitada.
+
+---
+
 ## Planejador virtual determinístico — trigésima oitava etapa experimental (12/12/2026)
 
 O laboratório existente recebe quatro cenários adicionais em um novo modelo opcional, VirtualPlanner. O simulador anterior e a conexão física continuam inalterados. A rota existente aceita somente nomes fixos de cenários e dimensões, com exclusão mútua; não aceita comandos livres do usuário. O modelo avançado não acessa portas seriais, rede, equipamentos ou diário de produção. Os cenários são exclusivamente sintéticos.
