@@ -10,7 +10,8 @@ export function mountConnectorPreview(root,{onMove}){
  function paint(){
   svg.replaceChildren();if(!view||!outline)return;
   const point=p=>view.toScreen(p);
-  const poly=node('polygon',{points:outline.points.map(p=>point(p).join(',')).join(' '),fill:'#12384b',stroke:'#5adfff','stroke-width':1.5});svg.append(poly);
+  const pathData=[outline.points,...(outline.holes??[])].map(loop=>'M '+loop.map(p=>point(p).join(',')).join(' L ')+' Z').join(' ');
+  const poly=node('path',{d:pathData,fill:'#12384b','fill-rule':'evenodd',stroke:'#5adfff','stroke-width':1.5});svg.append(poly);
   const [x,y]=point([0,0]);
   svg.append(node('path',{d:'M '+(x-7)+' '+y+' h14 M '+x+' '+(y-7)+' v14',stroke:'#8aafbd','stroke-width':1}));
   for(const [i,p] of markers.entries()){
