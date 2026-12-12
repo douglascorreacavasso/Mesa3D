@@ -11,7 +11,7 @@ import * as CF from './config.js';
 import * as RI from './regioes-ui.js';
 import {fitFactor,nextIndex,zoomDistance,referenceFactor,scaleAssembly} from './manip-core.mjs';
 import {openRepair} from './mesh-repair-ui.mjs';
-import {generateConnectors} from './connectors-core.mjs';
+import {generateConnectors,connectExistingParts} from './connectors-core.mjs';
 import {validAssembly,classifyLink,assemblyReport} from './assembly-core.mjs';
 
 const SIM_MARK = "; MESA3D_SIMULACAO_NAO_IMPRIMIR";
@@ -390,6 +390,7 @@ function excluirPartes(){
  c.querySelector('#partsDelete').onclick=()=>{const selected=[...c.querySelectorAll('input:checked')].map(x=>ms[+x.value]).filter(m=>todosMeshes().includes(m));if(!selected.length)return aviso('Marque as partes.');guardar();for(const m of selected){const o=m.userData.obj;o.inst=o.inst.filter(x=>x!==m);grupoObjetos.remove(m);}S.objetos=S.objetos.filter(o=>o.inst.length);if(selected.includes(S.sel3d))S.sel3d=null;mudouCena();fecharJanela();aviso(`${selected.length} parte(s) excluída(s).`);};
 }
 tools.assembly=abrirMontagem;
+tools.connectParts=abrirConectoresEntre;
 tools.referenceScale=escalaReferencia;tools.deleteParts=excluirPartes;tools.universalTests=()=>abrirTestesUniversais();
 $('#btReferenceScale').onclick=escalaReferencia;$('#btDeleteParts').onclick=excluirPartes;
 for(const b of $$('[data-tool]'))b.onclick=()=>{try{if(S.aba!=='preparar')trocarAba('preparar');tools[b.dataset.tool]();}catch(e){aviso(e.message,true);}};
@@ -647,15 +648,50 @@ function abrirMontagem(){
   c.querySelector('#amExport').onclick=()=>{const g=groups.find(x=>x.id===sel.value);const data={schema:1,...g,transforms:S.objetos.filter(o=>o.assembly?.group===g.id).map(o=>o.assembly)};const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='mesa3d-montagem-'+g.id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
   refresh();if(!rr)warn.textContent+=' Prévia 3D indisponível neste ambiente; mapa textual disponível.';
 }
-function abrirConectoresCorte() {
-  const m=S.sel3d;
+function abrirConectoresEntre(){
+  const options=S.objetos.filter(o=>o.inst.length===1&&!o.assembly&&o.inst[0].scale.toArray().every(x=>Math.abs(x-1)<1e-5));
+  if(options.length<2)return aviso('São necessárias duas peças independentes, sem vínculos, com escala 100% e sem cópias.',true);
+  const c=janela('Conectar peças existentes',`<p>Oriente as peças na bancada antes de abrir: a face superior de A encontra a face inferior de B. A ferramenta alinha somente por translação de referência, sem mover as peças de impressão. As bordas precisam coincidir, inclusive a subdivisão.</p><label>Peça A — macho <select id="epA"></select></label><br><label>Peça B — fêmea <select id="epB"></select></label><p class="nota">Não modifica peças já vinculadas. Não reconhece automaticamente faces inclinadas, furos ou contornos incompatíveis.</p><div class="botoes"><button class="principal" id="epGo">Configurar encaixes</button></div><p id="epStatus" role="status"></p>`);
+  const a=c.querySelector('#epA'),b=c.querySelector('#epB');
+  for(const el of [a,b])for(const o of options){const opt=document.createElement('option');opt.value=String(o.id);opt.textContent=o.nome;el.append(opt);}
+  if(options.some(o=>o.inst[0]===S.sel3d))a.value=String(S.sel3d.userData.obj.id);
+  b.value=String(options.find(o=>String(o.id)!==a.value).id);
+  c.querySelector('#epGo').onclick=()=>{const A=options.find(o=>String(o.id)===a.value),B=options.find(o=>String(o.id)===b.value);if(!A||!B||A===B)return c.querySelector('#epStatus').textContent='Selecione duas peças diferentes.';fecharJanela();abrirConectoresCorte({existing:true,low:A.inst[0],high:B.inst[0]});};
+}
+function existingMeshesOK(pair){
+  for(const m of [pair.low,pair.high]){
+    if(!todosMeshes().includes(m)||m.userData.obj.assembly||m.userData.obj.inst.length!==1||m.scale.toArray().some(x=>Math.abs(x-1)>=1e-5))throw Error('As peças mudaram; reabra a ferramenta.');
+    const i=MA.info(m.geometry);if(i.abertas||i.demais||i.partes!==1||!(i.volume>0))throw Error('Cada peça original precisa ser uma malha fechada e única.');
+    m.updateMatrixWorld(true);
+  }
+  if(pair.low===pair.high)throw Error('Selecione duas peças diferentes.');
+}
+function aplicarConectoresEntre(pair,prepared){
+  existingMeshesOK(pair);
+  const {result,source}=prepared,ms=[pair.low,pair.high];
+  if(ms.some((m,i)=>m.geometry!==source[i].geometry||!m.matrixWorld.equals(source[i].matrix)))throw Error('Geometria ou posição mudou; recalcule.');
+  const joint='J'+S.proxId,group='G'+S.proxId,items=result.connectors??[result];
+  const plans=ms.map((m,i)=>{
+    const shift=new THREE.Vector3(...(i?result.shift:[0,0,0])),ref=new THREE.Matrix4().makeTranslation(shift.x,shift.y,shift.z).multiply(m.matrixWorld),inverse=ref.clone().invert();
+    const g=(i?prepared.high:prepared.low).clone();g.applyMatrix4(inverse);g.computeBoundingBox();g.computeBoundingSphere();g.computeVertexNormals();
+    const info=MA.info(g);if(info.abertas||info.demais||info.partes!==1||!(info.volume>0))throw Error('Malha local inválida; nada foi alterado.');
+    const links=items.map((t,k)=>({id:items.length===1?joint:joint+'-'+(k+1),side:i?'female':'male',type:t.type??result.type,anchor:new THREE.Vector3(...t.center).applyMatrix4(inverse).toArray(),radius:t.protectionRadius??Math.hypot(t.radius+t.gap*2+t.wall,t.depth+t.gap+t.wall)}));
+    return {m,g,info,assembly:validAssembly({version:1,group,part:'P'+m.userData.obj.id,matrix:ref.toArray(),links})};
+  });
+  guardar();S.proxId++;
+  for(const p of plans){const o=p.m.userData.obj;o.geo=p.g;o.info=p.info;o.assembly=p.assembly;p.m.geometry=p.g;}
+  mudouCena();aviso(items.length+' par(es) criados nas peças existentes. Posições de impressão mantidas; Ctrl+Z desfaz.');
+}
+function abrirConectoresCorte(mode=null) {
+  const pair=mode?.existing===true?mode:null,m=pair?pair.low:S.sel3d;
   if(!m)return aviso('Escolha o objeto para cortar.',true);
   if(m.userData.obj.inst.length!==1)return aviso('Separe as cópias antes de registrar um corte de montagem.',true);
-  if(!$('#gzCima').checked||!$('#gzBaixo').checked)return aviso('Conserve as duas partes para gerar um par de conectores.',true);
-  const z=+$('#gzCorteN').value,b=caixaMundo(m);
-  if(!(z>b.min.z+.05&&z<b.max.z-.05))return aviso('Escolha uma altura dentro da peça.',true);
+  if(pair){try{existingMeshesOK(pair);}catch(e){return aviso(e.message,true);}}
+  if(!pair&&(!$('#gzCima').checked||!$('#gzBaixo').checked))return aviso('Conserve as duas partes para gerar um par de conectores.',true);
+  const b=caixaMundo(m),z=pair?b.max.z:+$('#gzCorteN').value;
+  if(!pair&&!(z>b.min.z+.05&&z<b.max.z-.05))return aviso('Escolha uma altura dentro da peça.',true);
   const c=janela('Conectores macho e fêmea — experimental',`
-    <p>O corte cria uma parte inferior A (macho) e uma superior B (fêmea), com o mesmo eixo e medidas correspondentes. Pode repetir em outras seções.</p>
+    <p>${pair?'As duas peças existentes receberão os encaixes, mantendo nomes e posições de impressão.':'O corte cria uma parte inferior A (macho) e uma superior B (fêmea), com o mesmo eixo e medidas correspondentes. Pode repetir em outras seções.'}</p>
     <label>Modelo <select id="cxTipo"><option value="round">Pino circular</option><option value="square">Pino quadrado antirrotação</option><option value="hex">Pino hexagonal antirrotação</option><option value="taper">Pino cônico guiado</option><option value="snap_release">Clique anular — removível (protótipo)</option><option value="snap_retained">Clique anular — retenção reforçada (protótipo)</option><option value="dovetail_slide">Cauda de andorinha — trilho lateral (protótipo)</option><option value="t_slot_slide">Trilho em T — deslizante (protótipo)</option><option value="thread">Rosca helicoidal — giro (protótipo)</option><option value="bayonet">Baioneta — inserção + 90° (protótipo)</option><option value="snap_oneway">Trava unidirecional — montagem sem rampa de retorno (protótipo)</option></select></label><br>
     <label>Quantidade por face <select id="cxCount" title="Distribuição automática de pinos na seção de corte"><option value="1">1 conector</option><option value="2">2 conectores</option><option value="4">4 conectores</option></select></label><p id="cxMultiNote" class="nota" hidden>Distribuição automática de pinos iguais em regiões convexas, com folga e parede entre eles. Disponível para circular, quadrado, hexagonal e cônico.</p>
     <label><span id="cxWidthLabel">Diâmetro circunscrito (mm; 0 = automático)</span> <input id="cxDiam" type="number" min="0" max="1000" value="0" step=".1"></label><br>
@@ -668,23 +704,26 @@ function abrirConectoresCorte() {
     <div id="cxOneWay" hidden><p class="nota">Ombro de retenção a 90°, sem rampa de desmontagem. Destinado à montagem não reversível por projeto; não garante irreversibilidade física. A inserção exige flexibilidade, e a retirada pode danificar a peça. Valide em amostra descartável; não use em união crítica.</p></div>
     <div id="cxBayonet" hidden><p class="nota">Duas linguetas opostas. Alinhe as linguetas com as entradas, insira axialmente e gire 90° até a posição de referência. Sem batente ou trava antirretorno; pode voltar à posição de saída. Verifique espaço para girar a peça inteira. Protótipo não homologado fisicamente.</p></div>
     <p class="nota">Somente seções convexas, fechadas, sem furos. Calibre a folga e revise orientação e suportes. Não há garantia de resistência.</p>
-    <p id="cxResult" role="status"></p><div class="botoes"><button id="cxCheck">Calcular e verificar</button><button id="cxApply" class="principal" disabled>Aplicar corte com encaixes</button></div>`);
+    <p id="cxResult" role="status"></p><div class="botoes"><button id="cxCheck">Calcular e verificar</button><button id="cxApply" class="principal" disabled>${pair?'Aplicar nas duas peças':'Aplicar corte com encaixes'}</button></div>`);
   const get=id=>c.querySelector('#'+id),status=get('cxResult'),apply=get('cxApply');
   let prepared=null;
   const calculate=()=>{
     prepared=null;apply.disabled=true;
     try{
-      if(S.sel3d!==m||!todosMeshes().includes(m))throw Error('Seleção alterada; abra a ferramenta novamente.');
+      if(pair)existingMeshesOK(pair);else if(S.sel3d!==m||!todosMeshes().includes(m))throw Error('Seleção alterada; abra a ferramenta novamente.');
       const values=['cxDiam','cxProf','cxFolga','cxParede'].map(id=>{const el=get(id);if(el.value.trim()===''||!el.checkValidity())throw Error('Revise os valores do conector.');return Number(el.value);});
       const [diam,depth,gap,wall]=values;const type=get('cxTipo').value,isSnap=type.startsWith('snap_'),inter=get('cxInterference');if(isSnap&&(!inter.checkValidity()||!inter.value.trim()))throw Error('Revise a interferência radial.');
-      const tri=MA.triangulosNoMundo(m), raw=MA.cortarZ(tri,z);
+      const tri=MA.triangulosNoMundo(m),raw=pair?null:MA.cortarZ(tri,z);
       const pitch=get('cxPitch');if(type==='thread'&&(!pitch.checkValidity()||!pitch.value.trim()||Number(pitch.value)>0&&Number(pitch.value)<1.5))throw Error('Passo manual da rosca entre 1,5 e 6 mm, ou 0 para automático.');
-      const result=generateConnectors(raw.baixo,raw.cima,z,{type,count:Number(get('cxCount').value),radius:diam/2,depth,gap,wall,interference:isSnap?Number(inter.value):undefined,axis:get('cxAxis').value,pitch:type==='thread'&&Number(pitch.value)>0?Number(pitch.value):undefined});
+      const opts={type,count:Number(get('cxCount').value),radius:diam/2,depth,gap,wall,interference:isSnap?Number(inter.value):undefined,axis:get('cxAxis').value,pitch:type==='thread'&&Number(pitch.value)>0?Number(pitch.value):undefined};
+      const result=pair?connectExistingParts(tri,MA.triangulosNoMundo(pair.high),opts):generateConnectors(raw.baixo,raw.cima,z,opts);
       const low=MA.soldar(result.baixo),high=MA.soldar(result.cima);
       for(const g of [low,high]){const i=MA.info(g);if(i.abertas||i.demais||i.partes!==1||!(i.volume>0))throw Error('A malha indexada não passou na auditoria; nada alterado.');}
-      const plan=planAssemblyCut(m,z),qty=result.connectors?.length??1;
-      if(Object.values(plan.links).some(links=>links.length+qty>128))throw Error('Limite de 128 vínculos por peça excedido.');
-      prepared={m,z,result,low,high,type:get('cxTipo').value,virar:$('#gzVirar').checked,geometry:m.geometry,matrix:m.matrixWorld.clone()};
+      if(pair){prepared={result,low,high,source:[pair.low,pair.high].map(m=>({geometry:m.geometry,matrix:m.matrixWorld.clone()}))};}else{
+        const plan=planAssemblyCut(m,z),qty=result.connectors?.length??1;
+        if(Object.values(plan.links).some(links=>links.length+qty>128))throw Error('Limite de 128 vínculos por peça excedido.');
+        prepared={m,z,result,low,high,type:get('cxTipo').value,virar:$('#gzVirar').checked,geometry:m.geometry,matrix:m.matrixWorld.clone()};
+      }
       status.textContent='Malhas fechadas. '+(result.count?result.count+' conectores · ':'')+(result.slide?'Largura do trilho ':'Diâmetro circunscrito ')+fmt(2*result.radius)+' mm · profundidade '+fmt(result.depth)+' mm · folga '+fmt(result.gap)+' mm. Confira o encaixe físico com uma amostra.'+(result.snap?' · Expansão radial nominal '+fmt(100*result.snap.nominalExpansion)+'% (não é teste de deformação).'+(result.snap.oneWay?' Ombro de 90°, sem rampa de saída.':''):'')+(result.slide?' · Trilho '+result.slide.axis.toUpperCase()+' de '+fmt(result.slide.length)+' mm, aberto nas duas extremidades.':'')+(result.thread?' · Rosca direita: passo '+fmt(result.thread.pitch)+' mm; '+fmt(result.thread.turns)+' voltas geométricas. Folga radial de projeto '+fmt(result.thread.radialAllowance)+' mm.':'')+(result.bayonet?' · Duas linguetas; giro de referência de 90°; retenção radial geométrica '+fmt(result.bayonet.retention)+' mm. Sem batente.':'');
       apply.disabled=false;
     }catch(e){status.textContent=e.message;}
@@ -692,7 +731,7 @@ function abrirConectoresCorte() {
   c.querySelectorAll('input,select').forEach(el=>el.addEventListener('input',()=>{prepared=null;apply.disabled=true;status.textContent='Recalcule após alterar os parâmetros.';}));
   const showSnap=()=>{const type=get('cxTipo').value,slide=type.endsWith('_slide');get('cxSnap').hidden=!type.startsWith('snap_');get('cxSlide').hidden=!slide;get('cxThread').hidden=type!=='thread';get('cxBayonet').hidden=type!=='bayonet';get('cxOneWay').hidden=type!=='snap_oneway';const multi=['round','square','hex','taper'].includes(type),count=get('cxCount');count.disabled=!multi;if(!multi)count.value='1';get('cxMultiNote').hidden=!multi;get('cxWidthLabel').textContent=slide?'Largura máxima do trilho (mm; 0 = automático)':'Diâmetro circunscrito (mm; 0 = automático)';};get('cxTipo').addEventListener('change',showSnap);showSnap();
   get('cxCheck').onclick=calculate;
-  apply.onclick=()=>{if(!prepared)return;try{if(S.sel3d!==m||!todosMeshes().includes(m))throw Error('Seleção alterada.');m.updateMatrixWorld(true);if(m.geometry!==prepared.geometry||!m.matrixWorld.equals(prepared.matrix))throw Error('A geometria ou posição mudou; recalcule o corte.');cortar(prepared);fecharJanela();}catch(e){status.textContent=e.message;}};
+  apply.onclick=()=>{if(!prepared)return;try{if(pair){aplicarConectoresEntre(pair,prepared);fecharJanela();return;}if(S.sel3d!==m||!todosMeshes().includes(m))throw Error('Seleção alterada.');m.updateMatrixWorld(true);if(m.geometry!==prepared.geometry||!m.matrixWorld.equals(prepared.matrix))throw Error('A geometria ou posição mudou; recalcule o corte.');cortar(prepared);fecharJanela();}catch(e){status.textContent=e.message;}};
   calculate();
 }
 function planAssemblyCut(m,z){
