@@ -467,12 +467,26 @@ function connectorCore(){
   const result=generate(low,aligned,a.z,opts);
   return {...result,shift,plane:a.z,existing:true};
  }
+ // Inspect corresponding extreme faces without generating or changing connector geometry.
+ function matchFaces(low,high){
+  let za=-Infinity,zb=Infinity;for(let i=2;i<low.length;i+=3)za=Math.max(za,low[i]);for(let i=2;i<high.length;i+=3)zb=Math.min(zb,high[i]);
+  const a=sides(low,za),b=sides(high,zb);
+  const center=p=>[0,1].map(j=>(Math.min(...p.map(v=>v[j]))+Math.max(...p.map(v=>v[j])))/2);
+  const ca=center(a.loop),cb=center(b.loop),shift=[ca[0]-cb[0],ca[1]-cb[1],za-zb];
+  const edges=(p,d)=>new Set(p.map((v,i)=>[key(v.map((x,j)=>x+d[j])),key(p[(i+1)%p.length].map((x,j)=>x+d[j]))].sort().join('|')));
+  const same=(p,q)=>{const A=edges(p,[0,0,0]),B=edges(q,shift);return A.size===B.size&&[...A].every(k=>B.has(k));};
+  if(!same(a.loop,b.loop)||a.holes.length!==b.holes.length||a.holes.some(p=>!b.holes.some(q=>same(p,q))))fail('Faces extremas não correspondem.');
+  const surfaceArea=part=>area(part.loop)-part.holes.reduce((s,h)=>s+area(h),0);
+  const check=(buf,z,sign,part)=>{let sum=0;for(let i=0;i<buf.length;i+=9){const t=[0,3,6].map(j=>Array.from(buf.slice(i+j,i+j+3)));if(t.every(p=>Math.abs(p[2]-z)<E)){const ar=cross(...t)/2*sign;if(ar<=0)fail('Face invertida.');sum+=ar;}}const target=surfaceArea(part);if(Math.abs(sum-target)>1e-5*Math.max(1,target))fail('Face extrema incompleta.');return target;};
+  const ar=check(low,za,1,a);check(high,zb,-1,b);
+  return {area:ar,holes:a.holes.length,shift};
+ }
  function sectionOutline(input,z){
   const {loop,convex,holes}=sides(input,z);
   const origin=[0,1].map(j=>(Math.min(...loop.map(p=>p[j]))+Math.max(...loop.map(p=>p[j])))/2);
   const relative=p=>p.map(v=>v.slice(0,2).map((x,j)=>x-origin[j]));
   return {origin,convex,points:relative(loop),holes:holes.map(relative)};
  }
- return {generate,audit,existingPair,sectionOutline};
+ return {generate,audit,existingPair,sectionOutline,matchFaces};
 }
-export const {generate:generateConnectors,audit:auditConnectorMesh,existingPair:connectExistingParts,sectionOutline:connectorSectionOutline}=connectorCore();
+export const {generate:generateConnectors,audit:auditConnectorMesh,existingPair:connectExistingParts,sectionOutline:connectorSectionOutline,matchFaces:matchConnectorFaces}=connectorCore();
