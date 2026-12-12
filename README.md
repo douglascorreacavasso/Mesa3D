@@ -119,3 +119,7 @@ Até quatro aberturas convexas separadas em seção externa convexa, com um cone
 ## Incremento — múltiplos encaixes em superfícies complexas
 
 Seções côncavas simples e vazadas podem receber dois ou quatro pinos axiais, iguais ou mistos, quando há regiões distintas adequadas. Limites anteriores de furos permanecem. 815 verificações específicas aprovadas em JavaScript, incluindo revisão de seis antigas rejeições de capacidade. Interface real, impressão física e instaladores ainda não homologados. Veja o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — planos inclinados
+
+Normal indicada por inclinação e azimute. Corrigidos falsos positivos de espessura em cortes oblíquos; 859 casos aprovados em JavaScript. Não há reconhecimento automático de faces, nem homologação física ou gráfica.
