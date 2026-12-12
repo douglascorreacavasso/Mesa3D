@@ -82,3 +82,16 @@ test('bayonet actual mesh: opposed lugs, slots offset, chamber circular',()=>{
  for(const i of [0,32]){assert.ok(at(r.baixo,maleH,i)>at(r.cima,slotH,i)+.59);assert.ok(at(r.cima,slotH,i+16)>at(r.baixo,maleH,i));}
  for(let i=0;i<64;i++){assert.ok(Math.abs(at(r.cima,chamberH,i)-(r.radius+v.radialAllowance))<1e-4);assert.ok(at(r.cima,slotH,(i+16)%64)>at(r.baixo,maleH,i));}
 });
+
+for(const z of [10,20,30])for(const gap of [.15,.25,.35])for(const interference of [.05,.1,.15])test('oneway z '+z+' gap '+gap+' interference '+interference,()=>{
+ const raw=cut(prism(),z),r=generate(raw.baixo,raw.cima,z,{type:'snap_oneway',depth:7,gap,interference});
+ assert.ok(r.snap.oneWay&&r.snap.retention>0&&r.snap.nominalExpansion<=.03);assert.equal(r.snap.releaseShoulder,90);
+ assert.ok(auditConnectorMesh(triangles(r.baixo))>1600*z);assert.ok(auditConnectorMesh(triangles(r.cima))<1600*(40-z));
+});
+for(const opts of [{depth:5},{depth:40},{radius:1},{radius:30},{interference:0},{interference:.6},{interference:.5},{gap:0},{gap:2},{wall:5,depth:6}])test('oneway rejects '+JSON.stringify(opts),()=>assert.throws(()=>generate(prism(-15,0),prism(0,15),0,{type:'snap_oneway',...opts})));
+test('oneway has actual perpendicular retaining shoulder and matching lip',()=>{
+ const r=generate(prism(-15,0),prism(0,15),0,{type:'snap_oneway',depth:8,gap:.25,interference:.15});
+ const [h,neck]=r.maleProfile[1],[h2,outer]=r.maleProfile[2],lip=r.femaleProfile[1],lipOuter=r.femaleProfile[2];
+ assert.equal(h,h2);assert.equal(lip[0],lipOuter[0]);assert.ok(lip[0]<h&&neck<lip[1]&&lip[1]<outer&&outer<lipOuter[1]);
+ for(const [buf,height] of [[r.baixo,h],[r.cima,lip[0]]])assert.ok(triangles(buf).filter(t=>t.every(p=>Math.abs(p[2]-height)<1e-5)).length>=96);
+});
