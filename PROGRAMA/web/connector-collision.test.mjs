@@ -10,9 +10,9 @@ const path=(a,b,opts={})=>({type:'round',center:[0,0,0],depth:2,gap:.25,baixo:a,
 for(const x of [5,10,-10])test('separated '+x,()=>{const r=screenAssemblyPath(path(cube(0,0,0),cube(x,0,0)));assert.ok(r.complete);assert.equal(r.clear,r.requested);assert.equal(r.firstCrossing,null);});
 test('final touching faces',()=>{const r=screenAssemblyPath(path(cube(0,0,-2),cube(0,0,0)));assert.equal(r.frames.at(-1).status,'contact');assert.equal(r.firstCrossing,null);});
 test('crossing surfaces',()=>{const r=screenAssemblyPath(path(cube(0,0,0),cube(.6,.7,-2)));assert.ok(r.firstCrossing!==null);});
-test('coplanar separated triangles with overlapping boxes',()=>{const r=screenAssemblyPath(path([0,0,0,2,0,0,0,2,0],[2,2,0,2,.5,0,.5,2,0]));assert.equal(r.frames.at(-1).status,'no-surface-hit');});
+test('coplanar separated triangles with overlapping boxes',()=>{const r=screenAssemblyPath(path([0,0,0,2,0,0,0,2,0],[2,2,0,2,.5,0,.5,2,0]));assert.equal(r.frames.at(-1).status,'indeterminate');});
 test('coplanar overlapping triangles',()=>{const r=screenAssemblyPath(path([0,0,0,2,0,0,0,2,0],[.2,.2,0,1,.2,0,.2,1,0]));assert.equal(r.frames.at(-1).status,'contact');});
-test('budget is explicitly incomplete',()=>{const r=screenAssemblyPath(path(cube(0,0,0),cube(0,0,0)),{budget:1});assert.equal(r.complete,false);assert.equal(r.frames.length,0);});
+test('budget is explicitly incomplete',()=>{const r=screenAssemblyPath(path(cube(0,0,0),cube(0,0,0)),{budget:1});assert.equal(r.complete,false);assert.ok(r.frames.length<r.requested);assert.equal(r.checks,1);});
 for(const opts of [{samples:1},{samples:202},{tolerance:0},{budget:0}])test('invalid options '+JSON.stringify(opts),()=>assert.throws(()=>screenAssemblyPath(path(cube(0,0,0),cube(0,0,0)),opts)));
 test('invalid mesh',()=>assert.throws(()=>screenAssemblyPath(path([],cube(0,0,0)))));
 test('bayonet transition sampled',()=>{const r=screenAssemblyPath(path(cube(0,0,0),cube(50,50,50),{type:'bayonet',bayonet:{turnDegrees:90}}),{samples:4});assert.ok(r.frames.some(f=>f.progress===.7));});
@@ -22,6 +22,13 @@ for(const type of ['round','square','hex','taper','snap_release','snap_retained'
  if(type==='thread'){assert.ok(r.frames.length>0);assert.equal(r.complete,r.frames.length===r.requested);if(!r.complete)assert.equal(r.checks,2000000);}
  else {assert.ok(r.complete);assert.equal(r.frames.length,type==='bayonet'?6:5);}
  assert.deepEqual(Array.from(result.baixo),before);
- assert.ok(r.frames.every(f=>['crossing','contact','no-surface-hit'].includes(f.status)));
+ assert.ok(r.frames.every(f=>['crossing','contact','no-surface-hit','containment','indeterminate'].includes(f.status)));
  if(['round','square','hex','taper'].includes(type))assert.equal(r.firstCrossing,null);
 });
+
+test('contained moving body',()=>{const r=screenAssemblyPath(path(cube(2,2,2),cube(0,0,0,8,8,8)),{samples:2});assert.equal(r.frames.at(-1).status,'containment');assert.ok(r.firstContainment!==null);});
+test('contained fixed body',()=>{const r=screenAssemblyPath(path(cube(0,0,0,8,8,8),cube(2,2,2)),{samples:2});assert.equal(r.frames.at(-1).status,'containment');});
+test('multiple separate shells, second contained',()=>{const a=new Float64Array([...cube(30,30,30),...cube(2,2,2)]),r=screenAssemblyPath(path(a,cube(0,0,0,8,8,8)),{samples:2});assert.equal(r.frames.at(-1).status,'containment');});
+test('hollow shell void not material',()=>{const inner=cube(1,1,1,6,6,6),reversed=[];for(let i=0;i<inner.length;i+=9)reversed.push(...inner.slice(i,i+3),...inner.slice(i+6,i+9),...inner.slice(i+3,i+6));const r=screenAssemblyPath(path(cube(2,2,2),new Float64Array([...cube(0,0,0,8,8,8),...reversed])),{samples:2});assert.equal(r.frames.at(-1).status,'no-surface-hit');});
+test('open mesh not eligible for containment',()=>{const r=screenAssemblyPath(path([2,2,2,3,2,2,2,3,2],cube(0,0,0,8,8,8)),{samples:2});assert.equal(r.frames.at(-1).status,'indeterminate');});
+test('containment under rotating trajectory',()=>{const r=screenAssemblyPath(path(cube(2,2,2),cube(-10,-10,-10,30,30,30),{type:'bayonet',bayonet:{turnDegrees:90}}),{samples:5});assert.equal(r.contained,r.requested);});
