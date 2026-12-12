@@ -2,6 +2,20 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Planejador estrutural de sequência — vigésima quinta etapa experimental (12/12/2026)
+
+No **Mapa de montagem 3D → Sequência de montagem**, escolha uma peça base ou deixe a escolha automática. Informe opcionalmente uma precedência por linha, por exemplo `P3 -> P5` significa instalar P3 antes de P5. Use os IDs reais apresentados no mapa. Restrições de acesso ou interferências observadas podem ser registradas manualmente como precedências. Clique em Planejar sequência e selecione uma das até três alternativas. Cada passo identifica a peça, as peças já instaladas às quais ela se conecta, os IDs dos vínculos, os perfis e o lado macho/fêmea. Encaixes avançados e conexões simultâneas recebem alerta de revisão. O botão existente Exportar mapa JSON inclui a alternativa selecionada e as restrições, sem mudar o formato dos metadados persistentes. Trocar o grupo, a base ou as restrições invalida a proposta anterior.
+
+O motor cria um grafo não direcionado de vínculos completos, ignora vínculos incompletos com aviso e identifica componentes desconectados e ciclos. Múltiplos pinos entre duas peças contam como uma única adjacência, mantendo todos os identificadores. A busca começa por uma base válida e acrescenta somente peças adjacentes à montagem parcial com precedências satisfeitas. Prioriza maior conectividade, com desempate determinístico por ID, e faz retrocesso limitado. Não afirma ordem ótima. Detecta precedências circulares, conflito com a base, ausência de sequência conectada e limite de busca, distinguindo impossibilidade estrutural de busca inconclusiva. Limites de 32 peças, 2048 vínculos, 256 precedências, 20 mil estados por padrão e três alternativas na interface. O motor não altera a cena ou as peças.
+
+Os registros antigos não contêm orientação e parâmetros completos de cada trajetória de encaixe; portanto esta proposta não realiza verificação automática de colisões por passo, não demonstra acessibilidade física, não otimiza força ou tempo e não resolve a montagem simultânea de subconjuntos. Os alertas são informativos, não garantias. A geometria deve ser verificada separadamente; a exportação marca geometricValidated como false. Não há armazenamento persistente das restrições além do JSON exportado.
+
+**Homologação parcial:** 28 novos casos, incluindo cadeia de cinco peças, inversão de base, alternativas com precedências, grafo desconectado, ciclos, múltiplos pinos, perfis avançados, limite de busca, avisos de cópias, entradas inválidas e cadeia de 32 peças. Reaplicados 1.011 casos anteriores: 1.039 aprovados em JavaScript com assert adaptado, zero falhas finais. Sintaxe do aplicativo conferida sem imports. Reproduzir com `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connector-preview.test.mjs PROGRAMA/web/connector-collision.test.mjs`. Eventos DOM, exportação real do navegador, WebGL, impressão e instaladores não homologados.
+
+Pendências: persistência dos referenciais e parâmetros de trajetória por vínculo, verificação geométrica das etapas propostas, alternativas de subconjuntos, visualização coletiva e manual de montagem ilustrado.
+
+---
+
 ## Verificação cruzada de grupos de montagem — vigésima quarta etapa experimental (12/12/2026)
 
 Em **Conectar peças existentes → Configurar encaixes**, após calcular e verificar, o novo botão **Verificar grupos completos** analisa todos os pares entre o grupo móvel (lado macho) e o grupo fixo (lado fêmea). O alinhamento planejado da união é convertido para o referencial local da face, inclusive inclinada. As duas malhas calculadas substituem apenas as peças selecionadas na triagem; as outras são obtidas das geometrias existentes e dos referenciais planejados de montagem. Os membros móveis compartilham a mesma translação e rotação em torno do centro do conector. Nenhuma alteração na mesa, geometria original ou mapa é realizada durante a triagem.
