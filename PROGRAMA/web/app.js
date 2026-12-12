@@ -656,12 +656,13 @@ function abrirConectoresCorte() {
   if(!(z>b.min.z+.05&&z<b.max.z-.05))return aviso('Escolha uma altura dentro da peça.',true);
   const c=janela('Conectores macho e fêmea — experimental',`
     <p>O corte cria uma parte inferior A (macho) e uma superior B (fêmea), com o mesmo eixo e medidas correspondentes. Pode repetir em outras seções.</p>
-    <label>Modelo <select id="cxTipo"><option value="round">Pino circular</option><option value="square">Pino quadrado antirrotação</option><option value="hex">Pino hexagonal antirrotação</option><option value="taper">Pino cônico guiado</option></select></label><br>
+    <label>Modelo <select id="cxTipo"><option value="round">Pino circular</option><option value="square">Pino quadrado antirrotação</option><option value="hex">Pino hexagonal antirrotação</option><option value="taper">Pino cônico guiado</option><option value="snap_release">Clique anular — removível (protótipo)</option><option value="snap_retained">Clique anular — retenção reforçada (protótipo)</option></select></label><br>
     <label>Diâmetro circunscrito (mm; 0 = automático) <input id="cxDiam" type="number" min="0" max="1000" value="0" step=".1"></label><br>
     <label>Profundidade (mm; 0 = automática) <input id="cxProf" type="number" min="0" max="1000" value="0" step=".1"></label><br>
     <label>Folga por face (mm) <input id="cxFolga" type="number" min=".05" max="1" value=".25" step=".05"></label><br>
     <label>Parede mínima de projeto (mm) <input id="cxParede" type="number" min="1" max="100" value="1.6" step=".1"></label>
-    <p class="nota">Somente seções convexas, fechadas, sem furos, nesta versão. A folga é inicial e deve ser calibrada com o material e a impressora. Não há trava de clique ou garantia de resistência. Revise a orientação e suportes antes de imprimir.</p>
+    <div id="cxSnap" hidden><label>Interferência radial do clique (mm) <input id="cxInterference" type="number" min=".05" max=".5" step=".05" value=".1"></label><p class="nota">Protótipo anular: a inserção exige deformação elástica. Retenção reforçada não significa irreversível. Faça uma amostra com o filamento escolhido; não force uma peça rígida.</p></div>
+    <p class="nota">Somente seções convexas, fechadas, sem furos. Calibre a folga e revise orientação e suportes. Não há garantia de resistência.</p>
     <p id="cxResult" role="status"></p><div class="botoes"><button id="cxCheck">Calcular e verificar</button><button id="cxApply" class="principal" disabled>Aplicar corte com encaixes</button></div>`);
   const get=id=>c.querySelector('#'+id),status=get('cxResult'),apply=get('cxApply');
   let prepared=null;
@@ -670,18 +671,19 @@ function abrirConectoresCorte() {
     try{
       if(S.sel3d!==m||!todosMeshes().includes(m))throw Error('Seleção alterada; abra a ferramenta novamente.');
       const values=['cxDiam','cxProf','cxFolga','cxParede'].map(id=>{const el=get(id);if(el.value.trim()===''||!el.checkValidity())throw Error('Revise os valores do conector.');return Number(el.value);});
-      const [diam,depth,gap,wall]=values;
+      const [diam,depth,gap,wall]=values;const type=get('cxTipo').value,isSnap=type.startsWith('snap_'),inter=get('cxInterference');if(isSnap&&(!inter.checkValidity()||!inter.value.trim()))throw Error('Revise a interferência radial.');
       const tri=MA.triangulosNoMundo(m), raw=MA.cortarZ(tri,z);
-      const result=generateConnectors(raw.baixo,raw.cima,z,{type:get('cxTipo').value,radius:diam/2,depth,gap,wall});
+      const result=generateConnectors(raw.baixo,raw.cima,z,{type,radius:diam/2,depth,gap,wall,interference:isSnap?Number(inter.value):undefined});
       const low=MA.soldar(result.baixo),high=MA.soldar(result.cima);
       for(const g of [low,high]){const i=MA.info(g);if(i.abertas||i.demais||i.partes!==1||!(i.volume>0))throw Error('A malha indexada não passou na auditoria; nada alterado.');}
       planAssemblyCut(m,z);
       prepared={m,z,result,low,high,type:get('cxTipo').value,virar:$('#gzVirar').checked,geometry:m.geometry,matrix:m.matrixWorld.clone()};
-      status.textContent='Malhas fechadas. Diâmetro circunscrito '+fmt(2*result.radius)+' mm · profundidade '+fmt(result.depth)+' mm · folga '+fmt(result.gap)+' mm. Confira o encaixe físico com uma amostra.';
+      status.textContent='Malhas fechadas. Diâmetro circunscrito '+fmt(2*result.radius)+' mm · profundidade '+fmt(result.depth)+' mm · folga '+fmt(result.gap)+' mm. Confira o encaixe físico com uma amostra.'+(result.snap?' · Expansão radial nominal '+fmt(100*result.snap.nominalExpansion)+'% (não é teste de deformação).':'');
       apply.disabled=false;
     }catch(e){status.textContent=e.message;}
   };
   c.querySelectorAll('input,select').forEach(el=>el.addEventListener('input',()=>{prepared=null;apply.disabled=true;status.textContent='Recalcule após alterar os parâmetros.';}));
+  const showSnap=()=>{get('cxSnap').hidden=!get('cxTipo').value.startsWith('snap_');};get('cxTipo').addEventListener('change',showSnap);showSnap();
   get('cxCheck').onclick=calculate;
   apply.onclick=()=>{if(!prepared)return;try{if(S.sel3d!==m||!todosMeshes().includes(m))throw Error('Seleção alterada.');m.updateMatrixWorld(true);if(m.geometry!==prepared.geometry||!m.matrixWorld.equals(prepared.matrix))throw Error('A geometria ou posição mudou; recalcule o corte.');cortar(prepared);fecharJanela();}catch(e){status.textContent=e.message;}};
   calculate();
