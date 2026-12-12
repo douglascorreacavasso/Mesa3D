@@ -96,7 +96,7 @@ test('sequence geometry clear male insertion',()=>{const q=evaluate(seqRows(),[[
 test('sequence geometry female movement inverse relative pose',()=>{const q=evaluate(seqRows(),[['B','A','C']]);assert.equal(q.reports[0].steps[1].side,'female');assert.equal(q.reports[0].steps[1].status,'sampled-clear');});
 test('sequence geometry legacy is inconclusive',()=>{const rows=seqRows();delete rows[0].assembly.links[0].trajectory;const q=evaluate(rows,[['A','B','C']]);assert.equal(q.reports[0].steps[1].reason,'missing-trajectory');});
 test('sequence geometry scale or copies inconclusive',()=>{const rows=seqRows();rows[1].eligible=false;const q=evaluate(rows,[['A','B','C']]);assert.equal(q.reports[0].steps[1].reason,'copies-or-scale');});
-test('sequence geometry budget shared',()=>{const q=evaluate(seqRows(),[['A','B','C'],['A','C','B']],{budget:1});assert.equal(q.checks,0);assert.equal(q.reports[0].steps[1].reason,'budget');assert.ok(!q.geometricValidated);});
+test('sequence geometry budget shared',()=>{const q=evaluate(seqRows(),[['A','B','C'],['A','C','B']],{budget:1});assert.ok(q.checks<=1);assert.ok(q.reports[0].steps.slice(1).every(s=>s.status==='inconclusive'));assert.ok(!q.geometricValidated);});
 test('sequence geometry multiple different joints rejected',()=>{const rows=seqRows(),l=rows[0].assembly.links[0],m=rows[1].assembly.links[0];for(const [p,x] of [[rows[0],l],[rows[1],m]])p.assembly.links.push({...x,id:'J3',trajectory:{...x.trajectory,joint:'J3'}});const q=evaluate(rows,[['A','B','C']]);assert.equal(q.reports[0].steps[1].reason,'multiple-motions');});
 test('sequence geometry multiple pins same joint supported',()=>{const rows=seqRows();for(const p of rows.slice(0,2)){const x=p.assembly.links[0];p.assembly.links.push({...x,id:'J3',trajectory:{...x.trajectory,pinRadius:.8}});}const q=evaluate(rows,[['A','B','C']]);assert.equal(q.reports[0].steps[1].status,'sampled-clear');});
 test('sequence geometry planner output compatible',()=>{const rows=seqRows(),p=planAssemblySequence(assemblyReport(rows)[0],{base:'A'}),q=screenAssemblySequences(rows,p.alternatives,{samples:3});assert.equal(q.reports.length,p.alternatives.length);assert.ok(q.checks<=2000000);});
@@ -123,3 +123,25 @@ test('worker client result and progress preserve input',async()=>{const w=fakeWo
 test('worker client cancellation ignores stale events',async()=>{const w=fakeWorker(),task=startCollisionTask('path',[],{makeWorker:()=>w}),late=w.onmessage;task.cancel();late({data:{type:'result',result:{ok:true}}});try{await task.promise;throw Error('expected cancellation');}catch(e){assert.equal(e.name,'AbortError');}assert.equal(w.terminated,1);});
 test('worker client errors terminate',async()=>{const w=fakeWorker(),task=startCollisionTask('path',[],{makeWorker:()=>w});w.onmessage({data:{type:'error',message:'invalid mesh'}});try{await task.promise;throw Error('expected error');}catch(e){assert.equal(e.message,'invalid mesh');}assert.equal(w.terminated,1);});
 test('worker client startup failure explicit',async()=>{const task=startCollisionTask('path',[],{makeWorker:()=>{throw Error('unsupported');}});try{await task.promise;throw Error('expected failure');}catch(e){assert.ok(e.message.includes('unsupported'));}});
+
+test('cache repeated complete sequences avoids duplicate geometry checks',()=>{
+ const rows=seqRows(),order=['A','B','C'],one=evaluate(rows,[order]),two=evaluate(rows,[order,order]);
+ assert.equal(two.checks,one.checks);assert.equal(two.cacheHits,3);assert.equal(two.computedPairs,3);
+ assert.deepEqual(two.reports.map(r=>r.counts),[one.reports[0].counts,one.reports[0].counts]);
+});
+test('cache shares male-relative pair across reversed insertion',()=>{
+ const rows=seqRows(),q=evaluate(rows,[['A','B','C'],['B','A','C']]);assert.ok(q.cacheHits>=1);assert.ok(q.reports[1].steps[1].pairs[0].reused);
+});
+test('cache separates different operation frames',()=>{
+ const q=evaluate(seqRows(true),[['A','C','B'],['A','B','C']]);assert.ok(q.reports[0].steps[2].pairs.some(p=>p.other==='C'&&p.firstCrossing!==null));assert.equal(q.reports[1].steps[1].status,'sampled-clear');assert.equal(q.computedPairs+q.cacheHits,6);
+});
+test('cache never reuses incomplete pair',()=>{const q=evaluate(seqRows(),[['A','B','C'],['A','B','C']],{budget:2});assert.equal(q.cacheHits,0);assert.ok(q.checks<=2);});
+test('cache isolated between tasks',()=>{const a=evaluate(seqRows(),[['A','B','C']]),b=evaluate(seqRows(true),[['A','B','C']]);assert.equal(a.cacheHits,0);assert.equal(b.cacheHits,0);});
+test('frame cache bounded and shared within task',()=>{const q=evaluate(seqRows(),[['A','B','C'],['A','C','B']]);assert.ok(q.frameHits>0);assert.ok(q.frameCacheBytes<=24*1024*1024);});
+test('group reallocates unused budget to dense later pair',()=>{
+ const a=member('A',cube(0,0,0)),far=member('F',cube(50,0,0)),near=member('N',cube(.6,.7,-2)),r=path(a.mesh,near.mesh);
+ const q=screenAssemblyGroups(r,[a],[far,near],{samples:5,budget:200});
+ const old=screenAssemblyPath(r,{samples:5,budget:100});
+ assert.ok(q.checks<=200);assert.ok(q.pairs[1].frames.length>=old.frames.length);assert.equal(q.pairs[0].frames.length,5);
+});
+test('cache reports actual operations and global limit',()=>{for(const budget of [1,10,100,1000,2000000]){const q=evaluate(seqRows(true),[['A','B','C'],['A','C','B']],{budget});assert.ok(q.checks<=budget);assert.equal(q.checks,q.reports.flatMap(r=>r.steps).reduce((s,p)=>s+p.checks,0));}});
