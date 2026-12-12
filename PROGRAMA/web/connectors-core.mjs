@@ -149,7 +149,7 @@ function connectorCore(){
   const shell=(rings,reverse)=>rings.slice(1).flatMap((q,i)=>loft(rings[i],q,reverse));
   const l=[...a.ts,...annulus(a.loop,maleRings[0],false),...shell(maleRings,false),...cap(maleRings.at(-1),false)],h=[...b.ts,...annulus(b.loop,femaleRings[0],true),...shell(femaleRings,true),...cap(femaleRings.at(-1),true)];
   const volumes=[audit(l),audit(h)];
-  return {baixo:new Float32Array(l.flat(2)),cima:new Float32Array(h.flat(2)),radius:r,depth,gap,wall,volumes,center:[...c,z],type,snap:snapInfo,thread:threadInfo,maleProfile:thread?null:mp,femaleProfile:thread?null:fp};
+  return {baixo:new Float32Array(l.flat(2)),cima:new Float32Array(h.flat(2)),radius:r,depth,gap,wall,volumes,center:[...c,z],type,snap:snapInfo,thread:threadInfo,maleProfile:thread?null:mp,femaleProfile:thread?null:fp,...(thread?{protectionRadius:Math.hypot(r+threadInfo.radialAllowance+wall,depth+gap+wall)}:{})};
  }
  return {generate,audit};
 }
