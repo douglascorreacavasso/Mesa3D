@@ -34,7 +34,7 @@ function connectorCore(){
     if(!separated(A,B)&&!separated(B,A))fail('Furos internos sobrepostos, aninhados ou em contato.');
    }
   }
-  const convex=!loop.some((p,i)=>cross(p,loop[(i+1)%loop.length],loop[(i+2)%loop.length])<-E);
+  const convex=!loop.some((p,i)=>{const q=loop[(i+1)%loop.length],v=loop[(i+2)%loop.length];return cross(p,q,v)<-E*Math.max(1,Math.hypot(q[0]-p[0],q[1]-p[1])+Math.hypot(v[0]-q[0],v[1]-q[1]));});
   if(area(loop)<=E)fail('Seção sem área positiva.');
   if(!convex){
    if(loop.length>512)fail('Seção côncava acima de 512 vértices.');
@@ -328,7 +328,24 @@ function connectorCore(){
   const type=opts.type||'round',snap=type==='snap_release'||type==='snap_retained',thread=type==='thread',bayonet=type==='bayonet',barb=type==='snap_oneway';
   const n=({round:32,square:4,hex:6,taper:32,snap_release:48,snap_retained:48,thread:64,bayonet:64,snap_oneway:48})[type];if(!n)fail('Modelo não suportado.');
   const femaleR=r+gap/Math.cos(Math.PI/n);if(femaleR+wall>=avail)fail('Parede lateral insuficiente.');
-  function guard(side,lo,hi,R){const min=[c[0]-R,c[1]-R,lo],max=[c[0]+R,c[1]+R,hi];for(const t of side.ts)if([0,1,2].every(j=>Math.min(...t.map(p=>p[j]))<=max[j]+E&&Math.max(...t.map(p=>p[j]))>=min[j]-E))fail('Espessura insuficiente ou geometria próxima; reduza tamanho/profundidade.');}
+  function guard(side,lo,hi,R){
+   const min=[c[0]-R,c[1]-R,lo],max=[c[0]+R,c[1]+R,hi];
+   // Clip each candidate triangle against the six expanded box planes.
+   // AABB overlap alone is not an intersection, especially after rotating the mesh.
+   for(const t of side.ts){
+    if(![0,1,2].every(j=>Math.min(...t.map(p=>p[j]))<=max[j]+E&&Math.max(...t.map(p=>p[j]))>=min[j]-E))continue;
+    let poly=t;
+    for(let j=0;j<3&&poly.length;j++)for(const sign of [1,-1]){
+     const bound=sign===1?min[j]-E:max[j]+E,next=[];
+     for(let i=0;i<poly.length;i++){
+      const a=poly[i],b=poly[(i+1)%poly.length],x=sign*(a[j]-bound),y=sign*(b[j]-bound);
+      if(x>=0)next.push(a);
+      if((x>=0)!==(y>=0))next.push(a.map((v,k)=>v+(b[k]-v)*x/(x-y)));
+     }poly=next;
+    }
+    if(poly.length)fail('Espessura insuficiente ou geometria próxima; reduza tamanho/profundidade.');
+   }
+  }
   guard(a,z-wall,z,r+wall);guard(b,z,z+depth+gap+wall,femaleR+wall);
   const ring=(rad,h)=>Array.from({length:n},(_,i)=>{let t=2*Math.PI*i/n;return[c[0]+rad*Math.cos(t),c[1]+rad*Math.sin(t),h]});
   // Annular snap prototypes: intentional insertion interference, clearance when seated.
