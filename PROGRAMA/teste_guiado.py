@@ -1,6 +1,10 @@
 """Read-only diagnostic of the exact host-streamed job. No firmware writes."""
 import re, math, hashlib
 SYMPTOMS={
+ 'canto_sem_extrusao':('Movimenta somente no canto, sem material','Compare origem, dimensões físicas da mesa, limites XYZ e perfil; não tente corrigir por deslocamento às cegas.'),
+ 'alto_sem_extrusao':('Passa acima da mesa sem material','Verifique altura inicial, Z-offset, nivelamento e fluxo separadamente.'),
+ 'fluxo_interrompido':('Extrude no início e para de sair material','Verifique rolo, engrenagem, caminho de filamento, temperatura, obstrução e comandos E; não force a alimentação.'),
+ 'canto_volta_centro':('Move no canto e depois retorna ao centro','Verifique se era purga ou homing previsto e se o arquivo está dentro das dimensões reais.'),
  'sem_extrusao':('Não sai material','Verifique filamento, caminho de alimentação, temperatura e obstrução; não force extrusão a frio.'),
  'bico_alto':('Bico muito alto','Verifique nivelamento, Z-offset e altura inicial; não altere o firmware durante o teste.'),
  'bico_baixo':('Bico muito baixo / raspando','Interrompa se houver contato; verifique nivelamento e Z-offset.'),
