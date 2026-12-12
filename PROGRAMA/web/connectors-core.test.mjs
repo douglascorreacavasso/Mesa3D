@@ -153,3 +153,23 @@ test('manual reuses automatic centers in identical mesh',()=>{
  const q=generate(a,b,0,{count:4,offsets:r.connectors.map(c=>c.center.slice(0,2)),radius:r.radius,depth:r.depth});
  assert.deepEqual(q.connectors.map(c=>c.center),r.connectors.map(c=>c.center));
 });
+
+for(const count of [2,4])for(const z of [10,20,30])for(const manual of [false,true])for(const gap of [.15,.25,.35])test('mixed '+count+' '+z+' '+manual+' '+gap,()=>{
+ const profiles=['round','square','hex','taper'].slice(0,count).map((type,i)=>({type,radius:1.5+i*.1,depth:2+i*.5}));
+ const offsets=manual?(count===2?[[-10,0],[10,0]]:[[-10,-10],[10,-10],[10,10],[-10,10]]):undefined;
+ const raw=cut(prism(),z),r=generate(raw.baixo,raw.cima,z,{type:'mixed',count,profiles,offsets,gap});
+ assert.ok(r.mixed);assert.deepEqual(r.connectors.map(({type,radius,depth})=>({type,radius,depth})),profiles);
+ assert.ok(auditConnectorMesh(triangles(r.baixo))>1600*z);assert.ok(auditConnectorMesh(triangles(r.cima))<1600*(40-z));
+ for(const [i,c] of r.connectors.entries()){if(manual)assert.deepEqual(c.center.slice(0,2),offsets[i]);for(const d of r.connectors.slice(i+1))assert.ok(Math.hypot(c.center[0]-d.center[0],c.center[1]-d.center[1])>c.radius+d.radius);}
+});
+for(const count of [2,4])test('mixed automatic dimensions '+count,()=>{
+ const profiles=['round','square','hex','taper'].slice(0,count).map(type=>({type})),r=generate(prism(-15,0,true),prism(0,15,true),0,{type:'mixed',count,profiles});
+ assert.ok(r.connectors.every(c=>c.radius>=1&&c.depth>=1));assert.deepEqual(r.connectors.map(c=>c.type),profiles.map(p=>p.type));
+ auditConnectorMesh(triangles(r.baixo));auditConnectorMesh(triangles(r.cima));
+});
+test('mixed existing translated pair',()=>{
+ const a=prism(-15,0),b=prism(0,15);for(let i=0;i<b.length;i++)b[i]+=[31,-14,6][i%3];
+ const profiles=[{type:'square',radius:3,depth:4},{type:'taper',radius:2,depth:5}],r=connectExistingParts(a,b,{type:'mixed',count:2,profiles});
+ assert.deepEqual(r.shift,[-31,14,-6]);assert.deepEqual(r.connectors.map(({type,radius,depth})=>({type,radius,depth})),profiles);
+});
+for(const opts of [{count:1,profiles:[{type:'round'}]},{count:2},{count:2,profiles:[{type:'round'}]},{count:2,profiles:[{type:'thread'},{type:'round'}]},{count:2,profiles:[{type:'snap_oneway'},{type:'round'}]},{count:2,profiles:[{type:'round',radius:-1},{type:'round'}]},{count:2,profiles:[{type:'round',depth:NaN},{type:'round'}]},{count:2,profiles:[{type:'square',radius:30},{type:'round'}]},{count:2,profiles:[{type:'round',depth:50},{type:'round'}]},{count:2,profiles:[{type:'round'},{type:'square'}],offsets:[[0,0],[0,0]]},{type:'round',count:2,profiles:[{type:'round'},{type:'round'}]}])test('mixed rejects '+JSON.stringify(opts),()=>assert.throws(()=>generate(prism(-15,0),prism(0,15),0,{type:'mixed',...opts})));
