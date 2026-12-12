@@ -11,7 +11,8 @@ import * as CF from './config.js';
 import * as RI from './regioes-ui.js';
 import {fitFactor,nextIndex,zoomDistance,referenceFactor,scaleAssembly} from './manip-core.mjs';
 import {openRepair} from './mesh-repair-ui.mjs';
-import {generateConnectors,connectExistingParts} from './connectors-core.mjs';
+import {generateConnectors,connectExistingParts,connectorSectionOutline} from './connectors-core.mjs';
+import {mountConnectorPreview} from './connector-preview-ui.mjs';
 import {validAssembly,classifyLink,assemblyReport} from './assembly-core.mjs';
 
 const SIM_MARK = "; MESA3D_SIMULACAO_NAO_IMPRIMIR";
@@ -690,6 +691,7 @@ function abrirConectoresCorte(mode=null) {
   if(!pair&&(!$('#gzCima').checked||!$('#gzBaixo').checked))return aviso('Conserve as duas partes para gerar um par de conectores.',true);
   const b=caixaMundo(m),z=pair?b.max.z:+$('#gzCorteN').value;
   if(!pair&&!(z>b.min.z+.05&&z<b.max.z-.05))return aviso('Escolha uma altura dentro da peça.',true);
+  let preview=null;
   const c=janela('Conectores macho e fêmea — experimental',`
     <p>${pair?'As duas peças existentes receberão os encaixes, mantendo nomes e posições de impressão.':'O corte cria uma parte inferior A (macho) e uma superior B (fêmea), com o mesmo eixo e medidas correspondentes. Pode repetir em outras seções.'}</p>
     <label>Modelo <select id="cxTipo"><option value="round">Pino circular</option><option value="square">Pino quadrado antirrotação</option><option value="hex">Pino hexagonal antirrotação</option><option value="taper">Pino cônico guiado</option><option value="snap_release">Clique anular — removível (protótipo)</option><option value="snap_retained">Clique anular — retenção reforçada (protótipo)</option><option value="dovetail_slide">Cauda de andorinha — trilho lateral (protótipo)</option><option value="t_slot_slide">Trilho em T — deslizante (protótipo)</option><option value="thread">Rosca helicoidal — giro (protótipo)</option><option value="bayonet">Baioneta — inserção + 90° (protótipo)</option><option value="snap_oneway">Trava unidirecional — montagem sem rampa de retorno (protótipo)</option></select></label><br>
@@ -705,16 +707,25 @@ function abrirConectoresCorte(mode=null) {
     <div id="cxOneWay" hidden><p class="nota">Ombro de retenção a 90°, sem rampa de desmontagem. Destinado à montagem não reversível por projeto; não garante irreversibilidade física. A inserção exige flexibilidade, e a retirada pode danificar a peça. Valide em amostra descartável; não use em união crítica.</p></div>
     <div id="cxBayonet" hidden><p class="nota">Duas linguetas opostas. Alinhe as linguetas com as entradas, insira axialmente e gire 90° até a posição de referência. Sem batente ou trava antirretorno; pode voltar à posição de saída. Verifique espaço para girar a peça inteira. Protótipo não homologado fisicamente.</p></div>
     <p class="nota">Somente seções convexas, fechadas, sem furos. Calibre a folga e revise orientação e suportes. Não há garantia de resistência.</p>
-    <p id="cxResult" role="status"></p><div class="botoes"><button id="cxCheck">Calcular e verificar</button><button id="cxApply" class="principal" disabled>${pair?'Aplicar nas duas peças':'Aplicar corte com encaixes'}</button></div>`);
+    <h4>Superfície de encontro — vista superior</h4><label>Ponto ativo <select id="cxActivePoint" title="Selecione o conector a deslocar"><option value="0">1</option><option value="1">2</option><option value="2">3</option><option value="3">4</option></select></label>
+    <p class="nota">No modo Manual X/Y, clique na face ou arraste um centro. Círculos mostram a envoltória aproximada; a validação final é feita pelo motor. Verde: cálculo válido. Âmbar: pontos ainda não verificados.</p>
+    <svg id="cxFace" viewBox="0 0 480 260" aria-label="Contorno real da face e centros dos conectores" style="width:100%;max-height:260px;display:block;background:#0b2030;touch-action:none;border:1px solid #285469;border-radius:8px"></svg>
+    <h4>Prévia 3D antes de aplicar</h4><div style="height:240px;min-width:0;background:#0b2030"><canvas id="cxMesh" aria-label="Prévia das duas malhas calculadas" style="width:100%;height:100%;display:block"></canvas></div>
+    <label>Separação visual <input id="cxSeparation" type="range" min="0" max="100" value="60" title="Separação ilustrativa; não simula inserção"></label> <button type="button" id="cxFitPreview">Enquadrar</button><p id="cxPreviewNote" class="nota" role="status"></p>
+    <p id="cxResult" role="status"></p><div class="botoes"><button id="cxCheck">Calcular e verificar</button><button id="cxApply" class="principal" disabled>${pair?'Aplicar nas duas peças':'Aplicar corte com encaixes'}</button></div>`,()=>preview?.dispose());
   const get=id=>c.querySelector('#'+id),status=get('cxResult'),apply=get('cxApply');
-  let prepared=null,lastAuto=null;
+  let prepared=null,lastAuto=null,lastRadius=0;
+  const getManualPoints=()=>Array.from({length:Number(get('cxCount').value)},(_,i)=>{const els=['X','Y'].map(axis=>get('cx'+axis+i));return els.every(e=>e.value.trim()&&e.checkValidity())?els.map(e=>Number(e.value)):null;});
+  function refreshMarkers(){const manual=get('cxPlacement').value==='manual',type=get('cxTipo').value,count=Number(get('cxCount').value),auto=lastAuto?.type===type&&lastAuto?.count===count?lastAuto.points:[];const points=type.endsWith('_slide')?[]:manual?getManualPoints():auto;const radius=Number(get('cxDiam').value)/2||lastRadius;preview?.setMarkers(points,radius,manual&&!type.endsWith('_slide'),false);}
+  function invalidatePreview(message='Recalcule após alterar os parâmetros.'){prepared=null;apply.disabled=true;status.textContent=message;preview?.invalidate();refreshMarkers();}
+  preview=mountConnectorPreview(c,{onMove:(i,p)=>{if(get('cxPlacement').value!=='manual'||i>=Number(get('cxCount').value))return;get('cxActivePoint').value=String(i);get('cxX'+i).value=String(p[0]);get('cxY'+i).value=String(p[1]);invalidatePreview('Posição alterada. Calcule e verifique antes de aplicar.');}});
   const calculate=()=>{
-    prepared=null;apply.disabled=true;
+    prepared=null;apply.disabled=true;preview.invalidate();refreshMarkers();
     try{
       if(pair)existingMeshesOK(pair);else if(S.sel3d!==m||!todosMeshes().includes(m))throw Error('Seleção alterada; abra a ferramenta novamente.');
       const values=['cxDiam','cxProf','cxFolga','cxParede'].map(id=>{const el=get(id);if(el.value.trim()===''||!el.checkValidity())throw Error('Revise os valores do conector.');return Number(el.value);});
       const [diam,depth,gap,wall]=values;const type=get('cxTipo').value,isSnap=type.startsWith('snap_'),inter=get('cxInterference');if(isSnap&&(!inter.checkValidity()||!inter.value.trim()))throw Error('Revise a interferência radial.');
-      const tri=MA.triangulosNoMundo(m),raw=pair?null:MA.cortarZ(tri,z);
+      const tri=MA.triangulosNoMundo(m),raw=pair?null:MA.cortarZ(tri,z);preview.setFace(null);preview.setFace(connectorSectionOutline(pair?tri:raw.baixo,z));
       const pitch=get('cxPitch');if(type==='thread'&&(!pitch.checkValidity()||!pitch.value.trim()||Number(pitch.value)>0&&Number(pitch.value)<1.5))throw Error('Passo manual da rosca entre 1,5 e 6 mm, ou 0 para automático.');
       const count=Number(get('cxCount').value),manual=get('cxPlacement').value==='manual';
       const offsets=manual?Array.from({length:count},(_,i)=>['X','Y'].map(axis=>{const el=get('cx'+axis+i);if(!el.value.trim()||!el.checkValidity())throw Error('Revise as coordenadas manuais.');return Number(el.value);})):undefined;
@@ -729,12 +740,13 @@ function abrirConectoresCorte(mode=null) {
       }
       status.textContent='Malhas fechadas. '+(result.count?result.count+' conectores · ':'')+(result.slide?'Largura do trilho ':'Diâmetro circunscrito ')+fmt(2*result.radius)+' mm · profundidade '+fmt(result.depth)+' mm · folga '+fmt(result.gap)+' mm. Confira o encaixe físico com uma amostra.'+(result.snap?' · Expansão radial nominal '+fmt(100*result.snap.nominalExpansion)+'% (não é teste de deformação).'+(result.snap.oneWay?' Ombro de 90°, sem rampa de saída.':''):'')+(result.slide?' · Trilho '+result.slide.axis.toUpperCase()+' de '+fmt(result.slide.length)+' mm, aberto nas duas extremidades.':'')+(result.thread?' · Rosca direita: passo '+fmt(result.thread.pitch)+' mm; '+fmt(result.thread.turns)+' voltas geométricas. Folga radial de projeto '+fmt(result.thread.radialAllowance)+' mm.':'')+(result.bayonet?' · Duas linguetas; giro de referência de 90°; retenção radial geométrica '+fmt(result.bayonet.retention)+' mm. Sem batente.':'');
       if(result.origin){const points=(result.connectors??[result]).map(t=>t.center.slice(0,2).map((v,j)=>v-result.origin[j]));status.textContent+=' · Centros relativos X/Y: '+points.map((p,i)=>(i+1)+': ('+p.map(v=>fmt(v)).join('; ')+')').join(' | ');if(!manual)lastAuto={type,count,points};}
-      apply.disabled=false;
-    }catch(e){status.textContent=e.message;}
+      lastRadius=result.radius;const points=result.origin?(result.connectors??[result]).map(t=>t.center.slice(0,2).map((v,j)=>v-result.origin[j])):[];
+      preview.setMarkers(points,result.radius,manual,true);preview.showMeshes(low,high);apply.disabled=false;
+    }catch(e){prepared=null;apply.disabled=true;preview.invalidate();refreshMarkers();status.textContent=e.message;}
   };
-  c.querySelectorAll('input,select').forEach(el=>el.addEventListener('input',()=>{prepared=null;apply.disabled=true;status.textContent='Recalcule após alterar os parâmetros.';}));
-  const showSnap=()=>{const type=get('cxTipo').value,slide=type.endsWith('_slide');get('cxSnap').hidden=!type.startsWith('snap_');get('cxSlide').hidden=!slide;get('cxThread').hidden=type!=='thread';get('cxBayonet').hidden=type!=='bayonet';get('cxOneWay').hidden=type!=='snap_oneway';const multi=['round','square','hex','taper'].includes(type),count=get('cxCount');count.disabled=!multi;if(!multi)count.value='1';get('cxMultiNote').hidden=!multi;const placement=get('cxPlacement');placement.disabled=slide;if(slide)placement.value='auto';get('cxOffsets').hidden=slide||placement.value!=='manual';for(let i=0;i<4;i++)get('cxOffsetRow'+i).hidden=i>=Number(count.value);get('cxWidthLabel').textContent=slide?'Largura máxima do trilho (mm; 0 = automático)':'Diâmetro circunscrito (mm; 0 = automático)';};for(const id of ['cxTipo','cxCount','cxPlacement'])get(id).addEventListener('change',showSnap);showSnap();
-  get('cxUseAuto').onclick=()=>{const type=get('cxTipo').value,count=Number(get('cxCount').value);if(!lastAuto||lastAuto.type!==type||lastAuto.count!==count){status.textContent='Calcule primeiro uma distribuição automática para este modelo e quantidade.';return;}lastAuto.points.forEach((p,i)=>{get('cxX'+i).value=String(Math.round(p[0]*10)/10);get('cxY'+i).value=String(Math.round(p[1]*10)/10);});prepared=null;apply.disabled=true;status.textContent='Posições copiadas. Ajuste os valores e recalcule.';};
+  c.querySelectorAll('input,select').forEach(el=>{if(!['cxSeparation','cxActivePoint'].includes(el.id))el.addEventListener('input',()=>invalidatePreview());});
+  const showSnap=()=>{const type=get('cxTipo').value,slide=type.endsWith('_slide');get('cxSnap').hidden=!type.startsWith('snap_');get('cxSlide').hidden=!slide;get('cxThread').hidden=type!=='thread';get('cxBayonet').hidden=type!=='bayonet';get('cxOneWay').hidden=type!=='snap_oneway';const multi=['round','square','hex','taper'].includes(type),count=get('cxCount');count.disabled=!multi;if(!multi)count.value='1';get('cxMultiNote').hidden=!multi;const placement=get('cxPlacement');placement.disabled=slide;if(slide)placement.value='auto';get('cxOffsets').hidden=slide||placement.value!=='manual';for(let i=0;i<4;i++){get('cxOffsetRow'+i).hidden=i>=Number(count.value);get('cxActivePoint').options[i].disabled=i>=Number(count.value);}if(Number(get('cxActivePoint').value)>=Number(count.value))get('cxActivePoint').value='0';get('cxActivePoint').disabled=slide||placement.value!=='manual';refreshMarkers();get('cxWidthLabel').textContent=slide?'Largura máxima do trilho (mm; 0 = automático)':'Diâmetro circunscrito (mm; 0 = automático)';};for(const id of ['cxTipo','cxCount','cxPlacement'])get(id).addEventListener('change',showSnap);showSnap();
+  get('cxUseAuto').onclick=()=>{const type=get('cxTipo').value,count=Number(get('cxCount').value);if(!lastAuto||lastAuto.type!==type||lastAuto.count!==count){status.textContent='Calcule primeiro uma distribuição automática para este modelo e quantidade.';return;}lastAuto.points.forEach((p,i)=>{get('cxX'+i).value=String(Math.round(p[0]*10)/10);get('cxY'+i).value=String(Math.round(p[1]*10)/10);});invalidatePreview('Posições copiadas. Ajuste os valores e recalcule.');};
   get('cxCheck').onclick=calculate;
   apply.onclick=()=>{if(!prepared)return;try{if(pair){aplicarConectoresEntre(pair,prepared);fecharJanela();return;}if(S.sel3d!==m||!todosMeshes().includes(m))throw Error('Seleção alterada.');m.updateMatrixWorld(true);if(m.geometry!==prepared.geometry||!m.matrixWorld.equals(prepared.matrix))throw Error('A geometria ou posição mudou; recalcule o corte.');cortar(prepared);fecharJanela();}catch(e){status.textContent=e.message;}};
   calculate();
