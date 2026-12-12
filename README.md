@@ -155,3 +155,7 @@ Ao conectar peças existentes, **Verificar grupos completos** analisa todos os p
 ## Incremento — planejador estrutural de montagem
 
 No mapa de montagem, escolha a base e precedências opcionais para obter até três ordens conectadas, com passos e identificação dos encaixes. A alternativa selecionada integra a exportação JSON existente. 1.039 testes aprovados em JavaScript adaptado. As ordens não são validadas geometricamente; navegador, impressão e instaladores não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — memória geométrica de encaixes
+
+Novos vínculos guardam pivô, eixos locais, dimensões e parâmetros de movimento nominal, preservados nas uniões e recortes compatíveis. O mapa distingue registros consistentes, incompletos e legados. 1.079 testes aprovados em JavaScript adaptado. A sequência ainda não recebe validação geométrica automática; navegador, impressão e instaladores não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
