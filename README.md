@@ -123,3 +123,7 @@ Seções côncavas simples e vazadas podem receber dois ou quatro pinos axiais, 
 ## Incremento — planos inclinados
 
 Normal indicada por inclinação e azimute. Corrigidos falsos positivos de espessura em cortes oblíquos; 859 casos aprovados em JavaScript. Não há reconhecimento automático de faces, nem homologação física ou gráfica.
+
+## Incremento — reconhecimento de faces
+
+Sugestões de faces extremas correspondentes em peças existentes, com seleção explícita, normal automática e alternativa manual. 899 verificações específicas aprovadas em JavaScript; navegador, impressão e instaladores ainda não homologados.
