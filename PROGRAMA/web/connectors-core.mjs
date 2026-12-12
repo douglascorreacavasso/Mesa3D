@@ -88,8 +88,8 @@ function connectorCore(){
   const avail=Math.min(...a.loop.map((p,i)=>{const q=a.loop[(i+1)%a.loop.length];return cross(p,q,c)/Math.hypot(q[0]-p[0],q[1]-p[1]);}));
   const gap=+(opts.gap??.25),wall=+(opts.wall??1.6),r=+(opts.radius||Math.min(8,(avail-wall-gap)*.65)),depth=+(opts.depth||Math.min(8,r*1.2));
   if(![gap,wall,r,depth,z].every(Number.isFinite)||gap<.05||gap>1||wall<1||r<1||depth<1||r+gap+wall>=avail)fail('Dimensão ou folga incompatível; reduza o conector ou escolha outro corte.');
-  const type=opts.type||'round',snap=type==='snap_release'||type==='snap_retained',thread=type==='thread',bayonet=type==='bayonet';
-  const n=({round:32,square:4,hex:6,taper:32,snap_release:48,snap_retained:48,thread:64,bayonet:64})[type];if(!n)fail('Modelo não suportado.');
+  const type=opts.type||'round',snap=type==='snap_release'||type==='snap_retained',thread=type==='thread',bayonet=type==='bayonet',barb=type==='snap_oneway';
+  const n=({round:32,square:4,hex:6,taper:32,snap_release:48,snap_retained:48,thread:64,bayonet:64,snap_oneway:48})[type];if(!n)fail('Modelo não suportado.');
   const femaleR=r+gap/Math.cos(Math.PI/n);if(femaleR+wall>=avail)fail('Parede lateral insuficiente.');
   function guard(side,lo,hi,R){const min=[c[0]-R,c[1]-R,lo],max=[c[0]+R,c[1]+R,hi];for(const t of side.ts)if([0,1,2].every(j=>Math.min(...t.map(p=>p[j]))<=max[j]+E&&Math.max(...t.map(p=>p[j]))>=min[j]-E))fail('Espessura insuficiente ou geometria próxima; reduza tamanho/profundidade.');}
   guard(a,z-wall,z,r+wall);guard(b,z,z+depth+gap+wall,femaleR+wall);
@@ -107,6 +107,18 @@ function connectorCore(){
    snapInfo={interference,neck,throat,axial,nominalExpansion:interference/throat,releaseShoulder:Math.atan2(r-neck,crest-shoulder)*180/Math.PI};
    const interp=(p,h)=>{let i=1;while(i<p.length-1&&p[i][0]<h)i++;const [a,b]=[p[i-1],p[i]];return a[1]+(b[1]-a[1])*(h-a[0])/(b[0]-a[0]);};
    for(const h of [...mp,...fp].map(p=>p[0]).filter(h=>h<=depth))if(interp(fp,h)-interp(mp,h)<clearance-1e-7)fail('Clique: folga interna inconsistente.');
+  }
+  if(barb){
+   // One-way annular barb: a perpendicular extraction shoulder, tapered insertion tip.
+   // No release ramp; material flexibility and destructive removal are not certified.
+   const interference=Number(opts.interference??.15),throat=r-interference,neck=throat-clearance;
+   const shoulder=depth*.48,crestEnd=depth*.64,axial=gap,tip=neck*.85;
+   if(!Number.isFinite(interference)||interference<.05||interference>.5||depth<6||neck<1.8||interference/throat>.03||shoulder-axial<wall||r-neck<.15)fail('Trava unidirecional: geometria, interferência ou espessura incompatível.');
+   mp=[[0,neck],[shoulder,neck],[shoulder,r],[crestEnd,r],[depth,tip]];
+   fp=[[0,throat],[shoulder-axial,throat],[shoulder-axial,femaleR],[depth+gap,femaleR]];
+   // The seated male shoulder lies strictly beyond the female retaining lip.
+   if(throat-neck<clearance-1e-8||femaleR-r<clearance-1e-8||shoulder-axial>=shoulder)fail('Trava unidirecional: folga interna inconsistente.');
+   snapInfo={interference,neck,throat,axial,nominalExpansion:interference/throat,releaseShoulder:90,oneWay:true,retention:r-throat};
   }
   let maleRings=mp.map(([h,rad])=>ring(rad,z+h)),femaleRings=fp.map(([h,rad])=>ring(rad,z+h)),threadInfo=null,bayonetInfo=null;
   if(thread){
