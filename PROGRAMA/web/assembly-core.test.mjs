@@ -166,3 +166,20 @@ for(const type of ['round','square','hex','taper','snap_release','snap_retained'
  }
 });
 test('invalid pair is never marked recorded',()=>{const r=nominal(),q=makeLinkTrajectory(r,r,'J1',matrix),a=part('A',[{...link('J1','male'),trajectory:q}]),b=part('B',[{...link('J1','male'),trajectory:q}]);assert.equal(assemblyReport([a,b])[0].links[0].trajectoryStatus,'incomplete');});
+
+import {assemblyManual,assemblyStepState} from './assembly-core.mjs';
+test('manual chain step roles and connection',()=>{
+ const g=chainGraph(),a=planAssemblySequence(g,{base:'A'}).alternatives[0],m=assemblyManual(g,a),s=assemblyStepState(m,3);
+ assert.deepEqual(m.steps[2].placed,['A','B']);assert.deepEqual(m.steps[2].pending,['D','E']);assert.equal(m.steps[2].links[0].other,'B');assert.equal(s[1].attachment,true);assert.equal(s[2].role,'active');assert.equal(s[3].role,'pending');assert.equal(m.steps[2].status,'not-screened');
+});
+test('manual overview all pieces',()=>{const g=chainGraph(),m=assemblyManual(g,planAssemblySequence(g).alternatives[0]);assert.ok(assemblyStepState(m,0).every(p=>p.role==='overview'));});
+test('manual final step has no pending members',()=>{const g=chainGraph(),m=assemblyManual(g,planAssemblySequence(g).alternatives[0]);assert.equal(m.steps.at(-1).pending.length,0);assert.equal(assemblyStepState(m,5).filter(p=>p.role==='installed').length,4);});
+test('manual matches selected alternative screening',()=>{
+ const g=chainGraph(),a=planAssemblySequence(g,{base:'A'}).alternatives[0],q={order:a.order,steps:a.steps.map(s=>({part:s.part,status:s.number===3?'interference':'sampled-clear',pairs:s.number===3?[{other:'A',firstCrossing:.25,firstContainment:null,complete:true}]:[]}))},m=assemblyManual(g,a,q);
+ assert.equal(m.steps[2].status,'interference');assert.equal(m.steps[2].obstacles[0].crossing,.25);assert.ok(assemblyStepState(m,3)[0].obstacle);assert.equal(m.geometricValidated,false);
+});
+test('manual stale screening ignored',()=>{const g=chainGraph(),a=planAssemblySequence(g,{base:'A'}).alternatives[0],q={order:[...a.order].reverse(),steps:a.steps};assert.equal(assemblyManual(g,a,q).steps[1].status,'not-screened');});
+test('manual keeps multiple pin identifiers',()=>{const g=sequenceGraph(['A','B'],[['A','B'],['A','B','hex']]),m=assemblyManual(g,planAssemblySequence(g,{base:'A'}).alternatives[0]);assert.equal(m.steps[1].links.length,2);assert.equal(m.steps[1].links[0].side,'female');});
+test('manual warning records and source immutability',()=>{const g=chainGraph();g.parts[0].copies=2;g.links.push({id:'missing',ends:[{part:'A'}],complete:false});const a=planAssemblySequence(g).alternatives[0],before=JSON.stringify({g,a}),m=assemblyManual(g,a);assert.deepEqual(m.copyWarnings,['A']);assert.deepEqual(m.incomplete,['missing']);assert.equal(JSON.stringify({g,a}),before);});
+test('manual invalid order and step rejected',()=>{const g=chainGraph(),a=planAssemblySequence(g).alternatives[0];assert.throws(()=>assemblyManual(g,{...a,order:['A','A','C','D','E']}));const m=assemblyManual(g,a);for(const i of [-1,6,1.5])assert.throws(()=>assemblyStepState(m,i));});
+test('manual screening uncertainty survives',()=>{const g=chainGraph(),a=planAssemblySequence(g).alternatives[0],q={order:a.order,steps:a.steps.map(s=>({part:s.part,status:'inconclusive',reason:'budget',pairs:[{other:'A',complete:false}]}))},m=assemblyManual(g,a,q);assert.equal(m.steps[1].reason,'budget');assert.equal(m.steps[1].obstacles[0].incomplete,true);});
