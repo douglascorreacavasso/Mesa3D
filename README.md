@@ -87,3 +87,7 @@ Cortar + conectores inclui dois protótipos anulares de clique, removível e de 
 ## Incremento — múltiplos conectores por face
 
 **Cortar + conectores** permite 1, 2 ou 4 pinos iguais (circular, quadrado, hexagonal ou cônico) distribuídos automaticamente numa seção convexa. Cada par aparece no mapa de montagem; as malhas são auditadas integralmente. Os 11 perfis anteriores permanecem disponíveis. 397 verificações automatizadas específicas aprovadas; navegador, impressão física e instaladores ainda não homologados. Veja o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — conectar peças existentes
+
+O botão **Conectar duas peças existentes** permite selecionar A e B, usar os onze perfis e aplicar encaixes nas faces horizontais correspondentes sem recortar novamente. A montagem de referência é alinhada por translação; a posição de impressão é mantida. Exige bordas convexas coincidentes, inclusive subdivisão, e peças sem vínculos anteriores. 445 verificações automatizadas específicas aprovadas; integração visual, impressão e instaladores não homologados. Veja o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
