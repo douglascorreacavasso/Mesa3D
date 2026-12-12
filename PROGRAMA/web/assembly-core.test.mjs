@@ -146,3 +146,23 @@ for(const change of [{version:2},{pivot:[0,0,NaN]},{axes:[[1,0,0],[1,0,0],[0,0,1
  const r=nominal(),q=makeLinkTrajectory(r,r,'J1',matrix),a=part('A',[{...link('J1','male'),trajectory:{...q,...change}}]);assert.throws(()=>validAssembly(a.assembly));
 });
 test('trajectory rejects scale and reflection transforms',()=>{const r=nominal(),q=makeLinkTrajectory(r,r,'J1',matrix);for(const scale of [2,-1])assert.throws(()=>transformLinkTrajectory(q,'round',matrix.map((v,i)=>i===0?scale:v)));});
+
+import {generateConnectors as generateRecorded} from './connectors-core.mjs';
+import {connectorMotion as recordedMotion} from './connector-motion.mjs';
+import {connectorFrame as recordedFrame} from './connector-plane.mjs';
+function recordedCube(x,y,z,w=40,h=40,d=20){
+ const p=[[x,y,z],[x+w,y,z],[x+w,y+h,z],[x,y+h,z],[x,y,z+d],[x+w,y,z+d],[x+w,y+h,z+d],[x,y+h,z+d]];
+ return new Float64Array([[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[1,2,6],[1,6,5],[2,3,7],[2,7,6],[3,0,4],[3,4,7]].flatMap(t=>t.flatMap(i=>p[i])));
+}
+for(const type of ['round','square','hex','taper','snap_release','snap_retained','snap_oneway','dovetail_slide','t_slot_slide','thread','bayonet','mixed'])test('generated trajectory '+type,()=>{
+ const opts={type,radius:5,depth:8,gap:.15,interference:.08,...(type==='mixed'?{count:2,profiles:[{type:'round',radius:2,depth:4},{type:'hex',radius:3,depth:5}]}:{})};
+ const g=generateRecorded(recordedCube(-20,-20,-20),recordedCube(-20,-20,0),0,opts),frame=recordedFrame([8,12,16],45,35),result={...frame.worldResult(g),motionAxes:[frame.u,frame.v,frame.n]};
+ const items=result.connectors??[result];for(const t of items){
+  const q=makeLinkTrajectory(result,t,'JREAL',matrix);
+  for(const progress of [0,.25,.7,1]){
+   const original=recordedMotion(g,progress),replay=recordedMotion({...q,center:[0,0,0]},progress);
+   assert.ok(Math.abs(original.angle-replay.angle)<1e-9);assert.deepEqual(original.offset,replay.offset);
+  }
+ }
+});
+test('invalid pair is never marked recorded',()=>{const r=nominal(),q=makeLinkTrajectory(r,r,'J1',matrix),a=part('A',[{...link('J1','male'),trajectory:q}]),b=part('B',[{...link('J1','male'),trajectory:q}]);assert.equal(assemblyReport([a,b])[0].links[0].trajectoryStatus,'incomplete');});
