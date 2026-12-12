@@ -179,3 +179,7 @@ As três triagens de colisão usam um Web Worker de módulo, com progresso por p
 ## Incremento — reaproveitamento de cálculos
 
 Cache temporário de pares completos e referenciais, com redistribuição do saldo de operações. Comparativos JavaScript: 654 → 474 operações em duas ordens distintas; 390 → 195 em ordem repetida; rosca densa de 15 → 18 posições concluídas em 21 com mesmo teto global. 1.137 casos aprovados em JavaScript adaptado. Ganho de tempo/RAM total, navegador e instaladores não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — cache BVH e retomada
+
+Reutilização de árvores BVH por tarefa e retomada de posições concluídas com saldo computacional. Em rosca densa analisada antes de um par distante: 15 → 18 de 21 posições, mesmo teto global de dois milhões de operações. 1.144 casos aprovados em JavaScript adaptado. Multinúcleo, tempos reais, RAM total e instaladores não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
