@@ -48,3 +48,23 @@ test('virtual approach stops above top with margin',()=>{const q=previewRecovery
 test('virtual approach rejects starting inside near part',()=>{const q=previewRecoveryApproach(rebuild(),{start:[25,25,1],mesa:volume,height:.2,headRadius:10});assert.equal(q.triagem_nominal_sem_alertas,false);});
 test('virtual approach refuses insufficient headroom',()=>{const q=previewRecoveryApproach(rebuild(),{start:[0,0,10],mesa:volume,height:278,headRadius:10,headBelow:2});assert.equal(q.triagem_nominal_sem_alertas,false);});
 test('virtual approach rejects out of bounds',()=>{const q=previewRecoveryApproach(rebuild(),{start:[-1,0,10],mesa:volume,height:.2,headRadius:10});assert.equal(q.triagem_nominal_sem_alertas,false);});
+
+import {previewRecoveryEnvelope,recoveryVirtualPose,recoveryIdentity} from './printer-setup.mjs';
+const env=(extra={})=>previewRecoveryEnvelope(rebuild(),{start:[0,0,10],mesa:volume,height:.2,head:{min:[-2,-3,0],max:[4,5,20]},...extra});
+test('asymmetric envelope uses reversed offsets',()=>{const q=env();assert.deepEqual(q.envoltoria_xy,{min:[11,10],max:[37,38]});assert.ok(q.triagem_nominal_sem_alertas);});
+test('obstacle raises virtual traverse',()=>{const q=env({obstacles:[{min:[12,12,0],max:[14,14,30]}]});assert.ok(q.triagem_nominal_sem_alertas);assert.ok(q.altura_segura_nominal>35);});
+test('continuous initial lift catches overhang obstacle',()=>{const q=env({obstacles:[{min:[0,0,18],max:[5,5,24]}]});assert.equal(q.triagem_nominal_sem_alertas,false);assert.ok(q.interferencias.some(h=>h.trecho===1));});
+test('initial lift intersects piece box',()=>{const q=env({start:[25,25,1]});assert.equal(q.triagem_nominal_sem_alertas,false);});
+test('tall obstacle exceeds nozzle travel',()=>{const q=env({obstacles:[{min:[50,50,0],max:[60,60,278]}]});assert.equal(q.triagem_nominal_sem_alertas,false);});
+test('head below tip increases required height',()=>{const q=env({head:{min:[-2,-3,-8],max:[4,5,20]}});assert.ok(q.altura_segura_nominal>13.2);});
+test('head must contain tip',()=>assert.throws(()=>env({head:{min:[1,0,0],max:[2,3,4]}})));
+test('invalid obstacle volume rejected',()=>assert.throws(()=>env({obstacles:[{min:[1,1,0],max:[1,2,4]}]})));
+test('obstacle count bounded',()=>assert.throws(()=>env({obstacles:Array.from({length:33},()=>({min:[1,1,0],max:[2,2,4]}))})));
+test('virtual increments bounded and never descend',()=>{const q=env({obstacles:[{min:[12,12,0],max:[14,14,30]}]});let last=recoveryVirtualPose(q,0).xyz;for(let i=1;i<=q.incrementos_total;i++){const p=recoveryVirtualPose(q,i).xyz;assert.ok(Math.hypot(...p.map((v,j)=>v-last[j]))<=2+1e-8);assert.ok(p[2]>=last[2]-1e-8);last=p;}assert.deepEqual(last,q.pontos_simulados.at(-1));assert.ok(recoveryVirtualPose(q,q.incrementos_total).final);});
+test('blocked simulation disallows stepping',()=>assert.throws(()=>recoveryVirtualPose(env({start:[25,25,1]}),0)));
+test('virtual index bounds checked',()=>assert.throws(()=>recoveryVirtualPose(env(),-1)));
+test('exact boundary contact remains interference',()=>{const q=env({start:[11,25,5.2]});assert.ok(q.interferencias.length>0);});
+test('identity matching original',()=>{const d='a'.repeat(64);assert.equal(recoveryIdentity(d,d).correspondencia_diario,'correspondente');assert.equal(recoveryIdentity(d,d).identidade_fisica_confirmada,false);});
+test('identity mismatch explicit',()=>assert.equal(recoveryIdentity('a'.repeat(64),'b'.repeat(64)).correspondencia_diario,'divergente'));
+test('identity no journal explicit',()=>assert.equal(recoveryIdentity('a'.repeat(64)).correspondencia_diario,'sem-registro'));
+test('identity rejects malformed digest',()=>assert.throws(()=>recoveryIdentity('abc')));
