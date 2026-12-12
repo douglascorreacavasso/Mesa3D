@@ -2,6 +2,20 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Seções com um furo interno — décima quarta etapa experimental (12/12/2026)
+
+Em Preparar → Cortar + conectores ou Conectar duas peças existentes, o motor aceita uma seção com contorno externo convexo e um furo interno convexo, inteiramente contido no material e sem contato com a borda. O editor de face representa ambos os contornos, inclusive o vazio, usando preenchimento par-ímpar. É possível aplicar um conector localizado, em posição automática ou manual, dentre os nove perfis compatíveis. A posição deve caber em uma região segura de material. Não são aceitos trilhos integrais, múltiplos conectores, furos múltiplos, ilhas separadas ou contornos externo/interno côncavos neste modo. Limite de 512 vértices no conjunto das duas bordas.
+
+O motor extrai os ciclos de arestas separadamente e verifica contenção e convexidade. A correspondência das duas faces inclui as arestas de cada contorno, não só o conjunto de vértices. A triangulação anular preserva as bordas originais e sua área líquida; as células convexas candidatas permitem reutilizar o motor de encaixes. As tampas remanescentes são recompostas sem fechar o furo original, e ambas as malhas completas passam pela auditoria de arestas e volume. A conexão de peças existentes considera a área da face descontando o furo. A busca de regiões é conservadora, não uma operação booleana universal.
+
+**Exercício:** importe duas metades de um tubo de seção quadrada com borda externa de aproximadamente 56,57 mm e abertura quadrada de 14,14 mm, espessura axial de 15 mm em cada metade. Alinhe as faces horizontais correspondentes, selecione pino circular, diâmetro 4 mm, profundidade 4 mm, folga 0,25 mm. Teste posição automática ou manual (0,-18) mm em relação ao centro da face. A posição (0,0) dentro do furo deve ser rejeitada. Confira o vazio no editor e na prévia calculada. Exemplo geométrico, não ensaio físico.
+
+**Homologação parcial:** 43 casos novos (24 combinações de contornos quadrados/poligonais, perfis e alturas; 5 perfis avançados; 3 posicionamentos e conexões existentes; 7 rejeições de parâmetros; 3 rejeições de contornos incompatíveis; 1 inspeção do contorno visual). Reaplicados 628 casos anteriores: 671 aprovados, zero falhas na bateria final. Os testes de preservação do vazio recortam faces horizontais contra o polígono do furo e verificam ausência de área de preenchimento acima da tolerância numérica. Ambiente JavaScript com assert equivalente ao Node, sintaxe dos módulos visuais conferida. Reproduzir: `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connector-preview.test.mjs`. Não testados: navegador real, eventos DOM, WebGL, fatiamento, impressão, resistência, instaladores multiplataforma e tradução integral. Não constitui homologação final.
+
+Pendências: múltiplos furos, contornos côncavos com furos, múltiplos encaixes em seções complexas, faces inclinadas, ligação de grupos existentes, trajetórias, calibração, internacionalização e distribuição compilada.
+
+---
+
 ## Seções côncavas simples — décima terceira etapa experimental (12/12/2026)
 
 O motor passa a aceitar seções côncavas simples, como uma peça em L, para um conector localizado por face. Funciona tanto em Cortar + conectores como em Conectar duas peças existentes, mantendo as restrições anteriores de alinhamento e correspondência das bordas. No editor, o contorno mostra a reentrância real; escolha posicionamento automático ou manual. São aceitos os nove perfis localizados, quando as dimensões e espessura permitem. Trilhos continuam restritos a prismas retangulares; múltiplos conectores e composição mista em seções côncavas são rejeitados nesta etapa.
