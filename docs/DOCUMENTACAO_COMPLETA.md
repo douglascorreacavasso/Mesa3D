@@ -2,6 +2,20 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Triagem de superfícies durante a montagem — vigésima segunda etapa experimental (12/12/2026)
+
+Após Calcular e verificar, clique em **Verificar superfícies na trajetória**, abaixo da prévia 3D. A ferramenta move virtualmente a malha macho em relação à fêmea, no mesmo referencial local e com as mesmas transformações da trajetória nominal, incluindo inclinação do plano, translação, trilhos, rosca e baioneta. Não modifica peças, mapa de montagem ou posições de impressão. Alterações dos parâmetros invalidam a triagem anterior.
+
+São avaliadas 41 posições uniformes (incluindo extremos e, quando necessário, a transição da baioneta aos 70%). A hierarquia de caixas da malha fixa reduz candidatos e o teste dos eixos separadores dos triângulos distingue ausência de interseção detectada, possível contato e possível cruzamento transversal. A tolerância padrão é 0,0001 mm. O relatório informa a primeira posição amostrada com cruzamento transversal, quantidade de posições com contato e número de posições sem interseção detectada. Contato coplanar na posição final pode ser normal. O limite padrão de 600 mil verificações de nós/pares e 20 mil triângulos por peça protege o cálculo; se o orçamento acabar, a análise fica explicitamente incompleta. O cálculo é síncrono, podendo causar pausa na interface.
+
+A triagem não é detecção contínua, não detecta contenção completa sem interseção de superfícies, não certifica penetração volumétrica nem ausência de colisões entre amostras. Não verifica outros membros de grupos, obstáculos externos, deformação, torque ou resistência. Não bloqueia aplicação dos encaixes, pois contatos e interferências previstas em cliques exigem interpretação. Não use ausência de cruzamentos detectados como garantia de montagem.
+
+**Homologação parcial:** 25 novos testes, incluindo separação, contato coplanar, cruzamento, caixas sobrepostas sem contato, orçamento esgotado, rejeição de dados e uso das malhas reais dos onze perfis individuais. A rosca helicoidal excedeu o orçamento de dois milhões em uma primeira execução; a regressão revisada exige que a análise incompleta seja relatada corretamente, não que a rosca esteja livre de colisões. 969 testes anteriores reaplicados: 994 aprovados com assert adaptado em JavaScript, zero falhas finais. Sintaxe do aplicativo conferida por compilação da fonte sem imports. Reproduzir em Node: `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connector-preview.test.mjs PROGRAMA/web/connector-collision.test.mjs`. Node nativo, navegador, impressão e instaladores não homologados.
+
+Próximas etapas: otimizar malhas de roscas, verificar contenção, ampliar a triagem para todos os membros do grupo, analisar intervalos entre amostras e executar em trabalhador dedicado.
+
+---
+
 ## Reconhecimento aprimorado de faces inclinadas — vigésima primeira etapa experimental (12/12/2026)
 
 Em **Conectar duas peças existentes → Configurar encaixes → Buscar faces correspondentes**, a busca automática agora considera as normais ponderadas por área de ambas as peças. Direções opostas com áreas agrupadas semelhantes (razão de pelo menos 98%) são priorizadas antes de consumir o limite de candidatos; a comparação também considera os compartimentos vizinhos de quantização. A classificação é uma heurística: a validação exata dos contornos e da área permanece obrigatória. Isso favorece faces de encontro pequenas quando as faces laterais de segmentos com comprimentos diferentes são maiores. A seleção explícita, alternativa manual, limite de 20 mil triângulos por peça e orçamento de 12 candidatos por padrão permanecem. A busca não gira os objetos nem modifica as malhas; não é exaustiva, não reconhece faces internas arbitrárias e não corrige diferenças de subdivisão dos contornos.
