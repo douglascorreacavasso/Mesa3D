@@ -21,3 +21,5 @@ for(const change of [{matrix:matrix.map(()=>0)},{matrix:[1,2]},{matrix:matrix.ma
 for(const type of ['snap_release','snap_retained'])test('persist snap '+type,()=>{const p=part('P1',[link('J1','male',type)]),q=part('P2',[link('J1','female',type)]);assert.equal(assemblyReport([p,q])[0].links[0].complete,true);assert.deepEqual(validAssembly(JSON.parse(JSON.stringify(p.assembly))),p.assembly);});
 
 for(const type of ['dovetail_slide','t_slot_slide'])test('persist rail '+type,()=>{const p=part('P1',[link('J1','male',type)]),q=part('P2',[link('J1','female',type)]);assert.equal(assemblyReport([p,q])[0].links[0].complete,true);assert.deepEqual(validAssembly(JSON.parse(JSON.stringify(p.assembly))),p.assembly);});
+
+test('persist thread profile',()=>{const p=part('P1',[link('J1','male','thread')]),q=part('P2',[link('J1','female','thread')]);assert.equal(assemblyReport([p,q])[0].links[0].complete,true);assert.deepEqual(validAssembly(JSON.parse(JSON.stringify(p.assembly))),p.assembly);});
