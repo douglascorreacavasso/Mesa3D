@@ -657,6 +657,7 @@ function abrirConectoresCorte() {
   const c=janela('Conectores macho e fêmea — experimental',`
     <p>O corte cria uma parte inferior A (macho) e uma superior B (fêmea), com o mesmo eixo e medidas correspondentes. Pode repetir em outras seções.</p>
     <label>Modelo <select id="cxTipo"><option value="round">Pino circular</option><option value="square">Pino quadrado antirrotação</option><option value="hex">Pino hexagonal antirrotação</option><option value="taper">Pino cônico guiado</option><option value="snap_release">Clique anular — removível (protótipo)</option><option value="snap_retained">Clique anular — retenção reforçada (protótipo)</option><option value="dovetail_slide">Cauda de andorinha — trilho lateral (protótipo)</option><option value="t_slot_slide">Trilho em T — deslizante (protótipo)</option><option value="thread">Rosca helicoidal — giro (protótipo)</option><option value="bayonet">Baioneta — inserção + 90° (protótipo)</option><option value="snap_oneway">Trava unidirecional — montagem sem rampa de retorno (protótipo)</option></select></label><br>
+    <label>Quantidade por face <select id="cxCount" title="Distribuição automática de pinos na seção de corte"><option value="1">1 conector</option><option value="2">2 conectores</option><option value="4">4 conectores</option></select></label><p id="cxMultiNote" class="nota" hidden>Distribuição automática de pinos iguais em regiões convexas, com folga e parede entre eles. Disponível para circular, quadrado, hexagonal e cônico.</p>
     <label><span id="cxWidthLabel">Diâmetro circunscrito (mm; 0 = automático)</span> <input id="cxDiam" type="number" min="0" max="1000" value="0" step=".1"></label><br>
     <label>Profundidade (mm; 0 = automática) <input id="cxProf" type="number" min="0" max="1000" value="0" step=".1"></label><br>
     <label>Folga por face (mm) <input id="cxFolga" type="number" min=".05" max="1" value=".25" step=".05"></label><br>
@@ -678,17 +679,18 @@ function abrirConectoresCorte() {
       const [diam,depth,gap,wall]=values;const type=get('cxTipo').value,isSnap=type.startsWith('snap_'),inter=get('cxInterference');if(isSnap&&(!inter.checkValidity()||!inter.value.trim()))throw Error('Revise a interferência radial.');
       const tri=MA.triangulosNoMundo(m), raw=MA.cortarZ(tri,z);
       const pitch=get('cxPitch');if(type==='thread'&&(!pitch.checkValidity()||!pitch.value.trim()||Number(pitch.value)>0&&Number(pitch.value)<1.5))throw Error('Passo manual da rosca entre 1,5 e 6 mm, ou 0 para automático.');
-      const result=generateConnectors(raw.baixo,raw.cima,z,{type,radius:diam/2,depth,gap,wall,interference:isSnap?Number(inter.value):undefined,axis:get('cxAxis').value,pitch:type==='thread'&&Number(pitch.value)>0?Number(pitch.value):undefined});
+      const result=generateConnectors(raw.baixo,raw.cima,z,{type,count:Number(get('cxCount').value),radius:diam/2,depth,gap,wall,interference:isSnap?Number(inter.value):undefined,axis:get('cxAxis').value,pitch:type==='thread'&&Number(pitch.value)>0?Number(pitch.value):undefined});
       const low=MA.soldar(result.baixo),high=MA.soldar(result.cima);
       for(const g of [low,high]){const i=MA.info(g);if(i.abertas||i.demais||i.partes!==1||!(i.volume>0))throw Error('A malha indexada não passou na auditoria; nada alterado.');}
-      planAssemblyCut(m,z);
+      const plan=planAssemblyCut(m,z),qty=result.connectors?.length??1;
+      if(Object.values(plan.links).some(links=>links.length+qty>128))throw Error('Limite de 128 vínculos por peça excedido.');
       prepared={m,z,result,low,high,type:get('cxTipo').value,virar:$('#gzVirar').checked,geometry:m.geometry,matrix:m.matrixWorld.clone()};
-      status.textContent='Malhas fechadas. '+(result.slide?'Largura do trilho ':'Diâmetro circunscrito ')+fmt(2*result.radius)+' mm · profundidade '+fmt(result.depth)+' mm · folga '+fmt(result.gap)+' mm. Confira o encaixe físico com uma amostra.'+(result.snap?' · Expansão radial nominal '+fmt(100*result.snap.nominalExpansion)+'% (não é teste de deformação).'+(result.snap.oneWay?' Ombro de 90°, sem rampa de saída.':''):'')+(result.slide?' · Trilho '+result.slide.axis.toUpperCase()+' de '+fmt(result.slide.length)+' mm, aberto nas duas extremidades.':'')+(result.thread?' · Rosca direita: passo '+fmt(result.thread.pitch)+' mm; '+fmt(result.thread.turns)+' voltas geométricas. Folga radial de projeto '+fmt(result.thread.radialAllowance)+' mm.':'')+(result.bayonet?' · Duas linguetas; giro de referência de 90°; retenção radial geométrica '+fmt(result.bayonet.retention)+' mm. Sem batente.':'');
+      status.textContent='Malhas fechadas. '+(result.count?result.count+' conectores · ':'')+(result.slide?'Largura do trilho ':'Diâmetro circunscrito ')+fmt(2*result.radius)+' mm · profundidade '+fmt(result.depth)+' mm · folga '+fmt(result.gap)+' mm. Confira o encaixe físico com uma amostra.'+(result.snap?' · Expansão radial nominal '+fmt(100*result.snap.nominalExpansion)+'% (não é teste de deformação).'+(result.snap.oneWay?' Ombro de 90°, sem rampa de saída.':''):'')+(result.slide?' · Trilho '+result.slide.axis.toUpperCase()+' de '+fmt(result.slide.length)+' mm, aberto nas duas extremidades.':'')+(result.thread?' · Rosca direita: passo '+fmt(result.thread.pitch)+' mm; '+fmt(result.thread.turns)+' voltas geométricas. Folga radial de projeto '+fmt(result.thread.radialAllowance)+' mm.':'')+(result.bayonet?' · Duas linguetas; giro de referência de 90°; retenção radial geométrica '+fmt(result.bayonet.retention)+' mm. Sem batente.':'');
       apply.disabled=false;
     }catch(e){status.textContent=e.message;}
   };
   c.querySelectorAll('input,select').forEach(el=>el.addEventListener('input',()=>{prepared=null;apply.disabled=true;status.textContent='Recalcule após alterar os parâmetros.';}));
-  const showSnap=()=>{const type=get('cxTipo').value,slide=type.endsWith('_slide');get('cxSnap').hidden=!type.startsWith('snap_');get('cxSlide').hidden=!slide;get('cxThread').hidden=type!=='thread';get('cxBayonet').hidden=type!=='bayonet';get('cxOneWay').hidden=type!=='snap_oneway';get('cxWidthLabel').textContent=slide?'Largura máxima do trilho (mm; 0 = automático)':'Diâmetro circunscrito (mm; 0 = automático)';};get('cxTipo').addEventListener('change',showSnap);showSnap();
+  const showSnap=()=>{const type=get('cxTipo').value,slide=type.endsWith('_slide');get('cxSnap').hidden=!type.startsWith('snap_');get('cxSlide').hidden=!slide;get('cxThread').hidden=type!=='thread';get('cxBayonet').hidden=type!=='bayonet';get('cxOneWay').hidden=type!=='snap_oneway';const multi=['round','square','hex','taper'].includes(type),count=get('cxCount');count.disabled=!multi;if(!multi)count.value='1';get('cxMultiNote').hidden=!multi;get('cxWidthLabel').textContent=slide?'Largura máxima do trilho (mm; 0 = automático)':'Diâmetro circunscrito (mm; 0 = automático)';};get('cxTipo').addEventListener('change',showSnap);showSnap();
   get('cxCheck').onclick=calculate;
   apply.onclick=()=>{if(!prepared)return;try{if(S.sel3d!==m||!todosMeshes().includes(m))throw Error('Seleção alterada.');m.updateMatrixWorld(true);if(m.geometry!==prepared.geometry||!m.matrixWorld.equals(prepared.matrix))throw Error('A geometria ou posição mudou; recalcule o corte.');cortar(prepared);fecharJanela();}catch(e){status.textContent=e.message;}};
   calculate();
@@ -725,7 +727,7 @@ function cortar(conector=null) {
     assentar(nr.m); novos.push(nr.m);
     if(plan){
       const links=plan.links[side].map(l=>({...l,anchor:new THREE.Vector3(...l.anchor).sub(c).toArray()}));
-      if(conector){const t=conector.result;links.push({id:pair,side:side==='low'?'male':'female',type:conector.type,anchor:new THREE.Vector3(...t.center).sub(c).toArray(),radius:t.protectionRadius??Math.hypot(t.radius+t.gap*2+t.wall,t.depth+t.gap+t.wall)});}
+      if(conector){const result=conector.result,items=result.connectors??[result];for(const [i,t] of items.entries())links.push({id:items.length===1?pair:pair+'-'+(i+1),side:side==='low'?'male':'female',type:t.type??conector.type,anchor:new THREE.Vector3(...t.center).sub(c).toArray(),radius:t.protectionRadius??Math.hypot(t.radius+t.gap*2+t.wall,t.depth+t.gap+t.wall)});}
       nr.obj.assembly=validAssembly({version:1,group:plan.group,part:'P'+nr.obj.id,matrix:plan.localToOriginal.clone().multiply(new THREE.Matrix4().makeTranslation(c.x,c.y,c.z)).toArray(),links});
     }
   };
@@ -740,7 +742,7 @@ function cortar(conector=null) {
   S.sel3d = null;
   arranjar(false);
   escolherGizmo('cortar');
-  aviso(conector?'Par '+pair+' criado com geometria real. Revise orientação e folga; Ctrl+Z desfaz.':`Cortado em ${fmt(z, 2)} mm: ${novos.length} objeto(s) novo(s).`);
+  aviso(conector?(r.count??1)+' par(es) de encaixes '+pair+' criado(s) com geometria real. Revise orientação e folga; Ctrl+Z desfaz.':`Cortado em ${fmt(z, 2)} mm: ${novos.length} objeto(s) novo(s).`);
 }
 
 // medir e régua
