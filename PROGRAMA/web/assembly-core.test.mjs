@@ -34,3 +34,48 @@ test('mixed profiles persist individual link types',()=>{
  const ls=['round','square','hex','taper'].map((type,i)=>link('Jmix-'+(i+1),'male',type)),rs=ls.map(x=>({...x,side:'female'}));
  const p=part('P1',ls),q=part('P2',rs),g=assemblyReport([p,q])[0];assert.equal(g.links.length,4);assert.ok(g.links.every(l=>l.complete));assert.deepEqual(validAssembly(JSON.parse(JSON.stringify(p.assembly))),p.assembly);
 });
+
+import {planGroupJoin,protectJoinFace} from './assembly-core.mjs';
+
+const translation=(x,y,z)=>[1,0,0,0,0,1,0,0,0,0,1,0,x,y,z,1];
+const turn=(degrees,x,y,z)=>{const a=degrees*Math.PI/180,c=Math.cos(a),s=Math.sin(a);return [c,s,0,0,-s,c,0,0,0,0,1,0,x,y,z,1];};
+const row=(id,group,links=[],m=matrix)=>({id,eligible:true,assembly:group?{version:1,group,part:id,matrix:m,links}:null});
+const pairLinks=(id='Jnew')=>[[link(id,'male')],[link(id,'female')]];
+const point=(m,p)=>[0,1,2].map(i=>m[i]*p[0]+m[i+4]*p[1]+m[i+8]*p[2]+m[i+12]);
+const near=(a,b)=>assert.ok(a.every((v,i)=>Math.abs(v-b[i])<1e-8));
+for(const angle of [0,30,90,180])for(const mode of ['none','left','right','both'])test('join reference '+angle+' '+mode,()=>{
+ const left=mode==='left'||mode==='both',right=mode==='right'||mode==='both';
+ const A=row('A',left?'GA':null,left?[link('JA','female')]:[],translation(10,20,30));
+ const B=row('B',right?'GB':null,right?[link('JB','male')]:[],translation(-10,-20,-30));
+ const rows=[A,B,...(left?[row('X','GA',[link('JA','male')],translation(10,20,20))]:[]),...(right?[row('Y','GB',[link('JB','female')],translation(-10,-20,-20))]:[]),row('Z','GC')];
+ const before=JSON.stringify(rows),refA=turn(angle,100,200,300),refB=turn(angle,100,200,310);
+ const result=planGroupJoin(rows,'A','B',refA,refB,'Gnew',pairLinks()),find=id=>result.find(r=>r.id===id).assembly;
+ assert.equal(result.length,2+Number(left)+Number(right));assert.equal(JSON.stringify(rows),before);
+ assert.ok(result.every(r=>r.assembly.group===(left?'GA':right?'GB':'Gnew')));
+ assert.ok(assemblyReport(result.map(r=>({name:r.id,assembly:r.assembly})))[0].links.every(l=>l.complete));
+ if(left){near(find('A').matrix,A.assembly.matrix);near(find('X').matrix,rows[2].assembly.matrix);}
+ if(right&&!left){near(find('B').matrix,B.assembly.matrix);near(find('Y').matrix,rows[2].assembly.matrix);}
+ if(right){const b=point(find('B').matrix,[0,0,0]),y=point(find('Y').matrix,[0,0,0]);near(y.map((v,i)=>v-b[i]),[0,0,10]);}
+ const a=point(find('A').matrix,[0,0,0]),b=point(find('B').matrix,[0,0,0]);near(b.map((v,i)=>v-a[i]),[0,0,10]);
+});
+test('join preserves rotated neighbor relative position',()=>{
+ const rows=[row('A','GA',[],matrix),row('B','GB',[],matrix),row('C','GB',[],translation(10,0,0))];
+ const r=planGroupJoin(rows,'A','B',matrix,turn(90,0,0,10),'GN',pairLinks());
+ near(point(r.find(x=>x.id==='C').assembly.matrix,[0,0,0]),[0,10,10]);
+});
+test('join chain A B C D E',()=>{
+ let rows=['A','B','C','D','E'].map(id=>row(id,null));
+ for(let i=0;i<4;i++){const p=planGroupJoin(rows,rows[i].id,rows[i+1].id,translation(0,0,0),translation(0,0,20),'GN',pairLinks('J'+i));rows=rows.map(r=>({...r,assembly:p.find(x=>x.id===r.id)?.assembly??r.assembly}));}
+ const report=assemblyReport(rows.map(r=>({name:r.id,assembly:r.assembly})))[0];assert.equal(report.parts.length,5);assert.equal(report.links.length,4);assert.ok(report.links.every(l=>l.complete));near(point(rows[4].assembly.matrix,[0,0,0]),[0,0,80]);
+});
+for(const [name,rows,refA,links] of [
+ ['same group',[row('A','GA'),row('B','GA')],matrix,pairLinks()],
+ ['ineligible neighbor',[row('A','GA'),row('B','GB'),{...row('C','GA'),eligible:false}],matrix,pairLinks()],
+ ['scaled reference',[row('A',null),row('B',null)],[2,...matrix.slice(1)],pairLinks()],
+ ['cross group joint collision',[row('A','GA',[link('J1','male')]),row('B','GB',[link('J1','female')])],matrix,pairLinks()],
+ ['new id collision',[row('A','GA',[link('Jnew','male')]),row('B',null)],matrix,pairLinks()],
+ ['wrong gender',[row('A',null),row('B',null)],matrix,[[link('J','male')],[link('J','male')]]],
+ ['too many links',[row('A','GA',Array.from({length:128},(_,i)=>link('J'+i,'male'))),row('B',null)],matrix,pairLinks()]
+])test('join rejects '+name,()=>assert.throws(()=>planGroupJoin(rows,'A','B',refA,matrix,'GN',links)));
+for(const distance of [-10,10,20])test('protect face safe '+distance,()=>protectJoinFace([link('J','male')],p=>[p[0]+distance,p[1],p[2]],[0,0,0],[1,0,0]));
+for(const distance of [-5,0,5.05])test('protect face blocked '+distance,()=>assert.throws(()=>protectJoinFace([link('J','male')],p=>[p[0]+distance,p[1],p[2]],[0,0,0],[1,0,0])));
