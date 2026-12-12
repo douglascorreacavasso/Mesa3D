@@ -32,12 +32,27 @@ function connectorCore(){
   const avail=Math.min(...a.loop.map((p,i)=>{const q=a.loop[(i+1)%a.loop.length];return cross(p,q,c)/Math.hypot(q[0]-p[0],q[1]-p[1]);}));
   const gap=+(opts.gap??.25),wall=+(opts.wall??1.6),r=+(opts.radius||Math.min(8,(avail-wall-gap)*.65)),depth=+(opts.depth||Math.min(8,r*1.2));
   if(![gap,wall,r,depth,z].every(Number.isFinite)||gap<.05||gap>1||wall<1||r<1||depth<1||r+gap+wall>=avail)fail('Dimensão ou folga incompatível; reduza o conector ou escolha outro corte.');
-  const n=({round:32,square:4,hex:6,taper:32})[opts.type||'round'];if(!n)fail('Modelo não suportado.');
+  const type=opts.type||'round',snap=type==='snap_release'||type==='snap_retained';
+  const n=({round:32,square:4,hex:6,taper:32,snap_release:48,snap_retained:48})[type];if(!n)fail('Modelo não suportado.');
   const femaleR=r+gap/Math.cos(Math.PI/n);if(femaleR+wall>=avail)fail('Parede lateral insuficiente.');
   function guard(side,lo,hi,R){const min=[c[0]-R,c[1]-R,lo],max=[c[0]+R,c[1]+R,hi];for(const t of side.ts)if([0,1,2].every(j=>Math.min(...t.map(p=>p[j]))<=max[j]+E&&Math.max(...t.map(p=>p[j]))>=min[j]-E))fail('Espessura insuficiente ou geometria próxima; reduza tamanho/profundidade.');}
   guard(a,z-wall,z,r+wall);guard(b,z,z+depth+gap+wall,femaleR+wall);
   const ring=(rad,h)=>Array.from({length:n},(_,i)=>{let t=2*Math.PI*i/n;return[c[0]+rad*Math.cos(t),c[1]+rad*Math.sin(t),h]});
-  const male0=ring(r,z),male1=ring(opts.type==='taper'?r*.8:r,z+depth),f0=ring(femaleR,z),f1=ring(opts.type==='taper'?r*.8+gap/Math.cos(Math.PI/n):femaleR,z+depth+gap);
+  // Annular snap prototypes: intentional insertion interference, clearance when seated.
+  // The nominal expansion screen is NOT a material-specific strain limit or simulation.
+  const clearance=gap/Math.cos(Math.PI/n);
+  let mp=[[0,r],[depth,type==='taper'?r*.8:r]],fp=[[0,femaleR],[depth+gap,type==='taper'?r*.8+clearance:femaleR]],snapInfo=null;
+  if(snap){
+   const interference=+(opts.interference??.1),axial=Math.min(gap,depth*.05),neck=r-interference-clearance,throat=r-interference;
+   if(!Number.isFinite(interference)||interference<.05||interference>.5||depth<5||neck<1.5||interference/throat>.03)fail('Clique: interferência ou dimensões fora do limite geométrico experimental (3% de expansão radial nominal).');
+   const shoulder=depth*(type==='snap_retained'?.46:.30),crest=depth*.50,crestEnd=depth*.62,leadEnd=depth*.88;
+   mp=[[0,neck],[shoulder,neck],[crest,r],[crestEnd,r],[leadEnd,neck],[depth,neck*.9]];
+   fp=[[0,throat],[shoulder-axial,throat],[crest-axial,femaleR],[crestEnd+axial,femaleR],[leadEnd+axial,throat],[depth+gap,throat]];
+   snapInfo={interference,neck,throat,axial,nominalExpansion:interference/throat,releaseShoulder:Math.atan2(r-neck,crest-shoulder)*180/Math.PI};
+   const interp=(p,h)=>{let i=1;while(i<p.length-1&&p[i][0]<h)i++;const [a,b]=[p[i-1],p[i]];return a[1]+(b[1]-a[1])*(h-a[0])/(b[0]-a[0]);};
+   for(const h of [...mp,...fp].map(p=>p[0]).filter(h=>h<=depth))if(interp(fp,h)-interp(mp,h)<clearance-1e-7)fail('Clique: folga interna inconsistente.');
+  }
+  const maleRings=mp.map(([h,rad])=>ring(rad,z+h)),femaleRings=fp.map(([h,rad])=>ring(rad,z+h));
   function annulus(outer,inner,reverse){
    // Find an oriented triangulation of the annulus via a bounded dynamic program.
    const A=outer,m=A.length,N=inner.length,theta=p=>Math.atan2(p[1]-c[1],p[0]-c[0]),delta=(x,y)=>Math.abs(Math.atan2(Math.sin(x-y),Math.cos(x-y)));
@@ -53,9 +68,10 @@ function connectorCore(){
   }
   function loft(p,q,rev){const ts=[];for(let i=0;i<n;i++){const j=(i+1)%n;for(const t of [[p[i],p[j],q[j]],[p[i],q[j],q[i]]])ts.push(rev?[t[0],t[2],t[1]]:t);}return ts;}
   function cap(p,rev){const mid=[...c,p[0][2]];return p.map((v,i)=>rev?[mid,p[(i+1)%n],v]:[mid,v,p[(i+1)%n]]);}
-  const l=[...a.ts,...annulus(a.loop,male0,false),...loft(male0,male1,false),...cap(male1,false)],h=[...b.ts,...annulus(b.loop,f0,true),...loft(f0,f1,true),...cap(f1,true)];
+  const shell=(rings,reverse)=>rings.slice(1).flatMap((q,i)=>loft(rings[i],q,reverse));
+  const l=[...a.ts,...annulus(a.loop,maleRings[0],false),...shell(maleRings,false),...cap(maleRings.at(-1),false)],h=[...b.ts,...annulus(b.loop,femaleRings[0],true),...shell(femaleRings,true),...cap(femaleRings.at(-1),true)];
   const volumes=[audit(l),audit(h)];
-  return {baixo:new Float32Array(l.flat(2)),cima:new Float32Array(h.flat(2)),radius:r,depth,gap,wall,volumes,center:[...c,z]};
+  return {baixo:new Float32Array(l.flat(2)),cima:new Float32Array(h.flat(2)),radius:r,depth,gap,wall,volumes,center:[...c,z],type,snap:snapInfo,maleProfile:mp,femaleProfile:fp};
  }
  return {generate,audit};
 }
