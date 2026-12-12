@@ -164,3 +164,29 @@ export function planAssemblySequence(group,{base=null,before=[],maxAlternatives=
  if(!out.alternatives.length)out.status=out.limited?'budget-exhausted':'no-connected-order';
  return out;
 }
+
+// Present one structural alternative without claiming geometric or physical certification.
+export function assemblyManual(group,alternative,screening=null){
+ if(!group||!Array.isArray(group.parts)||!Array.isArray(group.links)||!alternative||!Array.isArray(alternative.order)||!Array.isArray(alternative.steps)||!group.parts.length||group.parts.length>32)throw Error('Manual de montagem inválido.');
+ const ids=group.parts.map(p=>p.id),order=alternative.order;
+ if(new Set(ids).size!==ids.length||order.length!==ids.length||new Set(order).size!==ids.length||order.some(p=>!ids.includes(p))||alternative.steps.length!==ids.length||alternative.steps.some((s,i)=>s.part!==order[i]))throw Error('Sequência inconsistente com o mapa.');
+ const report=screening?.order?.length===order.length&&screening.order.every((p,i)=>p===order[i])&&screening.steps?.length===order.length&&screening.steps.every((s,i)=>s.part===order[i])?screening:null;
+ const names=new Map(group.parts.map(p=>[p.id,p.name]));
+ const steps=order.map((part,i)=>{
+  const placed=order.slice(0,i),installed=new Set(placed),links=[];
+  for(const l of group.links){
+   if(!l.complete||l.ends?.length!==2)continue;
+   const end=l.ends.find(e=>e.part===part),other=l.ends.find(e=>installed.has(e.part));
+   if(end&&other)links.push({id:l.id,other:other.part,otherName:names.get(other.part),profile:end.type,side:end.side});
+  }
+  const evaluated=report?.steps[i],status=i===0?'base':evaluated?.status??'not-screened';
+  const obstacles=(evaluated?.pairs??[]).filter(p=>p.firstCrossing!=null||p.firstContainment!=null||p.earlyContact||p.indeterminate||!p.complete).map(p=>({other:p.other,crossing:p.firstCrossing??null,containment:p.firstContainment??null,contact:!!p.earlyContact,indeterminate:!!p.indeterminate,incomplete:!p.complete}));
+  return {number:i+1,part,name:names.get(part),placed,pending:order.slice(i+1),links,status,reason:evaluated?.reason??null,obstacles};
+ });
+ return {group:group.id,order:order.slice(),steps,geometricValidated:false,copyWarnings:group.parts.filter(p=>(p.copies??1)!==1).map(p=>p.id),incomplete:group.links.filter(l=>!l.complete).map(l=>l.id)};
+}
+export function assemblyStepState(manual,step){
+ if(!Number.isInteger(step)||step<0||step>manual.steps.length)throw Error('Etapa inválida.');
+ const current=step?manual.steps[step-1]:null;
+ return manual.order.map(p=>({part:p,role:!current?'overview':p===current.part?'active':current.placed.includes(p)?'installed':'pending',attachment:!!current?.links.some(l=>l.other===p),obstacle:!!current?.obstacles.some(o=>o.other===p)}));
+}
