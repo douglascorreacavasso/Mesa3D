@@ -609,8 +609,7 @@ def desconectar_seguro(d):
 
 POST['/api/desconectar']=desconectar_seguro
 POST['/api/assistente/acao']=assistente_acao
-def recuperacao_ultimo(_d):
-    report=CON.journal.latest()
+def recuperacao_identidade(report):
     checkpoint=report.get('checkpoint')
     current=dict(CON.info)
     if current.get('porta') and current.get('porta')!='VIRTUAL':
@@ -623,6 +622,17 @@ def recuperacao_ultimo(_d):
         current={}
     report['identidade_impressora']=recovery_lab.compare_device(checkpoint.get('impressora') if checkpoint else None,current)
     return report
+
+def recuperacao_ultimo(_d):
+    return recuperacao_identidade(CON.journal.latest())
+
+def recuperacao_detalhe(d):
+    return recuperacao_identidade(CON.journal.detail(d.get('id')))
+
+def recuperacao_historico(d):
+    if not isinstance(d,dict) or set(d)-{'query','status','limit','cursor'}:
+        raise ValueError('Filtros desconhecidos.')
+    return CON.journal.history(**d)
 
 def laboratorio_recuperacao(d):
     if not isinstance(d,dict) or set(d)-{'cenario','mesa'}:
@@ -639,6 +649,10 @@ def laboratorio_recuperacao(d):
         RECOVERY_LAB_LOCK.release()
 
 GET['/api/recuperacao/ultimo']=recuperacao_ultimo
+POST['/api/recuperacao/historico']=recuperacao_historico
+POST['/api/recuperacao/detalhe']=recuperacao_detalhe
+POST['/api/recuperacao/verificar']=lambda d:CON.journal.verify(d.get('id'))
+GET['/api/recuperacao/armazenamento']=lambda d:CON.journal.storage()
 POST['/api/recuperacao/laboratorio']=laboratorio_recuperacao
 POST['/api/recuperacao/original']=lambda d:CON.journal.original(d.get('id'))
 GET["/api/teste/sintomas"] = lambda d: [{"id":k,"nome":v[0]} for k,v in teste_guiado.SYMPTOMS.items()]
