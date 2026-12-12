@@ -84,7 +84,11 @@ function connectorCore(){
  function generate(low,high,z,opts={}){
   const count=Number(opts.count??1),type=opts.type||'round';
   if(![1,2,4].includes(count))fail('Quantidade suportada: 1, 2 ou 4 conectores.');
-  if(count>1&&!['round','square','hex','taper'].includes(type))fail('Múltiplos conectores: escolha pino circular, quadrado, hexagonal ou cônico.');
+  const axial=['round','square','hex','taper'],mixed=type==='mixed';
+  if(mixed){
+   if(count===1||!Array.isArray(opts.profiles)||opts.profiles.length!==count||opts.profiles.some(p=>!p||!axial.includes(p.type)||![p.radius??0,p.depth??0].every(v=>Number.isFinite(v)&&v>=0&&v<=1000)))fail('Configuração mista exige dois ou quatro pinos axiais, com dimensões válidas.');
+  }else if(opts.profiles!=null)fail('Perfis individuais exigem o modo misto.');
+  if(count>1&&!mixed&&!axial.includes(type))fail('Múltiplos conectores: escolha pino circular, quadrado, hexagonal ou cônico.');
   const manual=opts.offsets!=null;
   if(manual&&(!Array.isArray(opts.offsets)||opts.offsets.length!==count||opts.offsets.some(p=>!Array.isArray(p)||p.length!==2||p.some(x=>!Number.isFinite(x)||Math.abs(x)>1e5))))fail('Informe um deslocamento X/Y finito para cada conector.');
   if(['dovetail_slide','t_slot_slide'].includes(type)){if(manual)fail('O trilho ocupa toda a seção; não aceita deslocamento manual.');return slide(low,high,z,opts);}
@@ -100,6 +104,10 @@ function connectorCore(){
   const chain=(i,j)=>{const p=[loop[i]];while(i!==j){i=(i+1)%m;p.push(loop[i]);}return p;};
   function space(poly,c=centroid(poly)){return {c,avail:Math.min(...poly.map((p,i)=>{const q=poly[(i+1)%poly.length];return cross(p,q,c)/Math.hypot(q[0]-p[0],q[1]-p[1]);}))};}
   let best=null;
+  const gap=Number(opts.gap??.25),wall=Number(opts.wall??1.6);
+  if(!Number.isFinite(gap)||!Number.isFinite(wall)||gap<.05||gap>1||wall<1)fail('Folga ou parede inválida.');
+  // Reserve the circumscribed female radius, including polygon clearance.
+  const requirement=p=>{const n=({round:32,square:4,hex:6,taper:32})[p.type];return Math.max(1,p.radius||1)+gap/Math.cos(Math.PI/n)+wall;};
   for(let step=0;step<16;step++){
    const indices=Array.from({length:count},(_,j)=>{const target=step*Math.PI/16+j*2*Math.PI/count;let k=0;for(let i=1;i<m;i++)if(diff(angle(loop[i]),target)<diff(angle(loop[k]),target))k=i;return k;});
    if(new Set(indices).size!==count)continue;
@@ -107,23 +115,24 @@ function connectorCore(){
    const cells=indices.map((i,j)=>{const p=chain(i,indices[(j+1)%count]);return count===4?[...p,mid]:p;});
    if(cells.some(p=>p.length<3||area(p)<=1e-6||p.some((v,i)=>cross(v,p[(i+1)%p.length],p[(i+2)%p.length])<-E)))continue;
    if(Math.abs(cells.reduce((sum,p)=>sum+area(p),0)-area(loop))>1e-5*Math.max(1,area(loop)))continue;
-   if(manual){
-    // One requested center per region. Explore all assignments (at most 4!).
-    const assign=(used,order,spaces)=>{if(order.length===count){const score=Math.min(...spaces.map(x=>x.avail));if(!best||score>best.score)best={cells:order.map(j=>cells[j]),spaces,score};return;}for(let j=0;j<count;j++)if(!used.has(j)){const p=space(cells[j],manualCenters[order.length]);if(p.avail<=0)continue;assign(new Set([...used,j]),[...order,j],[...spaces,p]);}};
+   if(manual||mixed){
+    // Match requested profiles to distinct regions; at most 4! assignments.
+    const assign=(used,order,spaces)=>{if(order.length===count){const score=Math.min(...spaces.map((x,i)=>x.avail-(mixed?requirement(opts.profiles[i]):0)));if(!best||score>best.score)best={cells:order.map(j=>cells[j]),spaces,score};return;}for(let j=0;j<count;j++)if(!used.has(j)){const p=space(cells[j],manual?manualCenters[order.length]:undefined);if(p.avail<=0||mixed&&p.avail<=requirement(opts.profiles[order.length]))continue;assign(new Set([...used,j]),[...order,j],[...spaces,p]);}};
     assign(new Set(),[],[]);
    }else{const spaces=cells.map(p=>space(p)),score=Math.min(...spaces.map(x=>x.avail));if(!best||score>best.score)best={cells,spaces,score};}
   }
   if(!best)fail(manual?'Posições manuais não cabem em regiões distintas; afaste os pontos ou use distribuição automática.':'Não foi possível dividir esta seção em regiões convexas para os conectores.');
-  const gap=Number(opts.gap??.25),wall=Number(opts.wall??1.6),radius=Number(opts.radius||Math.min(8,(best.score-wall-gap)*.65)),depth=Number(opts.depth||Math.min(8,radius*1.2));
+  const radius=mixed?0:Number(opts.radius||Math.min(8,(best.score-wall-gap)*.65)),depth=mixed?0:Number(opts.depth||Math.min(8,radius*1.2));
   const l=[...a.ts],h=[...b.ts],connectors=[];
   for(let i=0;i<count;i++){
    const cell=best.cells[i],c=best.spaces[i].c;
-   const result=build({...a,loop:cell},{...b,loop:cell},z,{...opts,radius,depth},c,true);
-   l.push(...result.lowerSurface);h.push(...result.upperSurface);connectors.push({center:result.center,radius,depth,gap,wall,type});
+   const individual=mixed?opts.profiles[i]:{type,radius,depth};
+   const result=build({...a,loop:cell},{...b,loop:cell},z,{...opts,...individual,radius:individual.radius??0,depth:individual.depth??0},c,true);
+   l.push(...result.lowerSurface);h.push(...result.upperSurface);connectors.push({center:result.center,radius:result.radius,depth:result.depth,gap,wall,type:individual.type});
   }
   // Audit the complete solids, including shared cap seams, not disconnected submeshes.
   const volumes=[audit(l),audit(h)];
-  return {baixo:new Float32Array(l.flat(2)),cima:new Float32Array(h.flat(2)),radius,depth,gap,wall,volumes,center:[...center,z],type,connectors,count,origin,manual};
+  return {baixo:new Float32Array(l.flat(2)),cima:new Float32Array(h.flat(2)),radius:mixed?Math.max(...connectors.map(c=>c.radius)):radius,depth:mixed?Math.max(...connectors.map(c=>c.depth)):depth,gap,wall,volumes,center:[...center,z],type,connectors,count,origin,manual,mixed};
  }
  function build(a,b,z,opts,cellCenter=null,surfacesOnly=false){
   const c=cellCenter||[0,1].map(j=>a.loop.reduce((s,p)=>s+p[j],0)/a.loop.length);
@@ -221,7 +230,7 @@ function connectorCore(){
   function cap(p,rev){const mid=[...c,p[0][2]];return p.map((v,i)=>rev?[mid,p[(i+1)%n],v]:[mid,v,p[(i+1)%n]]);}
   const shell=(rings,reverse)=>rings.slice(1).flatMap((q,i)=>loft(rings[i],q,reverse));
   const lowerSurface=[...annulus(a.loop,maleRings[0],false),...shell(maleRings,false),...cap(maleRings.at(-1),false)],upperSurface=[...annulus(b.loop,femaleRings[0],true),...shell(femaleRings,true),...cap(femaleRings.at(-1),true)];
-  if(surfacesOnly)return {lowerSurface,upperSurface,center:[...c,z]};
+  if(surfacesOnly)return {lowerSurface,upperSurface,center:[...c,z],radius:r,depth};
   const l=[...a.ts,...lowerSurface],h=[...b.ts,...upperSurface];
   const volumes=[audit(l),audit(h)];
   return {baixo:new Float32Array(l.flat(2)),cima:new Float32Array(h.flat(2)),radius:r,depth,gap,wall,volumes,center:[...c,z],type,snap:snapInfo,thread:threadInfo,bayonet:bayonetInfo,maleProfile:thread||bayonet?null:mp,femaleProfile:thread||bayonet?null:fp,...(thread||bayonet?{protectionRadius:Math.hypot(r+(threadInfo||bayonetInfo).radialAllowance+wall,depth+gap+wall)}:{})};
