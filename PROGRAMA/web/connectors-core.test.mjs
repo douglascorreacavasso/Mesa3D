@@ -130,3 +130,26 @@ test('existing rejects invalid coordinates',()=>{const b=prism(0,15);b[0]=NaN;as
 test('existing rejects angled face',()=>{const b=prism(0,15);for(let i=0;i<b.length;i+=3)b[i+2]+=b[i]*.1;assert.throws(()=>connectExistingParts(prism(-15,0),b));});
 test('existing rejects reversed winding',()=>{const b=prism(0,15);for(let i=0;i<b.length;i+=9)for(let k=0;k<3;k++){const x=b[i+3+k];b[i+3+k]=b[i+6+k];b[i+6+k]=x;}assert.throws(()=>connectExistingParts(prism(-15,0),b));});
 test('existing rejects unsupported multiple thread',()=>assert.throws(()=>connectExistingParts(prism(-15,0),prism(0,15),{type:'thread',count:2})));
+
+for(const type of ['round','square','hex','taper'])for(const offsets of [[[3,-4]],[[-10,0],[10,0]],[[-10,-10],[10,-10],[10,10],[-10,10]]])for(const z of [10,20,30])test('manual '+type+' '+offsets.length+' z '+z,()=>{
+ const raw=cut(prism(),z),r=generate(raw.baixo,raw.cima,z,{type,count:offsets.length,offsets,radius:2,depth:4});
+ assert.ok(r.manual);assert.deepEqual(r.origin,[0,0]);const cs=r.connectors??[r];assert.equal(cs.length,offsets.length);
+ for(const [i,c] of cs.entries())assert.ok(c.center.slice(0,2).every((v,j)=>Math.abs(v-offsets[i][j])<1e-6));
+ auditConnectorMesh(triangles(r.baixo));auditConnectorMesh(triangles(r.cima));
+});
+for(const type of ['snap_release','snap_retained','snap_oneway','thread','bayonet'])test('manual single '+type,()=>{
+ const r=generate(prism(-15,0),prism(0,15),0,{type,offsets:[[3,-4]],radius:6,depth:8});
+ assert.deepEqual(r.center,[3,-4,0]);auditConnectorMesh(triangles(r.baixo));auditConnectorMesh(triangles(r.cima));
+});
+test('manual translated existing pair',()=>{
+ const a=prism(-15,0),b=prism(0,15);
+ for(let i=0;i<a.length;i++){a[i]+=[50,70,0][i%3];b[i]+=[10,20,5][i%3];}
+ const r=connectExistingParts(a,b,{offsets:[[3,-4]],radius:3,depth:4});
+ assert.deepEqual(r.origin,[50,70]);assert.deepEqual(r.center,[53,66,0]);assert.deepEqual(r.shift,[40,50,-5]);
+});
+for(const opts of [{offsets:[[NaN,0]]},{offsets:[[0]]},{offsets:[[0,0],[1,1]]},{offsets:[[100,0]]},{offsets:[[19,0]],radius:3},{count:2,offsets:[[0,0],[0,0]]},{count:2,offsets:[[0,0],[.1,.1]],radius:2},{type:'dovetail_slide',offsets:[[0,0]]},{type:'t_slot_slide',offsets:[[0,0]]},{count:4,offsets:[[-10,-10],[10,-10],[10,10],[-10,10]],radius:15}])test('manual rejects '+JSON.stringify(opts),()=>assert.throws(()=>generate(prism(-15,0),prism(0,15),0,opts)));
+test('manual reuses automatic centers in identical mesh',()=>{
+ const a=prism(-15,0,true),b=prism(0,15,true),r=generate(a,b,0,{count:4});
+ const q=generate(a,b,0,{count:4,offsets:r.connectors.map(c=>c.center.slice(0,2)),radius:r.radius,depth:r.depth});
+ assert.deepEqual(q.connectors.map(c=>c.center),r.connectors.map(c=>c.center));
+});
