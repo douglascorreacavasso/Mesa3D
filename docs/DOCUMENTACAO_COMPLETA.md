@@ -2,6 +2,20 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Rosca helicoidal — quinta etapa experimental (12/12/2026)
+
+A biblioteca passa de oito para nove perfis com **Rosca helicoidal — giro**. Na bancada, selecione uma peça com seção de corte convexa, mantenha ambas as metades e abra Cortar + conectores. Selecione Rosca helicoidal, defina diâmetro, profundidade, folga, parede mínima e passo (0 = proposta automática; manual de 1,5 a 6 mm). Calcule e verifique; aplique somente após a auditoria. A montagem de referência fica no mapa; o usuário deve verificar se há espaço para girar toda a peça e imprimir amostras antes do modelo definitivo.
+
+Implementação: hélice direita de uma entrada, perfil radial triangular não padronizado, 64 amostras angulares e pelo menos 32 subdivisões axiais por volta. A cavidade acompanha a fase helicoidal e recebe margem radial para folga e discretização; o início de inserção do macho tem alívio progressivo. Profundidade mínima de 1,5 passos geométricos (a ponta aliviada reduz o comprimento efetivamente engatado). A auditoria verifica a geometria de cada sólido e o volume, e rejeita dimensões incompatíveis, parede insuficiente e excesso de tesselação. O mapa preserva o tipo de conector e a região de proteção. Não há padrão ISO, certificação mecânica, simulação contínua de inserção ou garantia de intercambialidade. O passo e a folga são parâmetros de projeto, não medidas homologadas.
+
+**Modo aula — exercício:** use um prisma sólido com seção 40 × 40 mm e altura 40 mm. Escolha corte a 20 mm, diâmetro 16 mm, profundidade 7 mm, passo 3 mm e folga 0,25 mm; calcule, aplique, observe o macho e a fêmea e abra o mapa. Compare com um pino circular e explique por que a geometria helicoidal exige avanço axial combinado com giro. Ctrl+Z desfaz o corte. O exemplo é geométrico, não recomendação de resistência nem prova de impressão. Revise orientação, suportes e compatibilidade do filamento.
+
+**Relatório:** 38 verificações novas (27 combinações de corte, passo e folga; 8 rejeições; 1 passo automático; 1 mudança de fase helicoidal; 1 persistência). 190 verificações anteriores reaplicadas; total 228 aprovadas, zero falhas no conjunto executado. Ambiente JavaScript com assert equivalente ao Node, recorte real com tampas omitidas no teste; análise sintática de app.js. Não testado: WebGL em navegador real, inserção física, fatiador real, instaladores Windows/Linux/macOS, desempenho em malhas grandes. Reproduzir com `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs`. A avaliação não equivale a homologação geral.
+
+Pendências desta etapa: baioneta, clique irreversível, múltiplos conectores, edição de faces já cortadas, trilhos em malhas arbitrárias, ensaio de montagem e distribuição recompilada. Os instaladores anteriores continuam identificados como anteriores no portal.
+
+---
+
 ## Trilhos laterais — quarta etapa experimental (11/12/2026)
 
 A biblioteca passa de seis para oito perfis: **Cauda de andorinha — trilho lateral** e **Trilho em T — deslizante**, além dos seis anteriores. Na bancada: adicione um cubo ou importe um prisma retangular sólido → selecione Cortar → mantenha as duas partes → Cortar + conectores → selecione o perfil → eixo X ou Y → largura máxima (0 = proposta automática), profundidade, folga e parede → Calcular e verificar → Aplicar. A cavidade é aberta nas duas extremidades, com seção transversal constante; o macho entra lateralmente sem deformação intencional. A garganta é mais estreita que a cabeça, dificultando a separação normal ao plano; não há batente longitudinal. Verifique espaço de montagem e faça amostras físicas de tolerância.
