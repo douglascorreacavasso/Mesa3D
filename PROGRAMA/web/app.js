@@ -12,6 +12,7 @@ import * as RI from './regioes-ui.js';
 import {fitFactor,nextIndex,zoomDistance,referenceFactor,scaleAssembly} from './manip-core.mjs';
 import {openRepair} from './mesh-repair-ui.mjs';
 import {generateConnectors} from './connectors-core.mjs';
+import {validAssembly,classifyLink,assemblyReport} from './assembly-core.mjs';
 
 const SIM_MARK = "; MESA3D_SIMULACAO_NAO_IMPRIMIR";
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -161,17 +162,18 @@ function adicionarObjeto(geo, nome, onde) {
   return { obj, m, centro };
 }
 function snapshot() {
-  return S.objetos.map(o => ({ id: o.id, nome: o.nome, geo: o.geo, info: o.info, inst: o.inst.map(m => ({ p: m.position.toArray(), q: m.quaternion.toArray(), s: m.scale.toArray() })) }));
+  return S.objetos.map(o => ({ id: o.id, nome: o.nome, geo: o.geo, info: o.info, assembly:validAssembly(o.assembly), inst: o.inst.map(m => ({ p: m.position.toArray(), q: m.quaternion.toArray(), s: m.scale.toArray() })) }));
 }
 function guardar() { S.desfazer.push(snapshot()); if (S.desfazer.length > 60) S.desfazer.shift(); S.refazer = []; }
 function restaurar(snap) {
   grupoObjetos.clear();
   S.objetos = snap.map(o => {
-    const obj = { id: o.id, nome: o.nome, geo: o.geo, info: o.info, inst: [] };
+    const obj = { id: o.id, nome: o.nome, geo: o.geo, info: o.info, assembly:validAssembly(o.assembly), inst: [] };
     for (const t of o.inst) { const m = novoMesh(obj); m.position.fromArray(t.p); m.quaternion.fromArray(t.q); m.scale.fromArray(t.s); obj.inst.push(m); }
     return obj;
   });
   S.sel3d = null;
+  S.proxId=Math.max(S.proxId, ...S.objetos.map(o=>o.id+1),1);
   mudouCena();
 }
 function mudouCena() {
@@ -387,6 +389,7 @@ function excluirPartes(){
  ms.forEach((m,i)=>{const l=document.createElement('label');l.className='chk';const inp=document.createElement('input');inp.type='checkbox';inp.value=i;l.append(inp,document.createTextNode(' '+m.userData.obj.nome+' · instância '+(m.userData.obj.inst.indexOf(m)+1)));c.querySelector('#partsList').append(l,document.createElement('br'));});
  c.querySelector('#partsDelete').onclick=()=>{const selected=[...c.querySelectorAll('input:checked')].map(x=>ms[+x.value]).filter(m=>todosMeshes().includes(m));if(!selected.length)return aviso('Marque as partes.');guardar();for(const m of selected){const o=m.userData.obj;o.inst=o.inst.filter(x=>x!==m);grupoObjetos.remove(m);}S.objetos=S.objetos.filter(o=>o.inst.length);if(selected.includes(S.sel3d))S.sel3d=null;mudouCena();fecharJanela();aviso(`${selected.length} parte(s) excluída(s).`);};
 }
+tools.assembly=abrirMontagem;
 tools.referenceScale=escalaReferencia;tools.deleteParts=excluirPartes;tools.universalTests=()=>abrirTestesUniversais();
 $('#btReferenceScale').onclick=escalaReferencia;$('#btDeleteParts').onclick=excluirPartes;
 for(const b of $$('[data-tool]'))b.onclick=()=>{try{if(S.aba!=='preparar')trocarAba('preparar');tools[b.dataset.tool]();}catch(e){aviso(e.message,true);}};
@@ -600,9 +603,54 @@ function planoCorte() {
   planoMostrado.position.set(c.x, c.y, +inp.value);
   grupoGizmo.add(planoMostrado); pedir();
 }
+function abrirMontagem(){
+  let groups;
+  try{groups=assemblyReport(S.objetos.map(o=>({name:o.nome,assembly:o.assembly,copies:o.inst.length})));}catch(e){return aviso(e.message,true);}
+  if(!groups.length)return aviso('Crie um par em Cortar + conectores para iniciar o mapa de montagem.');
+  let dispose=()=>{};
+  const c=janela('Mapa de montagem 3D',`<label>Montagem <select id="amGroup"></select></label><p id="amWarning" class="nota"></p><div style="height:300px;min-width:0;background:#0b2030"><canvas id="amCanvas" style="width:100%;height:100%;display:block"></canvas></div><label>Vista explodida <input id="amExplode" type="range" min="0" max="100" value="0"></label><div class="botoes"><button id="amFit">Enquadrar</button><button id="amExport">Exportar mapa JSON</button></div><h4>Peças e conexões</h4><div id="amList"></div><p class="nota">Vista de referência da montagem na posição original dos cortes. Não altera a disposição de impressão. Cópias, mudanças de escala e reparos posteriores não são homologados pelo mapa.</p>`,()=>dispose());
+  const sel=c.querySelector('#amGroup'),slide=c.querySelector('#amExplode'),list=c.querySelector('#amList'),warn=c.querySelector('#amWarning'),cv=c.querySelector('#amCanvas');
+  for(const g of groups){const opt=document.createElement('option');opt.value=g.id;opt.textContent=g.id+' · '+g.parts.length+' peças';sel.append(opt);}
+  if(S.sel3d?.userData.obj.assembly)sel.value=S.sel3d.userData.obj.assembly.group;
+  let rr,cam,ctl,sc,parts=[],materials=[],center=new THREE.Vector3(),size=1,observer;
+  function render(){if(rr&&sc)rr.render(sc,cam);}
+  function fit(){if(!cam)return;const d=Math.max(30,size*(1.8+Number(slide.value)/70));cam.position.copy(center).add(new THREE.Vector3(1,-1,.8).normalize().multiplyScalar(d));ctl.target.copy(center);cam.near=Math.max(.01,d/10000);cam.far=d*20;cam.updateProjectionMatrix();ctl.update();render();}
+  function explode(){const t=Number(slide.value)/100;for(const p of parts){const offset=p.center.clone().sub(center);if(offset.lengthSq()<1e-9)offset.set(0,0,1);offset.normalize().multiplyScalar(t*size*.55);p.mesh.matrix.copy(p.base);p.mesh.matrix.setPosition(new THREE.Vector3().setFromMatrixPosition(p.base).add(offset));p.mesh.matrixWorldNeedsUpdate=true;}render();}
+  function refresh(){
+    const g=groups.find(x=>x.id===sel.value);if(!g)return;
+    list.replaceChildren();const append=t=>{const p=document.createElement('p');p.textContent=t;list.append(p);};
+    for(const p of g.parts)append(p.id+' — '+p.name+(p.copies>1?' (cópias: '+p.copies+')':''));
+    for(const l of g.links)append(l.id+' · '+l.ends.map(e=>e.part+' '+(e.side==='male'?'macho':'fêmea')).join(' ↔ ')+' · '+(l.complete?'par presente':'conexão incompleta'));
+    const objs=S.objetos.filter(o=>o.assembly?.group===g.id);
+    const changed=objs.some(o=>o.inst.length!==1||o.inst.some(m=>m.scale.toArray().some(x=>Math.abs(x-1)>1e-5)));
+    warn.textContent=(g.links.some(l=>!l.complete)?'Atenção: conexão sem par. ':'')+(changed?'Há cópias ou escala alterada; a vista usa as dimensões de corte. ':'');
+    if(!rr)return;
+    for(const p of parts)sc.remove(p.mesh);materials.forEach(m=>m.dispose());parts=[];materials=[];
+    const box=new THREE.Box3();
+    for(const [i,o] of objs.entries()){
+      const material=new THREE.MeshLambertMaterial({color:new THREE.Color().setHSL((i*.19+.52)%1,.78,.52),side:THREE.DoubleSide});materials.push(material);
+      const mesh=new THREE.Mesh(o.geo,material);const base=new THREE.Matrix4().fromArray(o.assembly.matrix);mesh.matrixAutoUpdate=false;mesh.matrix.copy(base);mesh.matrixWorldNeedsUpdate=true;sc.add(mesh);mesh.updateMatrixWorld(true);
+      const b=new THREE.Box3().setFromObject(mesh,true);box.union(b);parts.push({mesh,base,center:b.getCenter(new THREE.Vector3())});
+    }
+    if(!box.isEmpty()){box.getCenter(center);size=Math.max(1,box.getSize(new THREE.Vector3()).length());}
+    explode();fit();
+  }
+  try{
+    rr=new THREE.WebGLRenderer({canvas:cv,antialias:true});rr.setPixelRatio(Math.min(2,devicePixelRatio));rr.setClearColor(0x0b2030);
+    sc=new THREE.Scene();sc.add(new THREE.HemisphereLight(0xffffff,0x304050,2));const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(1,-1,2);sc.add(light);
+    cam=new THREE.PerspectiveCamera(45,1,.1,10000);cam.up.set(0,0,1);ctl=new OrbitControls(cam,cv);ctl.addEventListener('change',render);
+    const resize=()=>{const w=cv.clientWidth,h=cv.clientHeight;if(w&&h){rr.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();render();}};
+    observer=new ResizeObserver(resize);observer.observe(cv);resize();
+    dispose=()=>{observer.disconnect();ctl.dispose();materials.forEach(m=>m.dispose());rr.dispose();rr.forceContextLoss();rr=null;};
+  }catch(e){warn.textContent='Prévia 3D indisponível; mapa textual preservado.';if(rr){rr.dispose();rr=null;}}
+  sel.onchange=refresh;slide.oninput=explode;c.querySelector('#amFit').onclick=fit;
+  c.querySelector('#amExport').onclick=()=>{const g=groups.find(x=>x.id===sel.value);const data={schema:1,...g,transforms:S.objetos.filter(o=>o.assembly?.group===g.id).map(o=>o.assembly)};const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='mesa3d-montagem-'+g.id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+  refresh();if(!rr)warn.textContent+=' Prévia 3D indisponível neste ambiente; mapa textual disponível.';
+}
 function abrirConectoresCorte() {
   const m=S.sel3d;
   if(!m)return aviso('Escolha o objeto para cortar.',true);
+  if(m.userData.obj.inst.length!==1)return aviso('Separe as cópias antes de registrar um corte de montagem.',true);
   if(!$('#gzCima').checked||!$('#gzBaixo').checked)return aviso('Conserve as duas partes para gerar um par de conectores.',true);
   const z=+$('#gzCorteN').value,b=caixaMundo(m);
   if(!(z>b.min.z+.05&&z<b.max.z-.05))return aviso('Escolha uma altura dentro da peça.',true);
@@ -627,7 +675,8 @@ function abrirConectoresCorte() {
       const result=generateConnectors(raw.baixo,raw.cima,z,{type:get('cxTipo').value,radius:diam/2,depth,gap,wall});
       const low=MA.soldar(result.baixo),high=MA.soldar(result.cima);
       for(const g of [low,high]){const i=MA.info(g);if(i.abertas||i.demais||i.partes!==1||!(i.volume>0))throw Error('A malha indexada não passou na auditoria; nada alterado.');}
-      prepared={m,z,result,low,high,virar:$('#gzVirar').checked};
+      planAssemblyCut(m,z);
+      prepared={m,z,result,low,high,type:get('cxTipo').value,virar:$('#gzVirar').checked};
       status.textContent='Malhas fechadas. Diâmetro circunscrito '+fmt(2*result.radius)+' mm · profundidade '+fmt(result.depth)+' mm · folga '+fmt(result.gap)+' mm. Confira o encaixe físico com uma amostra.';
       apply.disabled=false;
     }catch(e){status.textContent=e.message;}
@@ -637,27 +686,48 @@ function abrirConectoresCorte() {
   apply.onclick=()=>{if(!prepared)return;try{if(S.sel3d!==m||!todosMeshes().includes(m))throw Error('Seleção alterada.');cortar(prepared);fecharJanela();}catch(e){status.textContent=e.message;}};
   calculate();
 }
+function planAssemblyCut(m,z){
+  m.updateMatrixWorld(true);
+  const a=validAssembly(m.userData.obj.assembly), w=m.matrixWorld.clone(), previous=a?new THREE.Matrix4().fromArray(a.matrix):w.clone();
+  if(a&&m.userData.obj.inst.length!==1)throw Error('A montagem não pode ser cortada com instâncias duplicadas.');
+  if(a&&m.scale.toArray().some(x=>Math.abs(x-1)>1e-5))throw Error('Restaure a escala da parte para 100% antes de outro corte de montagem.');
+  const localToOriginal=a?previous.multiply(w.clone().invert()):new THREE.Matrix4();
+  const links={low:[],high:[]};
+  for(const l of a?.links||[]){
+    const p=new THREE.Vector3(...l.anchor).applyMatrix4(w),radius=l.radius*Math.max(...m.scale.toArray().map(Math.abs));
+    links[classifyLink(p.z,radius,z)].push({...l,anchor:p.toArray(),radius});
+  }
+  return {group:a?.group||'G'+S.proxId,localToOriginal,links};
+}
 function cortar(conector=null) {
   const m = S.sel3d; if (!m) return aviso('Escolha o objeto para cortar.');
   const z = conector?conector.z:+$('#gzCorteN').value, b = caixaMundo(m);
   if (!(z > b.min.z + 0.05 && z < b.max.z - 0.05)) return aviso('A altura do corte tem de ficar dentro da peça.', true);
   const r = conector?conector.result:MA.cortarZ(MA.triangulosNoMundo(m), z);
   const o = m.userData.obj, novos = [], pair='J'+S.proxId;
+  let plan=null;
+  try{if(conector||o.assembly)plan=planAssemblyCut(m,z);}catch(e){aviso(e.message,true);return;}
+  if(plan&&!conector&&(!$('#gzCima').checked||!$('#gzBaixo').checked))return aviso('Conserve as duas partes da montagem; exclua depois se necessário.',true);
   guardar();
-  const fazer = (arr, nome, virar, verified=null) => {
+  const fazer = (arr, nome, virar, verified=null, side=null) => {
     if (!arr.length) return;
     const g = verified||MA.soldar(arr); g.computeBoundingBox(); const c = new THREE.Vector3(); g.boundingBox.getCenter(c);
     const nr = adicionarObjeto(g, nome, c);
     nr.m.position.copy(c);
     if (virar) nr.m.rotation.x = Math.PI;
     assentar(nr.m); novos.push(nr.m);
+    if(plan){
+      const links=plan.links[side].map(l=>({...l,anchor:new THREE.Vector3(...l.anchor).sub(c).toArray()}));
+      if(conector){const t=conector.result;links.push({id:pair,side:side==='low'?'male':'female',type:conector.type,anchor:new THREE.Vector3(...t.center).sub(c).toArray(),radius:Math.hypot(t.radius+t.gap*2+t.wall,t.depth+t.gap+t.wall)});}
+      nr.obj.assembly=validAssembly({version:1,group:plan.group,part:'P'+nr.obj.id,matrix:plan.localToOriginal.clone().multiply(new THREE.Matrix4().makeTranslation(c.x,c.y,c.z)).toArray(),links});
+    }
   };
   if (conector) {
-    fazer(r.baixo,o.nome+' · '+pair+'-A macho',false,conector.low);
-    fazer(r.cima,o.nome+' · '+pair+'-B fêmea',conector.virar,conector.high);
+    fazer(r.baixo,o.nome+' · '+pair+'-A macho',false,conector.low,'low');
+    fazer(r.cima,o.nome+' · '+pair+'-B fêmea',conector.virar,conector.high,'high');
   } else {
-    if ($('#gzCima').checked) fazer(r.cima, o.nome + ' (cima)', $('#gzVirar').checked);
-    if ($('#gzBaixo').checked) fazer(r.baixo, o.nome + ' (baixo)', false);
+    if ($('#gzCima').checked) fazer(r.cima, o.nome + ' (cima)', $('#gzVirar').checked,null,'high');
+    if ($('#gzBaixo').checked) fazer(r.baixo, o.nome + ' (baixo)', false,null,'low');
   }
   if (o.inst.length > 1) { o.inst = o.inst.filter(x => x !== m); grupoObjetos.remove(m); } else removerObjeto(o);
   S.sel3d = null;
@@ -1380,13 +1450,13 @@ iniciar();
 window.IMP3D = { S, abrirArquivos, fatiar, trocarAba, escolherGizmo, ACOES, EXTRAS, mostrarGcode, GC, camera, controles, pedir, selecionar, todosMeshes };
 
 // V3.0A: checkpoints on disk, explicit save/restore. No physical machine state.
-const encSession=()=>({schema:1,objetos:snapshot().map(o=>({id:o.id,nome:o.nome,pos:MA.b64(new Float32Array(o.geo.attributes.position.array)),ix:MA.b64(new Uint32Array(o.geo.index.array)),inst:o.inst}))});
+const encSession=()=>({schema:1,objetos:snapshot().map(o=>({id:o.id,nome:o.nome,pos:MA.b64(new Float32Array(o.geo.attributes.position.array)),ix:MA.b64(new Uint32Array(o.geo.index.array)),inst:o.inst,assembly:o.assembly}))});
 const typed=(s,T)=>new T(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer);
 async function restoreSession(route){
  if(S.objetos.length&&!confirm('Substituir a bancada atual pelo ponto de recuperação?'))return;
  const d=await api(route);if(!d.salvo)throw new Error('Nenhum ponto salvo.');
- const snap=d.objetos.map(o=>{const p=typed(o.pos,Float32Array),ix=typed(o.ix,Uint32Array);if(!p.length||p.length%3||ix.length%3||p.some(x=>!Number.isFinite(x))||ix.some(i=>i>=p.length/3)||!o.inst.every(t=>[t.p,t.q,t.s].every((a,i)=>Array.isArray(a)&&a.length===(i===1?4:3)&&a.every(Number.isFinite))))throw new Error('Geometria ou transformação inválida.');const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(p,3));geo.setIndex(new THREE.BufferAttribute(ix,1));geo.computeVertexNormals();return {id:o.id,nome:o.nome,geo,info:null,inst:o.inst};});
- guardar();restaurar(snap);S.proxId=Math.max(0,...snap.map(o=>o.id))+1;aviso('Bancada recuperada.');
+ const snap=d.objetos.map(o=>{const p=typed(o.pos,Float32Array),ix=typed(o.ix,Uint32Array);if(!p.length||p.length%3||ix.length%3||p.some(x=>!Number.isFinite(x))||ix.some(i=>i>=p.length/3)||!o.inst.every(t=>[t.p,t.q,t.s].every((a,i)=>Array.isArray(a)&&a.length===(i===1?4:3)&&a.every(Number.isFinite))))throw new Error('Geometria ou transformação inválida.');const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(p,3));geo.setIndex(new THREE.BufferAttribute(ix,1));geo.computeVertexNormals();return {id:o.id,nome:o.nome,geo,info:null,inst:o.inst,assembly:validAssembly(o.assembly)};});
+ guardar();restaurar(snap);S.proxId=Math.max(S.proxId,...snap.map(o=>o.id+1),1);aviso('Bancada recuperada.');
 }
 for(const [id,fn] of [['saveSession',async()=>{await api('/api/sessao',encSession());aviso('Ponto de recuperação salvo no computador.');}],['restoreSession',()=>restoreSession('/api/sessao')],['previousSession',()=>restoreSession('/api/sessao/anterior')]]){document.getElementById(id).onclick=async()=>{try{await fn()}catch(e){aviso(e.message,true)}};}
 if(window.MESA_PREVIEW){for(const id of ['saveSession','restoreSession','previousSession','managerLink'])document.getElementById(id).hidden=true;}
