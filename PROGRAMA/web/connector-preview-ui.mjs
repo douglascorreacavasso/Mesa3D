@@ -34,7 +34,7 @@ export function mountConnectorPreview(root,{onMove}){
  const end=e=>{if(drag===e.pointerId){drag=null;}};svg.addEventListener('pointerup',end);svg.addEventListener('pointercancel',end);svg.addEventListener('lostpointercapture',end);
  active.addEventListener('change',e=>{selected=Math.max(0,Math.min(Number(e.target.value)||0,Math.max(0,markers.length-1)));paint();});
  function render(){if(rr&&scene&&cam)rr.render(scene,cam);}
- function clear(){for(const m of meshes)scene?.remove(m);for(const m of materials)m.dispose();meshes=[];materials=[];render();}
+ function clear(){const hadMeshes=meshes.length>0;for(const m of meshes)scene?.remove(m);for(const m of materials)m.dispose();meshes=[];materials=[];if(hadMeshes)try{render();}catch(e){/* renderer may have lost its context */}}
  function resize(){if(!rr)return;const w=cv.clientWidth,h=cv.clientHeight;if(w>0&&h>0){rr.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();render();}}
  function fit(){if(!cam||!meshes.length)return;const d=Math.max(10,frameSize*1.65);cam.position.copy(center).add(new THREE.Vector3(1,-1,.8).normalize().multiplyScalar(d));ctl.target.copy(center);cam.near=Math.max(.01,d/10000);cam.far=d*20;cam.updateProjectionMatrix();ctl.update();render();}
  function separate(){if(meshes.length!==2)return;const offset=Number(separation.value)/100*size*.55;meshes[0].position.z=-offset/2;meshes[1].position.z=offset/2;render();}
@@ -45,12 +45,12 @@ export function mountConnectorPreview(root,{onMove}){
  }
  function showMeshes(low,high){
   clear();if(!init())return;
-  const box=new THREE.Box3();for(const [i,g] of [low,high].entries()){
+  try{const box=new THREE.Box3();for(const [i,g] of [low,high].entries()){
    const mat=new THREE.MeshLambertMaterial({color:i?0x38ff9c:0x20c9ff,side:THREE.DoubleSide});materials.push(mat);
    const mesh=new THREE.Mesh(g,mat);scene.add(mesh);mesh.updateMatrixWorld(true);box.union(new THREE.Box3().setFromObject(mesh,true));meshes.push(mesh);
   }
   box.getCenter(center);size=Math.max(1,box.getSize(new THREE.Vector3()).length());frameSize=size*1.6;separate();fit();
-  note.textContent='Malhas reais calculadas: macho em ciano, fêmea em verde. Vista explodida ilustrativa; não comprova ausência de colisão durante a montagem.';
+  note.textContent='Malhas reais calculadas: macho em ciano, fêmea em verde. Vista explodida ilustrativa; não comprova ausência de colisão durante a montagem.';}catch(e){disposeRenderer();note.textContent='Não foi possível renderizar a prévia 3D. A auditoria das malhas e o editor 2D continuam disponíveis.';}
  }
  function invalidate(){clear();note.textContent='Prévia 3D desatualizada. Calcule novamente para visualizar as malhas reais.';}
  function disposeRenderer(){observer?.disconnect();ctl?.dispose();clear();if(rr){rr.dispose();rr.forceContextLoss();}rr=null;scene=null;cam=null;ctl=null;observer=null;}
