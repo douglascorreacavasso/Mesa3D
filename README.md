@@ -135,3 +135,7 @@ Conecte peças independentes ou membros de grupos distintos, mantendo os víncul
 ## Incremento — trajetórias nominais de montagem
 
 Prévia cinemática dos onze modelos e perfis mistos, com reprodução, pausa e controle de progresso. Não certifica colisões nem deformação. 962 verificações específicas aprovadas em JavaScript; navegador, impressão e instaladores ainda não homologados. Veja o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — reconhecimento aprimorado de faces inclinadas
+
+A busca prioriza direções opostas com áreas semelhantes nas duas peças, favorecendo faces menores correspondentes. Seleção explícita e modo manual preservados. Sete novos cenários com 28 gerações de encaixes básicos; 969 casos aprovados em JavaScript adaptado. Corrigido zero assinado na trajetória da baioneta. Navegador, impressão e instaladores ainda não homologados. Veja o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
