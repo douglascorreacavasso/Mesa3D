@@ -26,7 +26,63 @@ function connectorCore(){
   if([...ed.values()].some(([n,d])=>n!==2||d!==0)||!(vol>0))fail('Malha resultante não fechada/orientada; nenhuma alteração aplicada.');
   return vol;
  }
+ function slide(low,high,z,opts){
+  const type=opts.type,axis=opts.axis??'y',gap=Number(opts.gap??.25),wall=Number(opts.wall??1.6);
+  if(!['x','y'].includes(axis)||![z,gap,wall].every(Number.isFinite)||gap<.05||gap>1||wall<1)fail('Parâmetros do trilho inválidos.');
+  // Rotate around Z so all rails can be built along local Y, preserving orientation.
+  const rotate=(v,back=false)=>axis==='y'?v:back?[v[1],-v[0],v[2]]:[-v[1],v[0],v[2]];
+  const transform=input=>{if(input.length%9||input.length>1800000)fail('Malha inválida.');const out=new Float64Array(input.length);for(let i=0;i<input.length;i+=3)out.set(rotate([input[i],input[i+1],input[i+2]]),i);return out;};
+  const a=sides(transform(low),z),b=sides(transform(high),z),tol=1e-4;
+  // Refuse anything other than a verified solid rectangular prism. Never replace arbitrary shapes by their bounding box.
+  function box(part,lower){
+   const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+   for(const t of part.ts)for(const v of t)for(let j=0;j<3;j++){min[j]=Math.min(min[j],v[j]);max[j]=Math.max(max[j],v[j]);}
+   const size=max.map((v,j)=>v-min[j]);if(size.some(v=>v<=tol)||Math.abs((lower?max[2]:min[2])-z)>tol)fail('Trilho exige dois prismas retangulares sólidos.');
+   const cutface=lower?5:4,areas=Array(6).fill(0);
+   for(const t of part.ts){
+    let face=-1;for(let j=0;j<3;j++)for(let k=0;k<2;k++)if(t.every(v=>Math.abs(v[j]-(k?max:min)[j])<tol)){if(face!==-1)fail('Face degenerada no prisma.');face=2*j+k;}
+    if(face<0||face===cutface)fail('Trilho aceita somente prismas retangulares sem detalhes, furos ou inclinação.');
+    const [p,q,r]=t,u=q.map((x,i)=>x-p[i]),v=r.map((x,i)=>x-p[i]),n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],j=face>>1;
+    if(n[j]*(face%2?1:-1)<=0)fail('Face invertida ou degenerada no prisma.');areas[face]+=Math.abs(n[j])/2;
+   }
+   for(let f=0;f<6;f++){if(f===cutface)continue;const j=f>>1,target=size[(j+1)%3]*size[(j+2)%3];if(Math.abs(areas[f]-target)>Math.max(tol,target*1e-5))fail('Superfície do prisma incompleta ou sobreposta.');}
+   const mid=[(min[0]+max[0])/2,(min[1]+max[1])/2,z],loop=part.loop;
+   if(Math.abs(area(loop)-size[0]*size[1])>Math.max(tol,size[0]*size[1]*1e-5))fail('Seção não retangular.');
+   const cap=loop.map((p,i)=>lower?[mid,p,loop[(i+1)%loop.length]]:[mid,loop[(i+1)%loop.length],p]);
+   const vol=audit([...part.ts,...cap]),expected=size.reduce((x,y)=>x*y,1);
+   if(Math.abs(vol-expected)>Math.max(tol,expected*1e-5))fail('Volume do prisma inconsistente.');
+   return {min,max,size};
+  }
+  const A=box(a,true),B=box(b,false);
+  if([0,1].some(j=>Math.abs(A.min[j]-B.min[j])>tol||Math.abs(A.max[j]-B.max[j])>tol))fail('As faces dos prismas não coincidem.');
+  const [x0,y0,z0]=A.min,[x1,y1]=A.max,z1=B.max[2],cx=(x0+x1)/2;
+  const r=Number(opts.radius||Math.min(8,(A.size[0]/2-wall-gap*2)*.65)),depth=Number(opts.depth||Math.min(6,r*.85,B.size[2]-wall-gap-.01));
+  if(![r,depth].every(Number.isFinite)||r<2||depth<2||A.size[2]<wall||depth+gap+wall>=B.size[2]||A.size[1]<2*wall)fail('Dimensões ou espessura insuficientes para o trilho.');
+  const neck=r*.65,shoulder=depth*.48,delta=gap*Math.hypot(1,(r-neck)/depth);
+  const mp=type==='dovetail_slide'?[[0,neck],[depth,r]]:[[0,neck],[shoulder,neck],[shoulder,r],[depth,r]];
+  const fp=type==='dovetail_slide'?[[0,neck+delta],[depth,r+delta],[depth+gap,r+delta]]:[[0,neck+gap],[shoulder-gap,neck+gap],[shoulder-gap,r+gap],[depth+gap,r+gap]];
+  const wide=Math.max(...fp.map(p=>p[1])),mouth=fp[0][1];
+  if(wide+wall>=A.size[0]/2||neck<wall/2||r-mouth<.2||type==='t_slot_slide'&&shoulder-gap<wall/2)fail('Parede, garganta ou retenção insuficiente; reduza a folga ou ajuste as dimensões.');
+  const profile=(p,sign)=>p.map(([h,w])=>[cx+sign*w,z+h]);
+  const lower=[[x0,z0],[x1,z0],[x1,z],...profile(mp,1),...profile(mp,-1).reverse(),[x0,z]];
+  const upper=[[x0,z],...profile(fp,-1),...profile(fp,1).reverse(),[x1,z],[x1,z1],[x0,z1]];
+  function extrude(poly){
+   if(area(poly)<=0)fail('Perfil de trilho invertido.');
+   const ids=poly.map((_,i)=>i),tri=[],inside=(p,a,b,c)=>cross(a,b,p)>=-1e-9&&cross(b,c,p)>=-1e-9&&cross(c,a,p)>=-1e-9;
+   while(ids.length>3){let found=false;for(let i=0;i<ids.length;i++){const u=ids[(i+ids.length-1)%ids.length],v=ids[i],w=ids[(i+1)%ids.length];if(cross(poly[u],poly[v],poly[w])<=1e-8||ids.some(j=>j!==u&&j!==v&&j!==w&&inside(poly[j],poly[u],poly[v],poly[w])))continue;tri.push([u,v,w]);ids.splice(i,1);found=true;break;}if(!found)fail('Triangulação do trilho inviável.');}
+   tri.push(ids);
+   const front=poly.map(([x,h])=>[x,y0,h]),back=poly.map(([x,h])=>[x,y1,h]),ts=[];
+   for(const [i,j,k] of tri)ts.push([front[i],front[j],front[k]],[back[i],back[k],back[j]]);
+   for(let i=0;i<poly.length;i++){const j=(i+1)%poly.length;ts.push([front[i],back[i],back[j]],[front[i],back[j],front[j]]);}
+   const out=ts.map(t=>t.map(v=>rotate(v,true)));
+   const vol=audit(out),expect=area(poly)*(y1-y0);if(Math.abs(vol-expect)>Math.max(tol,expect*1e-5))fail('Volume extrudado inconsistente.');
+   return {out,vol};
+  }
+  const l=extrude(lower),h=extrude(upper),length=y1-y0;
+  return {baixo:new Float32Array(l.out.flat(2)),cima:new Float32Array(h.out.flat(2)),radius:r,depth,gap,wall,volumes:[l.vol,h.vol],center:rotate([cx,(y0+y1)/2,z],true),type,snap:null,slide:{axis,length,mouth,wide,retention:r-mouth,maleProfile:mp,femaleProfile:fp},protectionRadius:Math.hypot(length/2,wide+wall,depth+gap+wall)};
+ }
  function generate(low,high,z,opts={}){
+  if(['dovetail_slide','t_slot_slide'].includes(opts.type))return slide(low,high,z,opts);
   const a=sides(low,z),b=sides(high,z),ka=new Set(a.loop.map(key));if(b.loop.length!==ka.size||b.loop.some(p=>!ka.has(key(p))))fail('Faces de corte não correspondem.');
   const c=[0,1].map(j=>a.loop.reduce((s,p)=>s+p[j],0)/a.loop.length);
   const avail=Math.min(...a.loop.map((p,i)=>{const q=a.loop[(i+1)%a.loop.length];return cross(p,q,c)/Math.hypot(q[0]-p[0],q[1]-p[1]);}));
