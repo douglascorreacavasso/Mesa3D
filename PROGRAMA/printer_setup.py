@@ -70,6 +70,8 @@ class PrintJournal:
         Path(self.path).parent.mkdir(parents=True,exist_ok=True)
         with self.db() as db:
             db.execute("CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, created REAL, updated REAL, name TEXT, printer TEXT, sha256 TEXT, gcode TEXT, total INTEGER, acked INTEGER, status TEXT)")
+            db.execute("CREATE INDEX IF NOT EXISTS recovery_created ON jobs(created DESC,id DESC)")
+            db.execute("CREATE INDEX IF NOT EXISTS recovery_status ON jobs(status,created DESC,id DESC)")
     @contextmanager
     def db(self):
         db=sqlite3.connect(self.path,timeout=5)
@@ -88,12 +90,70 @@ class PrintJournal:
         if status not in ("sending","sent","interrupted"):raise ValueError("Estado de diário inválido.")
         with self.db() as db:
             db.execute("UPDATE jobs SET acked=MAX(acked,MIN(?,total)),status=?,updated=? WHERE id=?",(acked,status,time.time(),ident))
+    @staticmethod
+    def _checkpoint(row):
+        if not row:
+            return None
+        ident,name,printer,digest,total,acked,status,updated,created=row
+        try:
+            info=json.loads(printer)
+        except (TypeError,ValueError):
+            info=None
+        valid=isinstance(info,dict)
+        return {"id":ident,"nome":name,"impressora":info if valid else {},"metadados_validos":valid,"sha256":digest,"total":total,"confirmadas":acked,"estado":status,"atualizado":updated,"criado":created,"posicao_fisica_confirmada":False}
     def latest(self):
         with self.db() as db:
-            row=db.execute("SELECT id,name,printer,sha256,total,acked,status,updated FROM jobs ORDER BY created DESC LIMIT 1").fetchone()
-        if not row:return {"checkpoint":None}
-        ident,name,printer,digest,total,acked,status,updated=row
-        return {"checkpoint":{"id":ident,"nome":name,"impressora":json.loads(printer),"sha256":digest,"total":total,"confirmadas":acked,"estado":status,"atualizado":updated,"posicao_fisica_confirmada":False}}
+            row=db.execute("SELECT id,name,printer,sha256,total,acked,status,updated,created FROM jobs ORDER BY created DESC,id DESC LIMIT 1").fetchone()
+        return {"checkpoint":self._checkpoint(row)}
+    def detail(self,ident):
+        if not isinstance(ident,str) or not re.fullmatch("[0-9a-f]{32}",ident):
+            raise ValueError("Identificador inválido.")
+        with self.db() as db:
+            row=db.execute("SELECT id,name,printer,sha256,total,acked,status,updated,created FROM jobs WHERE id=?",(ident,)).fetchone()
+        if not row:
+            raise ValueError("Trabalho não encontrado.")
+        return {"checkpoint":self._checkpoint(row)}
+    def history(self,query="",status="all",limit=20,cursor=None):
+        if not isinstance(query,str) or len(query)>120 or status not in ("all","sending","sent","interrupted","unfinished") or type(limit) is not int or not 1<=limit<=50:
+            raise ValueError("Filtro ou limite inválido.")
+        clauses=[];args=[]
+        if query.strip():
+            clauses.append("(instr(fold(name),?)>0 OR instr(fold(printer),?)>0 OR instr(sha256,?)>0 OR instr(id,?)>0)")
+            args.extend([query.strip().casefold()]*4)
+        if status=="unfinished":
+            clauses.append("status IN ('sending','interrupted')")
+        elif status!="all":
+            clauses.append("status=?");args.append(status)
+        if cursor is not None:
+            if not isinstance(cursor,dict) or set(cursor)!={"created","id"} or type(cursor["created"]) not in (int,float) or not math.isfinite(cursor["created"]) or not isinstance(cursor["id"],str) or not re.fullmatch("[0-9a-f]{32}",cursor["id"]):
+                raise ValueError("Cursor inválido.")
+            clauses.append("(created<? OR (created=? AND id<?))")
+            args.extend([cursor["created"],cursor["created"],cursor["id"]])
+        sql="SELECT id,name,printer,sha256,total,acked,status,updated,created FROM jobs"
+        if clauses:
+            sql+=" WHERE "+" AND ".join(clauses)
+        sql+=" ORDER BY created DESC,id DESC LIMIT ?"
+        with self.db() as db:
+            db.create_function("fold",1,lambda v: v.casefold() if isinstance(v,str) else "")
+            rows=db.execute(sql,(*args,limit+1)).fetchall()
+        items=[self._checkpoint(row) for row in rows[:limit]]
+        tail=items[-1] if len(rows)>limit else None
+        return {"trabalhos":items,"proximo":{"created":tail["criado"],"id":tail["id"]} if tail else None,"limite":limit}
+    def storage(self):
+        # File sizes, not an estimate of reclaimable bytes. No deletion or VACUUM.
+        with self.db() as db:
+            counts=dict(db.execute("SELECT status,COUNT(*) FROM jobs GROUP BY status").fetchall())
+        sizes={}
+        for suffix,label in (("","banco"),("-wal","wal"),("-shm","shm"),("-journal","journal")):
+            try:
+                sizes[label]=Path(self.path+suffix).stat().st_size
+            except FileNotFoundError:
+                sizes[label]=0
+        return {"trabalhos":sum(counts.values()),"por_estado":counts,"bytes_arquivos":sizes,"bytes_total":sum(sizes.values()),"exclusao_automatica":False,"aviso":"Tamanho observado dos arquivos SQLite; pode mudar durante gravações e não representa espaço recuperável."}
+    def verify(self,ident):
+        detail=self.detail(ident)["checkpoint"]
+        result=self.original(ident)
+        return {"id":ident,"sha256":result["sha256"],"bytes_utf8":len(result["gcode"].encode("utf-8")),"integridade_original":True,"metadados_validos":detail["metadados_validos"],"retomada_autorizada":False}
     def original(self,ident):
         if not isinstance(ident,str) or not re.fullmatch("[0-9a-f]{32}",ident):raise ValueError("Identificador inválido.")
         with self.db() as db:
