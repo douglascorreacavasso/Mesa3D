@@ -71,3 +71,7 @@ Cortar + conectores inclui dois protótipos anulares de clique, removível e de 
 ## Incremento — oito perfis de conectores
 
 **Cortar + conectores** oferece também trilho em T e cauda de andorinha, com deslizamento X/Y, malhas complementares e proteção integral no mapa de montagem. Nesta etapa, apenas prismas retangulares sólidos verificados são aceitos para os trilhos. Não há batente axial nem teste físico. 190 verificações automatizadas específicas aprovadas. O código-fonte contém as melhorias; os instaladores disponibilizados continuam anteriores. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — nove perfis de conectores
+
+**Cortar + conectores** inclui rosca helicoidal direita de uma entrada, com passo, profundidade e folga ajustáveis, malhas complementares e proteção no mapa. Perfil experimental não padronizado; não há homologação de resistência ou montagem física. 228 verificações automatizadas específicas aprovadas. Código-fonte atualizado; instaladores continuam anteriores. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
