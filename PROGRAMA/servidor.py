@@ -30,6 +30,7 @@ import gcode_preflight
 import calibracao_labirinto
 import printer_setup
 import recovery_lab
+import recovery_archive
 import virtual_planner
 from gerencia import Manager
 from continuidade_local import Continuity
@@ -648,6 +649,21 @@ def laboratorio_recuperacao(d):
     finally:
         RECOVERY_LAB_LOCK.release()
 
+def recuperacao_exportar(d):
+    if not isinstance(d,dict) or set(d)-{'id'}:
+        raise ValueError('Parâmetros de exportação inválidos.')
+    return recovery_archive.export_archive(CON.journal,d.get('id'))
+
+def recuperacao_importar(d):
+    if not isinstance(d,dict) or set(d)!={'archive'}:
+        raise ValueError('Pacote de importação inválido.')
+    with MACHINE_LOCK:
+        if CON.situacao().get('imprimindo') or (CON.trab and CON.trab.is_alive()):
+            raise ValueError('Aguarde o encerramento do envio antes de importar o histórico.')
+        return recovery_archive.import_archive(CON.journal,d['archive'])
+
+POST['/api/recuperacao/exportar']=recuperacao_exportar
+POST['/api/recuperacao/importar']=recuperacao_importar
 GET['/api/recuperacao/ultimo']=recuperacao_ultimo
 POST['/api/recuperacao/historico']=recuperacao_historico
 POST['/api/recuperacao/detalhe']=recuperacao_detalhe
