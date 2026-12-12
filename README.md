@@ -183,3 +183,7 @@ Cache temporário de pares completos e referenciais, com redistribuição do sal
 ## Incremento — cache BVH e retomada
 
 Reutilização de árvores BVH por tarefa e retomada de posições concluídas com saldo computacional. Em rosca densa analisada antes de um par distante: 15 → 18 de 21 posições, mesmo teto global de dois milhões de operações. 1.144 casos aprovados em JavaScript adaptado. Multinúcleo, tempos reais, RAM total e instaladores não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — assistente inicial e recuperação por referências
+
+Impressora pela USB oferece inventário passivo, identificação e testes supervisionados de movimento/filamento; o envio físico exige pré-checagem estática do perfil Marlin cartesiano. O diário local preserva o original e confirmações do firmware, não a posição física. Em Continuar de onde parou, selecione contornos e referências A–D, registre coordenadas medidas, orientação, altura e fixação. Exporte avaliação JSON, sem comandos de retomada. 1.167 casos JavaScript aprovados em ambiente adaptado; 19 testes Python existentes não reexecutados nesta rodada. Navegador, equipamento físico, servidor integral e instaladores não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
