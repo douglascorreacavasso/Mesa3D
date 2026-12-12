@@ -297,3 +297,25 @@ test('complex multiple existing pieces translated',()=>{
  assert.deepEqual(r.shift,[-34,20,-8]);assert.deepEqual(r.connectors.map(({type,radius,depth})=>({type,radius,depth})),profiles);verifyGridVoids(r.baixo,4);verifyGridVoids(r.cima,4);
 });
 for(const opts of [{count:4,radius:60},{count:4,depth:40},{count:4,offsets:[[0,0],[0,0],[0,0],[0,0]]},{count:2,offsets:[[-25,-25],[0,0]]},{count:2,type:'thread'},{count:2,type:'mixed',profiles:[{type:'bayonet'},{type:'round'}]}])test('complex multi rejects '+JSON.stringify(opts),()=>assert.throws(()=>generate(perforatedGrid(-15,0,4),perforatedGrid(0,15,4),0,opts)));
+
+import {connectorFrame,extremePlane} from './connector-plane.mjs';
+
+for(const [tilt,az] of [[15,0],[30,45],[45,90],[60,30],[90,0],[90,90],[120,30],[180,0]])for(const type of ['round','square','hex','taper'])test('inclined '+tilt+' '+az+' '+type,()=>{
+ const f=connectorFrame([0,0,20],tilt,az),raw=cut(f.localMesh(prism()),0),r=generate(raw.baixo,raw.cima,0,{type,radius:2,depth:4,offsets:[[0,0]]}),w=f.worldResult(r);
+ assert.ok(Math.abs(f.signedDistance(w.center))<1e-6);
+ assert.ok(auditConnectorMesh(triangles(w.baixo))>0);assert.ok(auditConnectorMesh(triangles(w.cima))>0);
+ for(const [i,buf] of [w.baixo,w.cima].entries())for(const p of triangles(buf).flat())assert.ok(i===0?f.signedDistance(p)<=4+1e-4:f.signedDistance(p)>=-1e-4);
+});
+for(const [tilt,az] of [[0,0],[30,45],[90,0],[90,90],[180,0]])test('frame roundtrip '+tilt+' '+az,()=>{
+ const f=connectorFrame([15,-18,30],tilt,az),p=[24,7,12],q=f.toWorld(f.toLocal(p));assert.ok(q.every((v,i)=>Math.abs(v-p[i])<1e-9));
+});
+for(const [tilt,az] of [[30,45],[90,0],[120,30]])test('inclined existing translated '+tilt+' '+az,()=>{
+ const f=connectorFrame([15,-18,30],tilt,az),a=prism(-15,0),b=prism(0,15);
+ for(let i=0;i<b.length;i++)b[i]+=[40,20,8][i%3];
+ const r=connectExistingParts(a,b,{radius:2,depth:4}),w=f.worldResult(r),expect=f.vectorToWorld([-40,-20,-8]);
+ assert.ok(w.shift.every((v,i)=>Math.abs(v-expect[i])<1e-8));auditConnectorMesh(triangles(w.baixo));auditConnectorMesh(triangles(w.cima));
+});
+test('inclined rejects excessive depth',()=>{const f=connectorFrame([0,0,20],30,45),r=cut(f.localMesh(prism()),0);assert.throws(()=>generate(r.baixo,r.cima,0,{radius:2,depth:100}));});
+test('invalid tilt',()=>assert.throws(()=>connectorFrame([0,0,0],181,0)));
+test('invalid origin',()=>assert.throws(()=>connectorFrame([0,NaN,0],0,0)));
+test('extreme plane',()=>{assert.equal(extremePlane(prism()),40);assert.equal(extremePlane(prism(),false),0);});
