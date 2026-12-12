@@ -59,3 +59,7 @@ Em **Testes universais**, selecione **Placa labirinto** e **Preparar G-code dedi
 ## Incremento — conectores de montagem (código-fonte, experimental)
 
 Em **Preparar → Cortar → Cortar + conectores**, gere pino macho e cavidade fêmea diretamente na geometria das duas partes, com opções circular, quadrada, hexagonal e cônica; ajuste folga e dimensões, verifique a malha e aplique. Corte comum preservado. Disponível no código-fonte atual, não nos instaladores antigos. Seções convexas simples; travas de clique e associação persistente de cortes ainda não implementadas. Sem homologação física. Consulte a [documentação completa](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — mapa de montagem e vista explodida
+
+O botão **Mapa de montagem** na bancada apresenta pares macho/fêmea, peças vinculadas, referência 3D e vista explodida, e exporta JSON. Os vínculos acompanham cortes sucessivos compatíveis, desfazer/refazer e checkpoints. Não valida resistência ou inserção física; não acrescenta conectores de clique nesta etapa. Código-fonte atualizado; instaladores antigos não incluem o incremento. Veja a [documentação](docs/DOCUMENTACAO_COMPLETA.md).
