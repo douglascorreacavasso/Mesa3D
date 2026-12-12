@@ -2,6 +2,18 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Memória geométrica de encaixes — vigésima sexta etapa experimental (12/12/2026)
+
+Novos cortes com conectores e novas uniões de peças existentes registram uma memória versionada (trajectory.version=1) em cada vínculo macho/fêmea, sem mudar a versão do esquema de sessão existente. Os dados incluem ID da operação conjunta, perfil nominal, centro de rotação, três eixos ortonormais no referencial local da peça, raio e profundidade globais e individuais, folga e parede mínima. Para trilhos, guarda eixo e comprimento; para roscas, passo; para baionetas, giro nominal de 90°. Pinos de composição mista guardam o mesmo pivô e identificador de operação, com dimensões individuais. Não é um registro completo de todas as características de fabricação ou elasticidade.
+
+O mapa compara os registros dos dois lados no referencial de montagem, não nas posições de impressão. Indica trajetória registrada, legado sem memória, memória parcial, divergência de referenciais ou conexão incompleta. Projetos antigos continuam legíveis, sem estimar dados ausentes. Recortes preservam os registros dos vínculos mantidos, convertendo os eixos e o pivô para as novas coordenadas locais. Uniões de grupos mantêm as memórias locais anteriores. Validação rejeita trajetórias inválidas, escalas e reflexões na transformação de referenciais; matrizes rígidas são exigidas para transformar a memória. A sessão, os snapshots e o JSON do mapa reutilizam os mecanismos existentes de serialização; não foi criado arquivo de estado adicional.
+
+**Homologação parcial:** 40 novos casos, incluindo os onze perfis individuais e composição mista gerados pelo motor de geometria, equivalência de deslocamento e rotação nominais em quatro posições, transformação inclinada, recorte, união de grupos, legado, divergência e rejeição de dados inválidos. Reaplicados 1.039 casos anteriores: 1.079 aprovados em JavaScript com assert adaptado, zero falhas finais. Sintaxe do aplicativo conferida sem imports. Reproduzir em Node com `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connector-preview.test.mjs PROGRAMA/web/connector-collision.test.mjs`. Os testes de recorte e união verificam transformação e metadados no motor, não eventos reais do Three.js. A persistência pelo navegador, impressão, instaladores e validação física não foram homologadas.
+
+Pendências: reconstrução de trajetória a partir dos registros no referencial global, verificação geométrica das etapas do planejador e tratamento de vínculos múltiplos com movimentos incompatíveis. Não certifica uma ordem de montagem.
+
+---
+
 ## Planejador estrutural de sequência — vigésima quinta etapa experimental (12/12/2026)
 
 No **Mapa de montagem 3D → Sequência de montagem**, escolha uma peça base ou deixe a escolha automática. Informe opcionalmente uma precedência por linha, por exemplo `P3 -> P5` significa instalar P3 antes de P5. Use os IDs reais apresentados no mapa. Restrições de acesso ou interferências observadas podem ser registradas manualmente como precedências. Clique em Planejar sequência e selecione uma das até três alternativas. Cada passo identifica a peça, as peças já instaladas às quais ela se conecta, os IDs dos vínculos, os perfis e o lado macho/fêmea. Encaixes avançados e conexões simultâneas recebem alerta de revisão. O botão existente Exportar mapa JSON inclui a alternativa selecionada e as restrições, sem mudar o formato dos metadados persistentes. Trocar o grupo, a base ou as restrições invalida a proposta anterior.
