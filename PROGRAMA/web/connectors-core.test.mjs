@@ -95,3 +95,20 @@ test('oneway has actual perpendicular retaining shoulder and matching lip',()=>{
  assert.equal(h,h2);assert.equal(lip[0],lipOuter[0]);assert.ok(lip[0]<h&&neck<lip[1]&&lip[1]<outer&&outer<lipOuter[1]);
  for(const [buf,height] of [[r.baixo,h],[r.cima,lip[0]]])assert.ok(triangles(buf).filter(t=>t.every(p=>Math.abs(p[2]-height)<1e-5)).length>=96);
 });
+
+for(const type of ['round','square','hex','taper'])for(const count of [2,4])for(const z of [10,20,30])for(const gap of [.15,.25,.35])test('multi '+type+' count '+count+' z '+z+' gap '+gap,()=>{
+ const raw=cut(prism(),z),r=generate(raw.baixo,raw.cima,z,{type,count,gap});
+ assert.equal(r.connectors.length,count);assert.equal(r.count,count);
+ assert.ok(auditConnectorMesh(triangles(r.baixo))>1600*z);assert.ok(auditConnectorMesh(triangles(r.cima))<1600*(40-z));
+ for(const [i,c] of r.connectors.entries()){
+  assert.equal(c.radius,r.radius);assert.equal(c.depth,r.depth);
+  for(const d of r.connectors.slice(i+1))assert.ok(Math.hypot(c.center[0]-d.center[0],c.center[1]-d.center[1])>2*(r.radius+r.gap+r.wall));
+ }
+});
+for(const count of [2,4])for(const type of ['round','square','hex','taper'])test('multi subdivided '+count+' '+type,()=>{
+ const r=generate(prism(-15,0,true),prism(0,15,true),0,{type,count});assert.equal(r.connectors.length,count);auditConnectorMesh(triangles(r.baixo));auditConnectorMesh(triangles(r.cima));
+});
+for(const opts of [{count:0},{count:3},{count:5},{count:2,type:'thread'},{count:4,type:'bayonet'},{count:2,type:'dovetail_slide'},{count:4,type:'snap_oneway'},{count:4,radius:15},{count:2,depth:30},{count:4,wall:30}])test('multi rejects '+JSON.stringify(opts),()=>assert.throws(()=>generate(prism(-15,0),prism(0,15),0,opts)));
+test('multi explicit single preserves old mesh',()=>{
+ const a=generate(prism(-15,0),prism(0,15),0,{type:'hex'}),b=generate(prism(-15,0),prism(0,15),0,{type:'hex',count:1});assert.deepEqual(Array.from(a.baixo),Array.from(b.baixo));assert.deepEqual(Array.from(a.cima),Array.from(b.cima));
+});
