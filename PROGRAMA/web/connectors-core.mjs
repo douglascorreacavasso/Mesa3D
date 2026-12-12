@@ -254,6 +254,11 @@ function connectorCore(){
   const result=generate(low,aligned,a.z,opts);
   return {...result,shift,plane:a.z,existing:true};
  }
- return {generate,audit,existingPair};
+ function sectionOutline(input,z){
+  const {loop}=sides(input,z);
+  const origin=[0,1].map(j=>(Math.min(...loop.map(p=>p[j]))+Math.max(...loop.map(p=>p[j])))/2);
+  return {origin,points:loop.map(p=>p.slice(0,2).map((v,j)=>v-origin[j]))};
+ }
+ return {generate,audit,existingPair,sectionOutline};
 }
-export const {generate:generateConnectors,audit:auditConnectorMesh,existingPair:connectExistingParts}=connectorCore();
+export const {generate:generateConnectors,audit:auditConnectorMesh,existingPair:connectExistingParts,sectionOutline:connectorSectionOutline}=connectorCore();
