@@ -187,3 +187,7 @@ Reutilização de árvores BVH por tarefa e retomada de posições concluídas c
 ## Incremento — assistente inicial e recuperação por referências
 
 Impressora pela USB oferece inventário passivo, identificação e testes supervisionados de movimento/filamento; o envio físico exige pré-checagem estática do perfil Marlin cartesiano. O diário local preserva o original e confirmações do firmware, não a posição física. Em Continuar de onde parou, selecione contornos e referências A–D, registre coordenadas medidas, orientação, altura e fixação. Exporte avaliação JSON, sem comandos de retomada. 1.167 casos JavaScript aprovados em ambiente adaptado; 19 testes Python existentes não reexecutados nesta rodada. Navegador, equipamento físico, servidor integral e instaladores não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — reconstrução modal de recuperação
+
+A avaliação de recuperação reconstrói o estado nominal de um subconjunto linear Marlin e apresenta aproximação virtual acima da caixa das deposições anteriores. Não gera G-code de retomada nem movimenta a impressora. 1.191 casos JavaScript aprovados em ambiente adaptado; navegador, servidor, impressora física/virtual e instaladores não homologados. Consulte a [documentação consolidada](docs/DOCUMENTACAO_COMPLETA.md).
