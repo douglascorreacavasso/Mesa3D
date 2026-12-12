@@ -79,3 +79,31 @@ for(const [name,rows,refA,links] of [
 ])test('join rejects '+name,()=>assert.throws(()=>planGroupJoin(rows,'A','B',refA,matrix,'GN',links)));
 for(const distance of [-10,10,20])test('protect face safe '+distance,()=>protectJoinFace([link('J','male')],p=>[p[0]+distance,p[1],p[2]],[0,0,0],[1,0,0]));
 for(const distance of [-5,0,5.05])test('protect face blocked '+distance,()=>assert.throws(()=>protectJoinFace([link('J','male')],p=>[p[0]+distance,p[1],p[2]],[0,0,0],[1,0,0])));
+
+import {planAssemblySequence} from './assembly-core.mjs';
+function sequenceGraph(ids,edges){
+ const pieces=ids.map(p=>part(p));
+ for(const [i,[a,b,type='round']] of edges.entries()){pieces.find(p=>p.name===a).assembly.links.push(link('S'+i,'male',type));pieces.find(p=>p.name===b).assembly.links.push(link('S'+i,'female',type));}
+ return assemblyReport(pieces)[0];
+}
+const chainGraph=()=>sequenceGraph(['A','B','C','D','E'],[['A','B'],['B','C'],['C','D'],['D','E']]);
+test('sequence five linked parts from A',()=>{const q=planAssemblySequence(chainGraph(),{base:'A'});assert.equal(q.status,'ok');assert.deepEqual(q.alternatives[0].order,['A','B','C','D','E']);assert.equal(q.alternatives[0].steps[4].attachedTo[0].part,'D');});
+test('sequence reversed base',()=>assert.deepEqual(planAssemblySequence(chainGraph(),{base:'E'}).alternatives[0].order,['E','D','C','B','A']));
+test('sequence alternative branches obey precedence',()=>{const q=planAssemblySequence(chainGraph(),{base:'C',before:[['E','A']],maxAlternatives:10});assert.equal(q.status,'ok');assert.ok(q.alternatives.length>1);for(const a of q.alternatives){assert.ok(a.order.indexOf('E')<a.order.indexOf('A'));assert.equal(a.order[0],'C');}});
+test('sequence automatic base deterministic',()=>{const a=planAssemblySequence(chainGraph()),b=planAssemblySequence(chainGraph());assert.deepEqual(a,b);assert.equal(a.alternatives[0].order[0],'B');});
+test('sequence no connected order with precedence',()=>assert.equal(planAssemblySequence(chainGraph(),{base:'A',before:[['E','B']]}).status,'no-connected-order'));
+test('sequence explicit cycle',()=>assert.equal(planAssemblySequence(chainGraph(),{before:[['A','B'],['B','C'],['C','A']]}).status,'precedence-cycle'));
+test('sequence base conflict',()=>assert.equal(planAssemblySequence(chainGraph(),{base:'A',before:[['B','A']]}).status,'base-conflict'));
+test('sequence disconnected group',()=>{const g=sequenceGraph(['A','B','C'],[['A','B']]);const q=planAssemblySequence(g);assert.equal(q.status,'disconnected');assert.equal(q.components.length,2);});
+test('sequence incomplete link does not connect pieces',()=>{const g=chainGraph();g.links[0].complete=false;const q=planAssemblySequence(g);assert.equal(q.status,'disconnected');assert.deepEqual(q.incomplete,['S0']);});
+test('sequence incomplete redundant link warning',()=>{const g=sequenceGraph(['A','B'],[['A','B'],['A','B']]);g.links[1].complete=false;const q=planAssemblySequence(g);assert.equal(q.status,'ok');assert.deepEqual(q.incomplete,['S1']);});
+test('sequence budget exhaustion distinct from impossibility',()=>{const q=planAssemblySequence(chainGraph(),{budget:1});assert.equal(q.status,'budget-exhausted');assert.ok(q.limited);});
+test('sequence partial alternatives after budget exhaustion',()=>{const q=planAssemblySequence(chainGraph(),{budget:6});assert.equal(q.status,'ok');assert.ok(q.limited);assert.equal(q.alternatives.length,1);});
+test('sequence cycle requires multiple-neighbor review',()=>{const g=sequenceGraph(['A','B','C'],[['A','B'],['B','C'],['C','A']]);const q=planAssemblySequence(g,{base:'A'});assert.ok(q.hasCycle);assert.ok(q.alternatives[0].steps[2].multipleNeighbors);assert.ok(q.alternatives[0].steps[2].requiresReview);});
+test('sequence multiple connectors on one edge are not a cycle',()=>{const g=sequenceGraph(['A','B'],[['A','B'],['A','B','hex']]);const q=planAssemblySequence(g,{base:'A'});assert.equal(q.hasCycle,false);assert.equal(q.alternatives[0].steps[1].attachedTo[0].links.length,2);});
+for(const type of ['thread','bayonet','snap_oneway','dovetail_slide','t_slot_slide'])test('sequence flags profile '+type,()=>{const q=planAssemblySequence(sequenceGraph(['A','B'],[['A','B',type]]),{base:'A'});assert.ok(q.alternatives[0].steps[1].requiresReview);assert.equal(q.alternatives[0].steps[1].attachedTo[0].links[0].type,type);});
+test('sequence copy warning and immutable input',()=>{const g=chainGraph();g.parts[0].copies=2;const saved=JSON.stringify(g),q=planAssemblySequence(g);assert.deepEqual(q.copyWarnings,['A']);assert.equal(JSON.stringify(g),saved);assert.equal(q.geometricValidated,false);});
+test('sequence single member',()=>{const q=planAssemblySequence(sequenceGraph(['A'],[]));assert.deepEqual(q.alternatives[0].order,['A']);});
+for(const opts of [{base:'Z'},{before:[['A','A']]},{before:[['A','Z']]},{budget:0},{maxAlternatives:11}])test('sequence rejects '+JSON.stringify(opts),()=>assert.throws(()=>planAssemblySequence(chainGraph(),opts)));
+test('sequence duplicate identifiers rejected',()=>{const g=chainGraph();g.parts.push(g.parts[0]);assert.throws(()=>planAssemblySequence(g));});
+test('sequence 32 nodes with chosen root',()=>{const ids=Array.from({length:32},(_,i)=>'P'+i),q=planAssemblySequence(sequenceGraph(ids,ids.slice(1).map((p,i)=>[ids[i],p])),{base:'P0'});assert.deepEqual(q.alternatives[0].order,ids);});
