@@ -14,7 +14,7 @@ import {openRepair} from './mesh-repair-ui.mjs';
 import {generateConnectors,connectExistingParts,connectorSectionOutline,matchConnectorFaces} from './connectors-core.mjs';
 import {mountConnectorPreview} from './connector-preview-ui.mjs';
 import {connectorFrame,extremePlane,suggestConnectorFaces} from './connector-plane.mjs';
-import {validAssembly,classifyLink,assemblyReport} from './assembly-core.mjs';
+import {validAssembly,classifyLink,assemblyReport,planGroupJoin,protectJoinFace} from './assembly-core.mjs';
 
 const SIM_MARK = "; MESA3D_SIMULACAO_NAO_IMPRIMIR";
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -651,38 +651,52 @@ function abrirMontagem(){
   refresh();if(!rr)warn.textContent+=' Prévia 3D indisponível neste ambiente; mapa textual disponível.';
 }
 function abrirConectoresEntre(){
-  const options=S.objetos.filter(o=>o.inst.length===1&&!o.assembly&&o.inst[0].scale.toArray().every(x=>Math.abs(x-1)<1e-5));
-  if(options.length<2)return aviso('São necessárias duas peças independentes, sem vínculos, com escala 100% e sem cópias.',true);
-  const c=janela('Conectar peças existentes',`<p>Escolha a direção normal comum às faces de encontro de A e B na próxima janela. A ferramenta usa as faces extremas nessa direção e alinha somente por translação de referência, sem mover as peças de impressão. As bordas precisam coincidir, inclusive a subdivisão.</p><label>Peça A — macho <select id="epA"></select></label><br><label>Peça B — fêmea <select id="epB"></select></label><p class="nota">Não modifica peças já vinculadas. Aceita até quatro furos internos convexos em contorno externo convexo. Faces planas inclinadas são aceitas com normal manual ou sugerida automaticamente. Contornos incompatíveis são rejeitados.</p><div class="botoes"><button class="principal" id="epGo">Configurar encaixes</button></div><p id="epStatus" role="status"></p>`);
+  const options=S.objetos.filter(o=>o.inst.length===1&&o.inst[0].scale.toArray().every(x=>Math.abs(x-1)<1e-5));
+  if(options.length<2)return aviso('São necessárias duas peças de grupos distintos ou independentes, com escala 100% e sem cópias.',true);
+  const c=janela('Conectar peças existentes',`<p>Escolha a direção normal comum às faces de encontro de A e B na próxima janela. A ferramenta usa as faces extremas nessa direção e alinha somente por translação de referência, sem mover as peças de impressão. As bordas precisam coincidir, inclusive a subdivisão.</p><label>Peça A — macho <select id="epA"></select></label><br><label>Peça B — fêmea <select id="epB"></select></label><p class="nota">Une grupos diferentes ou acrescenta uma peça independente, preservando vínculos anteriores. Não fecha ciclos dentro do mesmo grupo. Aceita até quatro furos internos convexos em contorno externo convexo. Faces planas inclinadas são aceitas com normal manual ou sugerida automaticamente. Contornos incompatíveis são rejeitados.</p><div class="botoes"><button class="principal" id="epGo">Configurar encaixes</button></div><p id="epStatus" role="status"></p>`);
   const a=c.querySelector('#epA'),b=c.querySelector('#epB');
-  for(const el of [a,b])for(const o of options){const opt=document.createElement('option');opt.value=String(o.id);opt.textContent=o.nome;el.append(opt);}
+  for(const el of [a,b])for(const o of options){const opt=document.createElement('option');opt.value=String(o.id);opt.textContent=o.nome+(o.assembly?' · '+o.assembly.group:' · independente');el.append(opt);}
   if(options.some(o=>o.inst[0]===S.sel3d))a.value=String(S.sel3d.userData.obj.id);
   b.value=String(options.find(o=>String(o.id)!==a.value).id);
   c.querySelector('#epGo').onclick=()=>{const A=options.find(o=>String(o.id)===a.value),B=options.find(o=>String(o.id)===b.value);if(!A||!B||A===B)return c.querySelector('#epStatus').textContent='Selecione duas peças diferentes.';fecharJanela();abrirConectoresCorte({existing:true,low:A.inst[0],high:B.inst[0]});};
 }
 function existingMeshesOK(pair){
   for(const m of [pair.low,pair.high]){
-    if(!todosMeshes().includes(m)||m.userData.obj.assembly||m.userData.obj.inst.length!==1||m.scale.toArray().some(x=>Math.abs(x-1)>=1e-5))throw Error('As peças mudaram; reabra a ferramenta.');
+    if(!todosMeshes().includes(m)||m.userData.obj.inst.length!==1||m.scale.toArray().some(x=>Math.abs(x-1)>=1e-5))throw Error('As peças mudaram; reabra a ferramenta.');
     const i=MA.info(m.geometry);if(i.abertas||i.demais||i.partes!==1||!(i.volume>0))throw Error('Cada peça original precisa ser uma malha fechada e única.');
     m.updateMatrixWorld(true);
   }
   if(pair.low===pair.high)throw Error('Selecione duas peças diferentes.');
+  const a=validAssembly(pair.low.userData.obj.assembly),b=validAssembly(pair.high.userData.obj.assembly);if(a&&b&&a.group===b.group)throw Error('As peças já pertencem ao mesmo grupo; ciclos não suportados.');
+}
+function planeGroupJoin(pair,result,normal){
+  const ms=[pair.low,pair.high],joint='J'+S.proxId,group='G'+S.proxId,items=result.connectors??[result];
+  const selected=ms.map((m,i)=>{
+    const shift=new THREE.Vector3(...(i?result.shift:[0,0,0])),ref=new THREE.Matrix4().makeTranslation(shift.x,shift.y,shift.z).multiply(m.matrixWorld),inverse=ref.clone().invert(),old=validAssembly(m.userData.obj.assembly);
+    protectJoinFace(old?.links??[],p=>new THREE.Vector3(...p).applyMatrix4(ref).toArray(),result.center,normal);
+    const links=items.map((t,k)=>({id:items.length===1?joint:joint+'-'+(k+1),side:i?'female':'male',type:t.type??result.type,anchor:new THREE.Vector3(...t.center).applyMatrix4(inverse).toArray(),radius:t.protectionRadius??Math.hypot(t.radius+t.gap*2+t.wall,t.depth+t.gap+t.wall)}));
+    for(const l of old?.links??[])for(const q of links)if(Math.hypot(...l.anchor.map((v,j)=>v-q.anchor[j]))<=l.radius+q.radius+.05)throw Error('Novo encaixe invade a proteção de um vínculo anterior.');
+    return {m,ref,inverse,links};
+  });
+  const rows=S.objetos.map(o=>({id:'P'+o.id,assembly:o.assembly,eligible:o.inst.length===1&&o.inst[0].scale.toArray().every(v=>Math.abs(v-1)<1e-5)}));
+  const metadata=planGroupJoin(rows,'P'+ms[0].userData.obj.id,'P'+ms[1].userData.obj.id,selected[0].ref.toArray(),selected[1].ref.toArray(),group,selected.map(p=>p.links));
+  return {selected,metadata};
 }
 function aplicarConectoresEntre(pair,prepared){
   existingMeshesOK(pair);
   const {result,source}=prepared,ms=[pair.low,pair.high];
   if(ms.some((m,i)=>m.geometry!==source[i].geometry||!m.matrixWorld.equals(source[i].matrix)))throw Error('Geometria ou posição mudou; recalcule.');
-  const joint='J'+S.proxId,group='G'+S.proxId,items=result.connectors??[result];
-  const plans=ms.map((m,i)=>{
-    const shift=new THREE.Vector3(...(i?result.shift:[0,0,0])),ref=new THREE.Matrix4().makeTranslation(shift.x,shift.y,shift.z).multiply(m.matrixWorld),inverse=ref.clone().invert();
-    const g=(i?prepared.high:prepared.low).clone();g.applyMatrix4(inverse);g.computeBoundingBox();g.computeBoundingSphere();g.computeVertexNormals();
+  const {selected,metadata}=planeGroupJoin(pair,result,prepared.normal);
+  const plans=selected.map((p,i)=>{
+    const g=(i?prepared.high:prepared.low).clone();g.applyMatrix4(p.inverse);g.computeBoundingBox();g.computeBoundingSphere();g.computeVertexNormals();
     const info=MA.info(g);if(info.abertas||info.demais||info.partes!==1||!(info.volume>0))throw Error('Malha local inválida; nada foi alterado.');
-    const links=items.map((t,k)=>({id:items.length===1?joint:joint+'-'+(k+1),side:i?'female':'male',type:t.type??result.type,anchor:new THREE.Vector3(...t.center).applyMatrix4(inverse).toArray(),radius:t.protectionRadius??Math.hypot(t.radius+t.gap*2+t.wall,t.depth+t.gap+t.wall)}));
-    return {m,g,info,assembly:validAssembly({version:1,group,part:'P'+m.userData.obj.id,matrix:ref.toArray(),links})};
+    return {m:p.m,g,info};
   });
+  const changes=metadata.map(p=>({o:S.objetos.find(o=>'P'+o.id===p.id),assembly:p.assembly}));if(changes.some(p=>!p.o))throw Error('Grupo alterado; recalcule.');
   guardar();S.proxId++;
-  for(const p of plans){const o=p.m.userData.obj;o.geo=p.g;o.info=p.info;o.assembly=p.assembly;p.m.geometry=p.g;}
-  mudouCena();aviso(items.length+' par(es) criados nas peças existentes. Posições de impressão mantidas; Ctrl+Z desfaz.');
+  for(const p of plans){const o=p.m.userData.obj;o.geo=p.g;o.info=p.info;p.m.geometry=p.g;}
+  for(const p of changes)p.o.assembly=p.assembly;
+  mudouCena();aviso((result.count??1)+' par(es) criados; montagem com '+changes.length+' peças. Posições de impressão mantidas; Ctrl+Z desfaz.');
 }
 function abrirConectoresCorte(mode=null) {
   const pair=mode?.existing===true?mode:null,m=pair?pair.low:S.sel3d;
@@ -747,7 +761,7 @@ function abrirConectoresCorte(mode=null) {
       const low=MA.soldar(worldResult.baixo),high=MA.soldar(worldResult.cima);
       const previewLow=frame?MA.soldar(result.baixo):low,previewHigh=frame?MA.soldar(result.cima):high;
       for(const g of [low,high]){const i=MA.info(g);if(i.abertas||i.demais||i.partes!==1||!(i.volume>0))throw Error('A malha indexada não passou na auditoria; nada alterado.');}
-      if(pair){prepared={result:worldResult,low,high,source:[pair.low,pair.high].map(m=>({geometry:m.geometry,matrix:m.matrixWorld.clone()}))};}else{
+      if(pair){const normal=frame?frame.n:[0,0,1],join=planeGroupJoin(pair,worldResult,normal);prepared={result:worldResult,low,high,normal,groupSize:join.metadata.length,source:[pair.low,pair.high].map(m=>({geometry:m.geometry,matrix:m.matrixWorld.clone()}))};}else{
         const plan=planAssemblyCut(m,z,frame),qty=result.connectors?.length??1;
         if(Object.values(plan.links).some(links=>links.length+qty>128))throw Error('Limite de 128 vínculos por peça excedido.');
         prepared={m,z,frame,result:worldResult,low,high,type:get('cxTipo').value,virar:!inclined&&$('#gzVirar').checked,geometry:m.geometry,matrix:m.matrixWorld.clone()};
@@ -755,6 +769,7 @@ function abrirConectoresCorte(mode=null) {
       status.textContent='Malhas fechadas. '+(result.count?result.count+' conectores · ':'')+ (result.mixed?'Maior diâmetro circunscrito ':result.slide?'Largura do trilho ':'Diâmetro circunscrito ')+fmt(2*result.radius)+' mm · profundidade '+fmt(result.depth)+' mm · folga '+fmt(result.gap)+' mm. Confira o encaixe físico com uma amostra.'+(result.snap?' · Expansão radial nominal '+fmt(100*result.snap.nominalExpansion)+'% (não é teste de deformação).'+(result.snap.oneWay?' Ombro de 90°, sem rampa de saída.':''):'')+(result.slide?' · Trilho '+result.slide.axis.toUpperCase()+' de '+fmt(result.slide.length)+' mm, aberto nas duas extremidades.':'')+(result.thread?' · Rosca direita: passo '+fmt(result.thread.pitch)+' mm; '+fmt(result.thread.turns)+' voltas geométricas. Folga radial de projeto '+fmt(result.thread.radialAllowance)+' mm.':'')+(result.bayonet?' · Duas linguetas; giro de referência de 90°; retenção radial geométrica '+fmt(result.bayonet.retention)+' mm. Sem batente.':'');
       if(result.origin){const points=(result.connectors??[result]).map(t=>t.center.slice(0,2).map((v,j)=>v-result.origin[j]));status.textContent+=' · Centros relativos X/Y: '+points.map((p,i)=>(i+1)+': ('+p.map(v=>fmt(v)).join('; ')+')').join(' | ');if(!manual)lastAuto={type,count,points};}
       if(result.mixed){const labels={round:'circular',square:'quadrado',hex:'hexagonal',taper:'cônico'};status.textContent+=' · '+result.connectors.map((t,i)=>(i+1)+': '+labels[t.type]+' Ø'+fmt(2*t.radius)+' × '+fmt(t.depth)+' mm').join(' | ');}
+      if(pair)status.textContent+=' · Montagem resultante: '+prepared.groupSize+' peças; vínculos anteriores preservados.';
       if(result.holes)status.textContent+=' · Furos internos preservados: '+result.holes+' · '+result.regions+' regiões de material; '+(result.count??1)+' conector(es) verificado(s).';
       if(result.concave)status.textContent+=' · Seção côncava: '+result.regions+' regiões convexas; '+(result.count??1)+' conector(es) em regiões verificadas.';
       lastRadius=result.radius;lastRadii=(result.connectors??[result]).map(t=>t.radius);const points=result.origin?(result.connectors??[result]).map(t=>t.center.slice(0,2).map((v,j)=>v-result.origin[j])):[];
