@@ -151,3 +151,7 @@ A verificação amostral identifica contenção sem interseção de superfícies
 ## Incremento — verificação de grupos completos
 
 Ao conectar peças existentes, **Verificar grupos completos** analisa todos os pares entre o grupo móvel e o fixo, reportando interferências e análises incompletas por ID, sem modificar a mesa. Até 32 peças e 64 pares cruzados; 1.011 testes aprovados em JavaScript adaptado. Prévia visual ainda limitada ao par selecionado; integração real, impressão e instaladores não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — planejador estrutural de montagem
+
+No mapa de montagem, escolha a base e precedências opcionais para obter até três ordens conectadas, com passos e identificação dos encaixes. A alternativa selecionada integra a exportação JSON existente. 1.039 testes aprovados em JavaScript adaptado. As ordens não são validadas geometricamente; navegador, impressão e instaladores não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
