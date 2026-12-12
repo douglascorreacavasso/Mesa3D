@@ -75,3 +75,7 @@ Cortar + conectores inclui dois protótipos anulares de clique, removível e de 
 ## Incremento — nove perfis de conectores
 
 **Cortar + conectores** inclui rosca helicoidal direita de uma entrada, com passo, profundidade e folga ajustáveis, malhas complementares e proteção no mapa. Perfil experimental não padronizado; não há homologação de resistência ou montagem física. 228 verificações automatizadas específicas aprovadas. Código-fonte atualizado; instaladores continuam anteriores. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — dez perfis de conectores
+
+**Cortar + conectores** inclui baioneta experimental de quarto de volta: duas linguetas, canais de entrada e câmara de retenção axial, com integração ao mapa de montagem. Não possui batente ou trava antirretorno. 265 verificações automatizadas específicas aprovadas; montagem física e instaladores não homologados nesta rodada. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
