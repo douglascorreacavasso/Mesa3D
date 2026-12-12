@@ -22,16 +22,35 @@ export function extremePlane(buf,top=true){
 export function suggestConnectorFaces(low,high,match,{limit=12}={}){
  if(typeof match!=='function'||!Number.isInteger(limit)||limit<1||limit>24)throw Error('Configuração de reconhecimento inválida.');
  for(const buf of [low,high])if(!buf.length||buf.length%9||buf.length>180000||!buf.every(Number.isFinite))throw Error('Reconhecimento automático: malha inválida ou acima de 20 mil triângulos.');
- const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),groups=new Map();
- for(let i=0;i<low.length;i+=9){
-  const a=Array.from(low.slice(i,i+3)),b=Array.from(low.slice(i+3,i+6)),c=Array.from(low.slice(i+6,i+9)),u=b.map((v,j)=>v-a[j]),v=c.map((v,j)=>v-a[j]);
-  const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],length=Math.hypot(...n);
-  if(length<1e-8)continue;
-  const unit=n.map(x=>x/length),key=unit.map(x=>Math.round(x*10000)).join(',');
-  const g=groups.get(key)||{sum:[0,0,0],area:0};g.area+=length/2;g.sum=g.sum.map((v,j)=>v+n[j]);groups.set(key,g);
+ // Area agreement is a ranking heuristic; exact contours remain mandatory.
+ const bucket=n=>n.map(x=>Math.round(x*10000));
+ function normalGroups(buf){
+  const groups=new Map();
+  for(let i=0;i<buf.length;i+=9){
+   const a=Array.from(buf.slice(i,i+3)),b=Array.from(buf.slice(i+3,i+6)),c=Array.from(buf.slice(i+6,i+9)),u=b.map((v,j)=>v-a[j]),v=c.map((v,j)=>v-a[j]);
+   const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],length=Math.hypot(...n);
+   if(length<1e-8)continue;
+   const unit=n.map(x=>x/length),key=bucket(unit).join(',');
+   const g=groups.get(key)||{sum:[0,0,0],area:0};g.area+=length/2;g.sum=g.sum.map((v,j)=>v+n[j]);groups.set(key,g);
+  }
+  return groups;
  }
+ const groups=normalGroups(low),opposite=normalGroups(high);
+ const ranked=[...groups.values()].map(g=>{
+  const length=Math.hypot(...g.sum),n=g.sum.map(v=>v/length),k=bucket(n.map(v=>-v));
+  let bestArea=0,bestRatio=0;
+  // Also inspect adjacent buckets to avoid a rounding-boundary discontinuity.
+  for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++)for(let z=-1;z<=1;z++){
+   const h=opposite.get([k[0]+x,k[1]+y,k[2]+z].join(','));if(!h)continue;
+   const hl=Math.hypot(...h.sum),dot=n.reduce((s,v,j)=>s-v*h.sum[j]/hl,0);
+   if(dot<1-1e-8)continue;
+   const ratio=Math.min(g.area,h.area)/Math.max(g.area,h.area);
+   if(ratio>bestRatio){bestRatio=ratio;bestArea=Math.min(g.area,h.area);}
+  }
+  return {...g,agreement:bestRatio>=.98?2:bestRatio>0?1:0,sharedArea:bestArea};
+ }).sort((a,b)=>b.agreement-a.agreement||b.sharedArea-a.sharedArea||b.area-a.area);
  const origin=Array.from(low.slice(0,3)),results=[];
- for(const g of [...groups.values()].sort((a,b)=>b.area-a.area).slice(0,limit)){
+ for(const g of ranked.slice(0,limit)){
   const length=Math.hypot(...g.sum),n=g.sum.map(v=>v/length),tilt=Math.acos(Math.max(-1,Math.min(1,n[2])))*180/Math.PI,azimuth=Math.atan2(n[1],n[0])*180/Math.PI;
   const frame=connectorFrame(origin,tilt,azimuth);
   try{
