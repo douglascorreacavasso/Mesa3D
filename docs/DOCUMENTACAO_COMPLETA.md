@@ -2,6 +2,18 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Montagem 3D — segunda etapa (11/12/2026)
+
+**Acesso:** Preparar → Cortar + conectores → botão Mapa de montagem na barra lateral. O painel apresenta as peças e pares macho/fêmea, com identificadores estáveis, sinalização de par ausente, vista tridimensional colorida, rotação/zoom, controle de vista explodida e exportação de mapa JSON. A visualização usa matrizes de referência calculadas no corte, independente das posições na mesa para imprimir; não altera a malha ou o fatiamento. O JSON é um relatório de montagem, não um modelo 3D importável.
+
+Em cortes sucessivos sobre partes já vinculadas, o programa transfere os vínculos anteriores para a metade correspondente e recusa planos dentro de uma região esférica conservadora de proteção. As duas partes devem ser mantidas e a escala da parte deve estar em 100% para novo corte. As matrizes e vínculos são preservados em desfazer/refazer, recuperação manual e autosave (o servidor existente conserva os objetos da sessão). Sessões antigas sem metadados continuam legíveis; não é possível reconstruir automaticamente vínculos de cortes anteriores à atualização. Cópias ou mudanças de escala são sinalizadas no mapa; reparos e divisão por componentes de peças vinculadas foram bloqueados para evitar perda de conectores. Excluir uma peça sinaliza os pares remanescentes incompletos.
+
+Limites: é um mapa dos pares gerados com a ferramenta, não um grafo de contatos arbitrários. Cortes simples não adicionam vínculos novos. Identificadores automáticos Pn e Jn; renomear objetos não altera os vínculos. Não há simulação física de montagem, verificação de interferência durante inserção, edição retroativa das faces, clique removível/permanente, encaixe lateral ou calibração física. Os quatro perfis geométricos anteriores permanecem. Instaladores ainda não atualizados.
+
+Verificações executadas: 25 casos da lógica de metadados, pares completos/incompletos, cadeia com três partes, limites de proteção e persistência por serialização; 40 casos de regressão do motor anterior. Sintaxe da aplicação verificada. Testes executados em JavaScript com funções de assert equivalentes, sem renderização WebGL nem servidor HTTP em execução nesta rodada. Reproduzir em Node: `node --test PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connectors-core.test.mjs`. O teste de checkpoint verifica serialização, não o servidor real.
+
+---
+
 ## Incremento experimental — conectores de montagem (11/12/2026)
 
 **Acesso:** Preparar → selecione o modelo → Cortar → conserve as duas partes → **Cortar + conectores**. Escolha pino circular, quadrado, hexagonal ou cônico guiado, ajuste diâmetro circunscrito/profundidade (0 = proposta automática), folga por face e parede mínima. Calcule e verifique. Só depois de passar na auditoria, aplique. O par é marcado Jn-A (macho inferior) e Jn-B (fêmea superior). Ctrl+Z desfaz o corte e retorna ao original. O corte comum permanece disponível.
