@@ -15,14 +15,14 @@ export function mountConnectorPreview(root,{onMove}){
   svg.append(node('path',{d:'M '+(x-7)+' '+y+' h14 M '+x+' '+(y-7)+' v14',stroke:'#8aafbd','stroke-width':1}));
   for(const [i,p] of markers.entries()){
    if(!p||!p.every(Number.isFinite))continue;
-   const [cx,cy]=point(p),r=Math.max(4,radius*view.scale),color=verified?'#38ff9c':'#ffc66b';
+   const [cx,cy]=point(p),r=Math.max(4,(Array.isArray(radius)?radius[i]??0:radius)*view.scale),color=verified?'#38ff9c':'#ffc66b';
    svg.append(node('circle',{cx,cy,r,fill:color,'fill-opacity':.13,stroke:color,'stroke-width':selected===i?2.7:1.4,'stroke-dasharray':verified?'none':'5 3'}));
    svg.append(node('circle',{cx,cy,r:4,fill:color}));
    const label=node('text',{x:cx+7,y:cy-8,fill:'#fff','font-size':12,'pointer-events':'none'});label.textContent=String(i+1);svg.append(label);
   }
  }
  function setFace(data){outline=data;view=data?sectionViewport(data.points):null;paint();}
- function setMarkers(points,r,manual,ok=false){markers=points.map(p=>p?.slice()??null);radius=Number.isFinite(r)?Math.max(0,r):0;editable=manual;verified=ok;selected=Math.max(0,Math.min(Number(active.value)||0,Math.max(0,markers.length-1)));svg.style.cursor=editable?'crosshair':'default';paint();}
+ function setMarkers(points,r,manual,ok=false){markers=points.map(p=>p?.slice()??null);radius=Array.isArray(r)?r.map(v=>Number.isFinite(v)?Math.max(0,v):0):Number.isFinite(r)?Math.max(0,r):0;editable=manual;verified=ok;selected=Math.max(0,Math.min(Number(active.value)||0,Math.max(0,markers.length-1)));svg.style.cursor=editable?'crosshair':'default';paint();}
  function move(e){const p=snapPoint(view.toModel(svgPoint(svg,e.clientX,e.clientY)));onMove(selected,p);}
  svg.addEventListener('pointerdown',e=>{
   if(!view||!editable||!markers.length||e.button!==0)return;
