@@ -140,3 +140,64 @@ export function previewRecoveryApproach(reconstruction,{start,mesa,height,headRa
  if(points.some(p=>!within(p)))reasons.push('Trajeto nominal excede o volume.');
  return {pontos_simulados:points,altura_segura_nominal:safeZ,envoltoria_xy:footprint,topo_considerado:top,alertas:reasons,triagem_nominal_sem_alertas:reasons.length===0,descida_simulada:false,retomada_autorizada:false,aviso:'Caixa conservadora de todas as deposições anteriores; não inclui suportes físicos externos, cabos, grampos ou geometria real da máquina. Não é trajetória executável.'};
 }
+
+// Virtual-only swept AABB checks. Boxes are measured relative to the nozzle tip.
+function recoveryBox(min,max,label){
+ if(![min,max].every(p=>Array.isArray(p)&&p.length===3&&p.every(v=>Number.isFinite(v)&&Math.abs(v)<=10000))||min.some((v,i)=>v>max[i]))throw Error('Caixa inválida: '+label);
+ return {min:min.slice(),max:max.slice()};
+}
+function sweptEntry(a,b,box){
+ let enter=0,exit=1;
+ for(let i=0;i<3;i++){
+  const d=b[i]-a[i];
+  if(Math.abs(d)<1e-12){if(a[i]<box.min[i]||a[i]>box.max[i])return null;continue;}
+  const t0=(box.min[i]-a[i])/d,t1=(box.max[i]-a[i])/d;
+  enter=Math.max(enter,Math.min(t0,t1));exit=Math.min(exit,Math.max(t0,t1));
+  if(enter>exit)return null;
+ }
+ return enter;
+}
+export function previewRecoveryEnvelope(reconstruction,{start,mesa,height,head,obstacles=[],margin=5,step=2}){
+ const box=reconstruction?.limites_depositados,target=reconstruction?.primeira_deposicao_seguinte?.estado_antes?.xyz;
+ if(!box||!Array.isArray(target)||![start,mesa,target].every(p=>Array.isArray(p)&&p.length===3&&p.every(v=>Number.isFinite(v)&&Math.abs(v)<=10000))||mesa.some(v=>v<=0||v>2000)||!Number.isFinite(height)||height<=0||height>2000||!Number.isFinite(margin)||margin<5||margin>100||!Number.isFinite(step)||step<.1||step>2||!Array.isArray(obstacles)||obstacles.length>32)throw Error('Parâmetros da envoltória inválidos.');
+ const deposited=recoveryBox(box.min,box.max,'deposições'),h=recoveryBox(head?.min,head?.max,'cabeçote');
+ if(h.min.some(v=>v>0||v< -100)||h.max.some(v=>v<0||v>100)||h.min.every((v,i)=>v===h.max[i]))throw Error('Envoltória deve incluir a ponta e ter dimensões não nulas, até 100 mm por direção.');
+ if(deposited.min.some((v,i)=>v<0||deposited.max[i]>mesa[i]))throw Error('Deposições nominais fora do volume.');
+ const objects=[{id:'peça e deposições anteriores',min:[deposited.min[0],deposited.min[1],0],max:[deposited.max[0],deposited.max[1],Math.max(height,deposited.max[2])]}];
+ for(const [i,o] of obstacles.entries()){
+  const b=recoveryBox(o?.min,o?.max,'obstáculo '+(i+1));
+  if(b.min.some((v,j)=>v===b.max[j])||b.min[2]<0)throw Error('Obstáculo deve ter volume positivo e Z não negativo.');
+  objects.push({id:'obstáculo '+(i+1),...b});
+ }
+ // Minkowski expansion with a uniform margin around each obstacle.
+ const expanded=objects.map(o=>({id:o.id,min:o.min.map((v,i)=>v-h.max[i]-margin),max:o.max.map((v,i)=>v-h.min[i]+margin)}));
+ const safeZ=Math.max(start[2],...expanded.map(o=>o.max[2]+.01));
+ const points=[start.slice(),[start[0],start[1],safeZ],[target[0],target[1],safeZ]];
+ const within=p=>p.every((v,i)=>v>=0&&v<=mesa[i]);
+ const alerts=[],hits=[];
+ if(!within(start)||!within(target))alerts.push('Referência inicial ou destino fora do volume nominal.');
+ if(points.some(p=>!within(p)))alerts.push('Sem margem suficiente no volume nominal da ponta.');
+ for(let i=0;i<points.length-1;i++)for(const o of expanded){const t=sweptEntry(points[i],points[i+1],o);if(t!==null)hits.push({trecho:i+1,obstaculo:o.id,progresso:t,xyz:points[i].map((v,j)=>v+(points[i+1][j]-v)*t)});}
+ if(hits.length)alerts.push('Interseção contínua com a envoltória expandida.');
+ const lengths=points.slice(1).map((p,i)=>Math.hypot(...p.map((v,j)=>v-points[i][j])));
+ const increments=lengths.map(v=>Math.ceil(v/step)),total=increments.reduce((s,v)=>s+v,0);
+ return {pontos_simulados:points,altura_segura_nominal:safeZ,envoltoria_xy:{min:expanded[0].min.slice(0,2),max:expanded[0].max.slice(0,2)},cabecote:h,obstaculos:objects,envoltorias_expandidas:expanded,interferencias:hits,alertas:alerts,incrementos_por_trecho:increments,incrementos_total:total,passo_max_mm:step,triagem_nominal_sem_alertas:alerts.length===0,descida_simulada:false,retomada_autorizada:false,aviso:'Triagem contínua de caixas declaradas e ponta dentro do volume nominal. Não modela a cinemática, o volume mecânico integral, cabos ou obstáculos não cadastrados. Nenhum comando executável.'};
+}
+export function recoveryVirtualPose(sim,index){
+ const points=sim?.pontos_simulados,counts=sim?.incrementos_por_trecho;
+ if(!sim?.triagem_nominal_sem_alertas||!Array.isArray(points)||!Array.isArray(counts)||points.length!==counts.length+1||!Number.isInteger(index)||index<0||index>sim.incrementos_total||counts.some(n=>!Number.isInteger(n)||n<0)||counts.reduce((s,n)=>s+n,0)!==sim.incrementos_total)throw Error('Passo virtual indisponível.');
+ if(index===0)return {indice:0,xyz:points[0].slice(),final:sim.incrementos_total===0};
+ let left=index;
+ for(let i=0;i<counts.length;i++){if(counts[i]&&left<=counts[i]){const t=left/counts[i];return {indice:index,xyz:points[i].map((v,j)=>v+(points[i+1][j]-v)*t),final:index===sim.incrementos_total};}left-=counts[i];}
+ throw Error('Passo virtual inconsistente.');
+}
+export function recoveryIdentity(digest,recorded=null){
+ if(typeof digest!=='string'||!/^[0-9a-f]{64}$/.test(digest)||recorded!==null&&(typeof recorded!=='string'||!/^[0-9a-f]{64}$/.test(recorded)))throw Error('SHA-256 inválido.');
+ return {sha256:digest,sha256_diario:recorded,correspondencia_diario:recorded===null?'sem-registro':digest===recorded?'correspondente':'divergente',identidade_fisica_confirmada:false};
+}
+export async function recoveryDigest(text){
+ if(typeof text!=='string'||!text.length||text.length>20000000)throw Error('Arquivo inválido para SHA-256.');
+ if(!globalThis.crypto?.subtle||typeof TextEncoder==='undefined')throw Error('SHA-256 indisponível neste ambiente. Use o servidor local ou navegador seguro.');
+ const buffer=await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+ return Array.from(new Uint8Array(buffer),v=>v.toString(16).padStart(2,'0')).join('');
+}
