@@ -2,6 +2,20 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Múltiplos furos internos — décima quinta etapa experimental (12/12/2026)
+
+O motor aceita até quatro furos convexos, separados e inteiramente contidos em uma borda externa convexa. Continua limitado a um conector localizado por face. Para duas a quatro aberturas, o limite é de 128 vértices somados nas bordas; o modo anterior de um furo mantém o limite de 512. Furos em contato, sobrepostos, aninhados ou fora da borda são rejeitados. As faces correspondentes precisam conservar as mesmas arestas, mas a ordem dos furos não precisa coincidir.
+
+A nova triangulação constrói um grafo planar com arestas de contorno obrigatórias e diagonais que não cruzam as restrições nem atravessam outros vértices. Duas ordens de seleção de diagonais são avaliadas. As faces internas dos furos são excluídas; as costuras e a área líquida são verificadas antes de combinar regiões convexas e aplicar o encaixe. O editor existente já representa todos os contornos com preenchimento par-ímpar. A interface informa a quantidade de furos preservados. Os nove perfis localizados permanecem disponíveis, com posicionamento automático ou manual. Não é um algoritmo universal para regiões côncavas com furos ou ilhas separadas.
+
+**Exercício:** use duas metades de uma placa de seção quadrada 90 × 90 mm, com quatro aberturas quadradas de 10 × 10 mm centradas em (-25,-25), (25,-25), (-25,25), (25,25), em milímetros. Cada metade tem espessura de 15 mm. Use um pino circular de diâmetro 4 mm e profundidade 4 mm, folga 0,25 mm, posição manual (0,0). Calcule e confira as quatro aberturas na prévia. A posição (-25,-25) deve ser rejeitada. Exemplo geométrico, sem comprovação de resistência física.
+
+**Homologação parcial:** 52 novos casos: 36 combinações de quantidade de furos, perfil e altura; 5 perfis avançados; 1 posição manual; 1 conexão transladada; 1 extração visual de contornos; 8 rejeições. Reaplicados 671 testes anteriores: 723 aprovados, zero falhas na bateria final executada. Os testes verificam malhas fechadas, volumes e ausência de preenchimento horizontal nas aberturas quadradas. Ambiente JavaScript com assert equivalente ao Node; sintaxe do aplicativo e módulo visual verificada. Reproduzir com `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connector-preview.test.mjs`. Não testados: navegador, WebGL, desempenho em malhas grandes, furos múltiplos de formatos não quadrados em amostras físicas, impressão, instaladores e traduções completas. Não constitui homologação final.
+
+Pendências: múltiplos encaixes nas seções complexas, contornos côncavos com furos, faces inclinadas, ligação de grupos, trajetórias, calibração, internacionalização e distribuição compilada.
+
+---
+
 ## Seções com um furo interno — décima quarta etapa experimental (12/12/2026)
 
 Em Preparar → Cortar + conectores ou Conectar duas peças existentes, o motor aceita uma seção com contorno externo convexo e um furo interno convexo, inteiramente contido no material e sem contato com a borda. O editor de face representa ambos os contornos, inclusive o vazio, usando preenchimento par-ímpar. É possível aplicar um conector localizado, em posição automática ou manual, dentre os nove perfis compatíveis. A posição deve caber em uma região segura de material. Não são aceitos trilhos integrais, múltiplos conectores, furos múltiplos, ilhas separadas ou contornos externo/interno côncavos neste modo. Limite de 512 vértices no conjunto das duas bordas.
