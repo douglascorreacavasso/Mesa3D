@@ -2,6 +2,18 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Animação nominal por etapa — vigésima nona etapa experimental (12/12/2026)
+
+No Mapa de montagem 3D, planeje a sequência e escolha uma etapa com memória geométrica compatível. Em Movimento, selecione Trajetória nominal. O progresso manual e os controles Reproduzir/Pausar permitem acompanhar inserção axial, deslizamento, giro helicoidal e baioneta. Velocidades relativas de 0,5×, 1× e 2× sobre uma duração nominal de quatro segundos. A transformação rígida é calculada no referencial de montagem, inclusive para planos inclinados; quando a peça nova é fêmea, aplica-se a inversa da transformação relativa macho. As peças instaladas permanecem fixas, as futuras ocultas. Os pontos de conexão são esferas indicativas sobre as âncoras da peça atual, acompanhando a transformação; podem ser ocultados. A vista explodida permanece disponível. A troca de etapa ou fechamento interrompe a reprodução.
+
+O resolvedor de memória geométrica foi centralizado e reutilizado pelo motor de triagem, evitando duplicação das regras de compatibilidade. Sem registro válido, com cópias/escala alterada ou operações simultâneas incompatíveis, a trajetória não é oferecida. Os alertas vermelhos representam os resultados da triagem da etapa, não uma detecção em tempo real. Não se simula deformação, torque ou força. O manual HTML continua com vistas explodidas ilustrativas, e tenta restaurar o modo e o progresso anteriores depois da captura. Não modifica a geometria, os vínculos ou as posições de impressão.
+
+**Homologação parcial:** 17 novos testes, abrangendo os onze perfis individuais e composição mista, equivalência de poses inversas em cinco posições, eixo inclinado, retorno à identidade, resolução de registros, legado, operações incompatíveis e entradas inválidas. Reaplicados 1.103 casos anteriores: 1.120 aprovados em JavaScript com assert adaptado, zero falhas finais. Sintaxe do aplicativo conferida sem imports. Reproduzir com `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connector-preview.test.mjs PROGRAMA/web/connector-collision.test.mjs`. Reprodução real, renderização WebGL, enquadramento de movimentos longos, exportação HTML, impressão e instaladores não homologados. Não certifica a montagem física.
+
+Pendências: executar a triagem em trabalhador dedicado, cancelamento e progresso, cache e redistribuição do orçamento, indicação temporal dos resultados amostrados e validação gráfica real.
+
+---
+
 ## Manual visual de montagem — vigésima oitava etapa experimental (12/12/2026)
 
 No Mapa de montagem 3D, planeje uma sequência e selecione uma alternativa. O painel Manual visual de montagem permite percorrer as etapas com os botões Anterior/Próxima ou com o controle deslizante; a posição zero retorna à visão geral. As peças já instaladas ficam verdes, a atual ciano, as peças de conexão douradas e os pares com alertas vermelhos; as peças futuras ficam ocultas. A separação da peça atual usa o controle de vista explodida existente. É uma separação radial ilustrativa, não a trajetória nominal do encaixe. Os IDs das conexões, perfis e peças envolvidas aparecem no texto da etapa. Quando a triagem geométrica tiver sido executada, a alternativa selecionada recebe os resultados correspondentes; resultados de outra ordem não são utilizados.
