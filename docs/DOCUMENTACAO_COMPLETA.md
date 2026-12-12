@@ -2,6 +2,20 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Triagem geométrica das sequências — vigésima sétima etapa experimental (12/12/2026)
+
+No Mapa de montagem 3D, após Planejar sequência, use **Comparar trajetórias das alternativas**. O motor reconstrói cada movimento nominal a partir dos dados persistidos nos vínculos, transforma as malhas para o referencial da operação e verifica a peça que está sendo acrescentada contra todas as peças já instaladas, não somente seu par de encaixe. A movimentação do lado fêmea é avaliada pela transformação relativa equivalente do lado oposto. Vários pinos da mesma operação podem compartilhar uma trajetória; movimentos simultâneos de operações diferentes ou referenciais divergentes são inconclusivos, sem tentativa de adivinhar a direção.
+
+Cada passo informa base, possível interferência, revisão necessária, análise inconclusiva ou ausência de cruzamento detectado nas amostras. O relatório por par indica posição de cruzamento ou contenção, contatos antecipados e orçamento esgotado. Contato na posição final de um par conectado não é automaticamente tratado como colisão. Encaixes elásticos exigem revisão mesmo quando a triagem rígida não detecta cruzamentos. As alternativas são ordenadas para revisão pelo número de interferências, depois de etapas inconclusivas e de revisões necessárias; não se afirma que a primeira é ótima ou fisicamente viável. O JSON do mapa inclui a triagem realizada, mantendo geometricValidated=false.
+
+Limites: 32 peças, 20 mil triângulos por peça, 200 mil no conjunto, até dez alternativas no motor (três na interface), 21 posições por padrão e dois milhões de operações compartilhadas igualmente entre os pares de todas as alternativas. O orçamento não utilizado de pares simples não é redistribuído nesta etapa. Malhas densas, especialmente roscas, podem resultar em triagem incompleta. A análise é síncrona, não altera a cena, não verifica colisões contínuas, deformação, contenção simultânea a contatos, ferramentas externas nem movimentos de subconjuntos. Registros legados, cópias e escalas alteradas não recebem conclusão geométrica positiva.
+
+**Homologação parcial:** 15 novos casos, incluindo comparação de alternativas diante de obstáculo previamente instalado, inserção macho/fêmea, legado, orçamento global, movimentos simultâneos, múltiplos pinos de mesma operação e quatro perfis básicos com malhas realmente geradas em referencial inclinado e transladado nos dois sentidos. Bateria anterior de 1.079 casos reaplicada com 11 casos novos (1.090 aprovados); em seguida, a suíte de colisões com mais quatro casos passou integralmente (57/57). Total combinado: 1.094 casos distintos aprovados em JavaScript com assert adaptado, zero falhas nas execuções finais. Sintaxe do aplicativo conferida sem imports. Reproduzir com `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connector-preview.test.mjs PROGRAMA/web/connector-collision.test.mjs`. Não foram homologados os eventos do navegador, a exportação real, a impressão física ou os instaladores.
+
+Pendências: reaproveitamento de orçamento e cache, execução em trabalhador dedicado, visualização dos passos com peças já montadas, busca de alternativas geométricas e manual ilustrado.
+
+---
+
 ## Memória geométrica de encaixes — vigésima sexta etapa experimental (12/12/2026)
 
 Novos cortes com conectores e novas uniões de peças existentes registram uma memória versionada (trajectory.version=1) em cada vínculo macho/fêmea, sem mudar a versão do esquema de sessão existente. Os dados incluem ID da operação conjunta, perfil nominal, centro de rotação, três eixos ortonormais no referencial local da peça, raio e profundidade globais e individuais, folga e parede mínima. Para trilhos, guarda eixo e comprimento; para roscas, passo; para baionetas, giro nominal de 90°. Pinos de composição mista guardam o mesmo pivô e identificador de operação, com dimensões individuais. Não é um registro completo de todas as características de fabricação ou elasticidade.
