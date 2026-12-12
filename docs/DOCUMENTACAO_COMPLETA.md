@@ -2,6 +2,20 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Trava anular unidirecional — sétima etapa experimental
+
+O catálogo passa de dez para onze modelos. Em Preparar → Cortar + conectores, selecione **Trava unidirecional — montagem sem rampa de retorno**, ajuste diâmetro máximo, profundidade, folga, parede e interferência radial, calcule e aplique. O macho possui ponta cônica de entrada e ombro perpendicular de retenção; a fêmea possui lábio e cavidade correspondentes, sem rampa de saída. A intenção é uma união que não seja desmontada durante o uso normal. Não constitui garantia de irreversibilidade: a inserção depende da deformação elástica, e a retirada pode deformar ou quebrar a peça. Não utilizar em união crítica sem ensaio específico.
+
+A geometria tem ombro real de 90°, com anéis de raios distintos à mesma altura, unidos por faces planas; a cavidade inicia atrás do lábio e termina com folga axial. Verificações incluem profundidade mínima de 6 mm, pescoço mínimo de 1,8 mm de raio, interferência de 0,05–0,5 mm, espessura do lábio e expansão radial nominal de até 3% (triagem geométrica, não limite de deformação de material). A auditoria de malha, o mapa de montagem e a proteção contra cortes permanecem ativos. Não há simulação mecânica, previsão de força, ou comprovação de travamento permanente.
+
+**Exercício:** prisma sólido 40 × 40 × 40 mm, corte a 20 mm, diâmetro 16 mm, profundidade 7 mm, folga 0,25 mm, parede 1,6 mm e interferência 0,1 mm. Compare a face do ombro com os modelos removível e reforçado; observe as diferenças nas rampas. Use amostra descartável para eventual teste físico; não force a montagem de material rígido e não reutilize peças danificadas.
+
+**Homologação parcial:** 39 novos casos (27 combinações de altura, folga e interferência; 10 rejeições; 1 verificação da geometria do ombro e lábio; 1 persistência). Os 265 anteriores foram reaplicados: 304 aprovados, zero falhas no conjunto executado. Ambiente JavaScript com assert equivalente ao Node; recorte real com tampas antigas omitidas no teste; sintaxe do app conferida. Reproduzir: `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs`. Não testados: inserção e retirada física, forças, fadiga, impressão, WebGL real, instaladores e plataformas. Os pacotes anteriores não foram recompilados. Não equivale à homologação final.
+
+Pendências: múltiplos conectores por face, edição de peças previamente cortadas, ampliação de seções aceitas, calibração, simulação de trajetórias, testes físicos e empacotamento.
+
+---
+
 ## Baioneta de quarto de volta — sexta etapa experimental
 
 O catálogo passa de nove para dez modelos. Em Preparar → Cortar + conectores, selecione **Baioneta — inserção + 90°**, ajuste diâmetro máximo, profundidade, folga e parede, calcule e aplique. O macho possui duas linguetas opostas; a fêmea possui dois canais de entrada deslocados em 90° em relação à orientação original e uma câmara anular interna. Para montar, alinhe os canais, insira axialmente e gire um quarto de volta até a orientação de referência. Para separar, retorne à orientação de entrada. Não há batente angular, detente ou trava antirretorno: a retenção é axial e geométrica, não um travamento permanente.
