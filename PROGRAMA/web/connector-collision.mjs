@@ -1,6 +1,6 @@
 // Sampled rigid surface-intersection screening, not continuous collision detection.
 import {connectorMotion} from './connector-motion.mjs';
-import {assemblyReport,validAssembly,transformLinkTrajectory} from './assembly-core.mjs';
+import {assemblyReport,validAssembly,resolveAssemblyStepMotion} from './assembly-core.mjs';
 const sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const box=ps=>{const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];for(const p of ps)for(let i=0;i<3;i++){lo[i]=Math.min(lo[i],p[i]);hi[i]=Math.max(hi[i],p[i]);}return {lo,hi};};
@@ -151,8 +151,6 @@ export function screenAssemblySequences(rows,alternatives,{samples=21,budget=200
  const group=groups[0],count=rows.length;
  for(const a of alternatives)if(!Array.isArray(a.order)||a.order.length!==count||new Set(a.order).size!==count||a.order.some(p=>!byId.has(p)))throw Error('Ordem de montagem inválida.');
  const comparisons=alternatives.length*count*(count-1)/2,quota=comparisons?Math.floor(budget/comparisons):budget;
- const same=(a,b,e)=>a.every((v,i)=>Math.abs(v-b[i])<=e);
- const common=(a,b)=>a.joint===b.joint&&a.type===b.type&&same(a.pivot,b.pivot,1e-4)&&a.axes.every((v,i)=>same(v,b.axes[i],1e-5))&&['depth','gap','radius'].every(k=>Math.abs(a[k]-b[k])<=1e-6)&&JSON.stringify(a.slide)===JSON.stringify(b.slide)&&JSON.stringify(a.thread)===JSON.stringify(b.thread)&&JSON.stringify(a.bayonet)===JSON.stringify(b.bayonet);
  function inFrame(p,t){
   const m=p.a.matrix,buf=p.buf,out=new Float64Array(buf.length);
   for(let i=0;i<buf.length;i+=3){const x=buf[i],y=buf[i+1],z=buf[i+2],v=[0,1,2].map(j=>m[j]*x+m[4+j]*y+m[8+j]*z+m[12+j]-t.pivot[j]);out.set(t.axes.map(a=>dot(a,v)),i);}
@@ -165,18 +163,15 @@ export function screenAssemblySequences(rows,alternatives,{samples=21,budget=200
    const current=byId.get(part),links=group.links.filter(l=>l.ends.some(e=>e.part===part)&&l.ends.some(e=>placed.includes(e.part))),step={part,status:'base',reason:null,pairs:[],checks:0};
    if(placed.length){
     step.status='inconclusive';
-    const ends=links.map(l=>l.ends.find(e=>e.part===part));
     if(!current.eligible||placed.some(p=>!byId.get(p).eligible))step.reason='copies-or-scale';
     else if(!links.length||links.some(l=>!l.complete||l.trajectoryStatus!=='recorded'))step.reason='missing-trajectory';
     else if(!quota)step.reason='budget';
     else {
-     let records;
-     try{records=ends.map(e=>transformLinkTrajectory(e.trajectory,e.type,current.a.matrix));}
-     catch(e){step.reason='invalid-frame';}
-     if(records){
-      const t=records[0],side=ends[0].side;
-      if(ends.some(e=>e.side!==side)||records.some(q=>!common(t,q)))step.reason='multiple-motions';
-      else {
+     const resolved=resolveAssemblyStepMotion(group,current.a,placed);
+     if(resolved.reason)step.reason=resolved.reason;
+     else{
+      const t=resolved.trajectory,side=resolved.side;
+      {
        const active=inFrame(current,t),motion={...t,center:[0,0,0]};
        for(const other of placed){
         const fixed=inFrame(byId.get(other),t),q=screenAssemblyPath({...motion,baixo:side==='male'?active:fixed,cima:side==='male'?fixed:active},{samples,tolerance,budget:quota});
