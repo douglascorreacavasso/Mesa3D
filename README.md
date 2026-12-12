@@ -99,3 +99,7 @@ Os conectores localizados podem receber coordenadas manuais relativas à face, i
 ## Incremento — editor visual e prévia 3D
 
 A ferramenta de conectores apresenta contorno real da face, edição X/Y por clique e arraste e visualização das malhas calculadas antes de aplicar. Alterações exigem nova auditoria. WebGL opcional, vista explodida ilustrativa. 528 verificações específicas aprovadas em JavaScript; interação no navegador, impressão e distribuição ainda não homologadas. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — composição mista de conectores
+
+Combine dois ou quatro pinos de perfil circular, quadrado, hexagonal ou cônico na mesma seção convexa, com diâmetros e profundidades individuais, distribuição automática ou manual e prévia geométrica. Os demais perfis continuam disponíveis individualmente. 579 verificações específicas aprovadas em JavaScript; interface real, impressão e instaladores ainda não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
