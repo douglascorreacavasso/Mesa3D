@@ -125,11 +125,11 @@ export function screenAssemblyGroups(result,moving,fixed,{samples=41,tolerance=1
   total+=b.length/9;
  }
  if(total>200000)throw Error('Triagem de grupos: máximo de 200 mil triângulos no total.');
- const count=moving.length*fixed.length,share=Math.floor(budget/count),pairs=[];
+ const count=moving.length*fixed.length,pairs=[];
  let checks=0,index=0;
  onProgress?.({done:0,total:count,unit:'pairs'});
  for(const a of moving)for(const b of fixed){
-  const quota=share+(index++<budget%count?1:0);
+  const quota=Math.ceil((budget-checks)/(count-index++));
   if(!quota){pairs.push({moving:a.id,fixed:b.id,skipped:true,complete:false,firstCrossing:null,firstContainment:null});onProgress?.({done:pairs.length,total:count,unit:'pairs'});continue;}
   const q=screenAssemblyPath({...result,baixo:a.mesh,cima:b.mesh},{samples,tolerance,budget:quota});
   checks+=q.checks;pairs.push({moving:a.id,fixed:b.id,...q});onProgress?.({done:pairs.length,total:count,unit:'pairs'});
@@ -154,9 +154,18 @@ export function screenAssemblySequences(rows,alternatives,{samples=21,budget=200
  const group=groups[0],count=rows.length;
  for(const a of alternatives)if(!Array.isArray(a.order)||a.order.length!==count||new Set(a.order).size!==count||a.order.some(p=>!byId.has(p)))throw Error('Ordem de montagem inválida.');
  const comparisons=alternatives.length*count*(count-1)/2,quota=comparisons?Math.floor(budget/comparisons):budget;
+ const cache=new Map();let cacheHits=0,computedPairs=0,remaining=comparisons,frameHits=0,frameBytes=0;
+ // Per-task bounded LRU. Exact frame keys; no rounding or cross-session reuse.
+ const framesCache=new Map(),frameLimit=24*1024*1024;
+ const frameKey=t=>JSON.stringify([t.pivot,t.axes]);
+ const motionKey=t=>JSON.stringify([t.type,t.depth,t.gap,t.slide??null,t.thread??null,t.bayonet??null]);
  function inFrame(p,t){
+  const key=JSON.stringify([p.a.part,frameKey(t)]);
+  if(framesCache.has(key)){const entry=framesCache.get(key);framesCache.delete(key);framesCache.set(key,entry);frameHits++;return entry;}
   const m=p.a.matrix,buf=p.buf,out=new Float64Array(buf.length);
   for(let i=0;i<buf.length;i+=3){const x=buf[i],y=buf[i+1],z=buf[i+2],v=[0,1,2].map(j=>m[j]*x+m[4+j]*y+m[8+j]*z+m[12+j]-t.pivot[j]);out.set(t.axes.map(a=>dot(a,v)),i);}
+  while(framesCache.size&&frameBytes+out.byteLength>frameLimit){const k=framesCache.keys().next().value;frameBytes-=framesCache.get(k).byteLength;framesCache.delete(k);}
+  if(out.byteLength<=frameLimit){framesCache.set(key,out);frameBytes+=out.byteLength;}
   return out;
  }
  let checks=0,done=0;const units=alternatives.length*count;
@@ -169,24 +178,34 @@ export function screenAssemblySequences(rows,alternatives,{samples=21,budget=200
     step.status='inconclusive';
     if(!current.eligible||placed.some(p=>!byId.get(p).eligible))step.reason='copies-or-scale';
     else if(!links.length||links.some(l=>!l.complete||l.trajectoryStatus!=='recorded'))step.reason='missing-trajectory';
-    else if(!quota)step.reason='budget';
     else {
      const resolved=resolveAssemblyStepMotion(group,current.a,placed);
      if(resolved.reason)step.reason=resolved.reason;
      else{
       const t=resolved.trajectory,side=resolved.side;
       {
-       const active=inFrame(current,t),motion={...t,center:[0,0,0]};
+       const motion={...t,center:[0,0,0]};
        for(const other of placed){
-        const fixed=inFrame(byId.get(other),t),q=screenAssemblyPath({...motion,baixo:side==='male'?active:fixed,cima:side==='male'?fixed:active},{samples,tolerance,budget:quota});
+        // Canonical male-relative direction, including the inverse female case.
+        const male=side==='male'?part:other,female=side==='male'?other:part;
+        const key=JSON.stringify([male,female,frameKey(t),motionKey(t)]);
+        const available=Math.ceil((budget-checks)/Math.max(1,remaining--));
+        let q=cache.get(key),reused=!!q;
+        if(reused)cacheHits++;
+        else if(available>0){
+         q=screenAssemblyPath({...motion,baixo:inFrame(byId.get(male),t),cima:inFrame(byId.get(female),t)},{samples,tolerance,budget:available});
+         checks+=q.checks;step.checks+=q.checks;computedPairs++;
+         // Never reuse incomplete analyses; a later occurrence may receive a larger quota.
+         if(q.complete)cache.set(key,{complete:true,positions:q.frames.length,requested:q.requested,firstCrossing:q.firstCrossing,firstContainment:q.firstContainment,indeterminate:q.indeterminate,early:q.frames.some(f=>f.status==='contact'&&f.progress<1),final:q.frames.some(f=>f.status==='contact'&&f.progress===1)});
+        }
         const intended=links.some(l=>l.ends.some(e=>e.part===other));
-        const earlyContact=q.frames.some(f=>f.status==='contact'&&(f.progress<1||!intended));
-        checks+=q.checks;step.checks+=q.checks;
-        step.pairs.push({other,intended,complete:q.complete,positions:q.frames.length,requested:q.requested,firstCrossing:q.firstCrossing,firstContainment:q.firstContainment,earlyContact,indeterminate:q.indeterminate});
+        if(!q){step.pairs.push({other,intended,complete:false,positions:0,requested:samples+(t.type==='bayonet'&&!Array.from({length:samples},(_,i)=>i/(samples-1)).includes(.7)?1:0),firstCrossing:null,firstContainment:null,earlyContact:false,indeterminate:0,skipped:true,reused:false});continue;}
+        const earlyContact=reused?(q.early||!intended&&q.final):q.frames.some(f=>f.status==='contact'&&(f.progress<1||!intended));
+        step.pairs.push({other,intended,complete:q.complete,positions:reused?q.positions:q.frames.length,requested:q.requested,firstCrossing:q.firstCrossing,firstContainment:q.firstContainment,earlyContact,indeterminate:q.indeterminate,reused});
        }
        const pairs=step.pairs;
        if(pairs.some(p=>p.firstCrossing!==null||p.firstContainment!==null)){step.status='interference';step.reason='sampled-interference';}
-       else if(pairs.some(p=>!p.complete||p.indeterminate)){step.reason='incomplete-screening';}
+       else if(pairs.some(p=>!p.complete||p.indeterminate)){step.reason=pairs.every(p=>p.skipped)?'budget':'incomplete-screening';}
        else if(t.type.startsWith('snap_')||pairs.some(p=>p.earlyContact)){step.status='review';step.reason='contact-or-elasticity';}
        else{step.status='sampled-clear';step.reason=null;}
        step.joint=t.joint;step.side=side;
@@ -194,6 +213,7 @@ export function screenAssemblySequences(rows,alternatives,{samples=21,budget=200
      }
     }
    }
+   if(placed.length&&!step.pairs.length)remaining-=placed.length;
    steps.push(step);placed.push(part);onProgress?.({done:++done,total:units,unit:'steps'});
   }
   const counts={interference:0,inconclusive:0,review:0,'sampled-clear':0};
@@ -201,5 +221,5 @@ export function screenAssemblySequences(rows,alternatives,{samples=21,budget=200
   return {index,order:a.order.slice(),steps,counts,geometricValidated:false};
  });
  const ranking=reports.slice().sort((a,b)=>a.counts.interference-b.counts.interference||a.counts.inconclusive-b.counts.inconclusive||a.counts.review-b.counts.review||a.index-b.index).map(p=>p.index);
- return {reports,ranking,checks,samples,quota,geometricValidated:false};
+ return {reports,ranking,checks,samples,quota,cacheHits,computedPairs,frameHits,frameCacheBytes:frameBytes,geometricValidated:false};
 }
