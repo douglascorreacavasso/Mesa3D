@@ -88,8 +88,8 @@ function connectorCore(){
   const avail=Math.min(...a.loop.map((p,i)=>{const q=a.loop[(i+1)%a.loop.length];return cross(p,q,c)/Math.hypot(q[0]-p[0],q[1]-p[1]);}));
   const gap=+(opts.gap??.25),wall=+(opts.wall??1.6),r=+(opts.radius||Math.min(8,(avail-wall-gap)*.65)),depth=+(opts.depth||Math.min(8,r*1.2));
   if(![gap,wall,r,depth,z].every(Number.isFinite)||gap<.05||gap>1||wall<1||r<1||depth<1||r+gap+wall>=avail)fail('Dimensão ou folga incompatível; reduza o conector ou escolha outro corte.');
-  const type=opts.type||'round',snap=type==='snap_release'||type==='snap_retained';
-  const n=({round:32,square:4,hex:6,taper:32,snap_release:48,snap_retained:48})[type];if(!n)fail('Modelo não suportado.');
+  const type=opts.type||'round',snap=type==='snap_release'||type==='snap_retained',thread=type==='thread';
+  const n=({round:32,square:4,hex:6,taper:32,snap_release:48,snap_retained:48,thread:64})[type];if(!n)fail('Modelo não suportado.');
   const femaleR=r+gap/Math.cos(Math.PI/n);if(femaleR+wall>=avail)fail('Parede lateral insuficiente.');
   function guard(side,lo,hi,R){const min=[c[0]-R,c[1]-R,lo],max=[c[0]+R,c[1]+R,hi];for(const t of side.ts)if([0,1,2].every(j=>Math.min(...t.map(p=>p[j]))<=max[j]+E&&Math.max(...t.map(p=>p[j]))>=min[j]-E))fail('Espessura insuficiente ou geometria próxima; reduza tamanho/profundidade.');}
   guard(a,z-wall,z,r+wall);guard(b,z,z+depth+gap+wall,femaleR+wall);
@@ -108,7 +108,29 @@ function connectorCore(){
    const interp=(p,h)=>{let i=1;while(i<p.length-1&&p[i][0]<h)i++;const [a,b]=[p[i-1],p[i]];return a[1]+(b[1]-a[1])*(h-a[0])/(b[0]-a[0]);};
    for(const h of [...mp,...fp].map(p=>p[0]).filter(h=>h<=depth))if(interp(fp,h)-interp(mp,h)<clearance-1e-7)fail('Clique: folga interna inconsistente.');
   }
-  const maleRings=mp.map(([h,rad])=>ring(rad,z+h)),femaleRings=fp.map(([h,rad])=>ring(rad,z+h));
+  let maleRings=mp.map(([h,rad])=>ring(rad,z+h)),femaleRings=fp.map(([h,rad])=>ring(rad,z+h)),threadInfo=null;
+  if(thread){
+   // One-start right-hand coarse helical profile. Both solids use the same phase.
+   // Clearance is a conservative radial allowance, not an ISO thread tolerance.
+   const pitch=Number(opts.pitch??Math.max(2,Math.min(4,r*.5))),tooth=Math.min(pitch*.22,r*.20);
+   if(!Number.isFinite(pitch)||pitch<1.5||pitch>6||depth<pitch*1.5||r-tooth<1.5||gap>=tooth*.85)fail('Rosca: ajuste passo, diâmetro, folga e profundidade (mínimo 1,5 voltas úteis de comprimento).');
+   const steps=Math.ceil(depth/pitch*32);if(steps>1024)fail('Rosca acima do limite de tesselação.');
+   const angularError=tooth*4/n,axialError=tooth*4*(depth/steps)/pitch,allow=gap+angularError+axialError;
+   if(r+allow+wall>=avail)fail('Rosca: parede lateral insuficiente com compensação de tesselação.');
+   guard(b,z,z+depth+gap+wall,r+allow+wall);
+   const wave=(h,i)=>{const phase=((h/pitch-i/n)%1+1)%1;return 1-Math.abs(2*phase-1);};
+   const rr=(h,i,female)=>{
+    const full=r-tooth+tooth*wave(h,i);
+    if(female)return full+allow;
+    // Chamfer the entering tip; do not increase the radius above the conjugate profile.
+    const fade=Math.max(0,Math.min(1,(depth-h)/(pitch*.45)));
+    return r-tooth+tooth*wave(h,i)*fade;
+   };
+   const rows=female=>Array.from({length:steps+1},(_,j)=>{const h=depth*j/steps;return Array.from({length:n},(_,i)=>{const t=2*Math.PI*i/n,rad=rr(h,i,female);return[c[0]+rad*Math.cos(t),c[1]+rad*Math.sin(t),z+h];});});
+   maleRings=rows(false);femaleRings=rows(true);
+   femaleRings.push(femaleRings.at(-1).map(p=>[p[0],p[1],z+depth+gap]));
+   threadInfo={pitch,tooth,turns:depth/pitch,radialAllowance:allow,hand:'right',steps};
+  }
   function annulus(outer,inner,reverse){
    // Find an oriented triangulation of the annulus via a bounded dynamic program.
    const A=outer,m=A.length,N=inner.length,theta=p=>Math.atan2(p[1]-c[1],p[0]-c[0]),delta=(x,y)=>Math.abs(Math.atan2(Math.sin(x-y),Math.cos(x-y)));
@@ -127,7 +149,7 @@ function connectorCore(){
   const shell=(rings,reverse)=>rings.slice(1).flatMap((q,i)=>loft(rings[i],q,reverse));
   const l=[...a.ts,...annulus(a.loop,maleRings[0],false),...shell(maleRings,false),...cap(maleRings.at(-1),false)],h=[...b.ts,...annulus(b.loop,femaleRings[0],true),...shell(femaleRings,true),...cap(femaleRings.at(-1),true)];
   const volumes=[audit(l),audit(h)];
-  return {baixo:new Float32Array(l.flat(2)),cima:new Float32Array(h.flat(2)),radius:r,depth,gap,wall,volumes,center:[...c,z],type,snap:snapInfo,maleProfile:mp,femaleProfile:fp};
+  return {baixo:new Float32Array(l.flat(2)),cima:new Float32Array(h.flat(2)),radius:r,depth,gap,wall,volumes,center:[...c,z],type,snap:snapInfo,thread:threadInfo,maleProfile:thread?null:mp,femaleProfile:thread?null:fp};
  }
  return {generate,audit};
 }
