@@ -36,3 +36,19 @@ for(const type of ['snap_release','snap_retained']){
  for(const opts of [{interference:0},{interference:.6},{interference:.5},{depth:4},{radius:2},{depth:40}])test(type+' rejects '+JSON.stringify(opts),()=>assert.throws(()=>generate(prism(-15,0),prism(0,15),0,{type,...opts})));
 }
 test('reinforced shoulder steeper than removable',()=>{const a=generate(prism(-15,0),prism(0,15),0,{type:'snap_release'}),b=generate(prism(-15,0),prism(0,15),0,{type:'snap_retained'});assert.ok(b.snap.releaseShoulder>a.snap.releaseShoulder);});
+
+for(const type of ['dovetail_slide','t_slot_slide']){
+ for(const axis of ['x','y'])for(const z of [10,20,30])for(const gap of [.15,.25,.4])test(type+' axis '+axis+' z '+z+' gap '+gap,()=>{
+  const raw=cut(prism(),z),r=generate(raw.baixo,raw.cima,z,{type,axis,gap,depth:5});
+  assert.equal(r.slide.axis,axis);assert.equal(r.slide.length,40);
+  assert.ok(auditConnectorMesh(triangles(r.baixo))>1600*z);assert.ok(auditConnectorMesh(triangles(r.cima))<1600*(40-z));
+  assert.ok(r.slide.retention>0&&r.protectionRadius>20&&r.slide.wide>r.radius);
+  const j=axis==='x'?0:1;for(const buf of [r.baixo,r.cima]){const coords=Array.from(buf).filter((_,i)=>i%3===j);assert.ok(coords.every(x=>x===-20||x===20));}
+  assert.ok(r.slide.femaleProfile[0][1]>r.slide.maleProfile[0][1]);
+ });
+ for(const opts of [{axis:'z'},{gap:0},{depth:50},{radius:30},{radius:1}])test(type+' rejects '+JSON.stringify(opts),()=>assert.throws(()=>generate(prism(-15,0),prism(0,15),0,{type,...opts})));
+ test(type+' rejects tapered source',()=>{const input=prism();for(let i=0;i<input.length;i+=3)if(input[i+2]===40)input[i]*=.9;const raw=cut(input,20);assert.throws(()=>generate(raw.baixo,raw.cima,20,{type}));});
+ test(type+' rejects missing side',()=>{const input=prism(-15,0).slice(9);assert.throws(()=>generate(input,prism(0,15),0,{type}));});
+ test(type+' accepts subdivided faces',()=>{const r=generate(prism(-15,0,true),prism(0,15,true),0,{type});assert.ok(r.volumes.every(x=>x>0));});
+ test(type+' non-square prism axes',()=>{const input=prism();for(let i=0;i<input.length;i+=3)input[i]*=.75;const raw=cut(input,20);assert.equal(generate(raw.baixo,raw.cima,20,{type,axis:'x'}).slide.length,30);assert.equal(generate(raw.baixo,raw.cima,20,{type,axis:'y'}).slide.length,40);});
+}
