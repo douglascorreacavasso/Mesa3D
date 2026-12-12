@@ -63,3 +63,80 @@ export function recoveryHeight(zs,height,confirmedLayer,mesaZ,{tolerance=.1,clea
  const z=zs[confirmedLayer-1],next=zs[confirmedLayer]??null,above=height+clearance,delta=height-z;
  return {camada_confirmada_operador:confirmedLayer,z_nominal:z,altura_medida:height,delta_mm:delta,proxima_camada_z:next,altura_referencia_livre:above,altura_compativel:Math.abs(delta)<=tolerance,espaco_z_disponivel:above<=mesaZ&&z<=mesaZ&&(next===null||next<=mesaZ),ha_camada_seguinte:next!==null};
 }
+
+// Read-only reconstruction for a deliberately narrow linear, single-tool Marlin subset.
+// Never emit executable recovery G-code. All positions are commanded, not measured.
+export function reconstructRecovery(text,confirmedZ,mesa){
+ if(typeof text!=='string'||!text.trim()||text.length>20000000||!Number.isFinite(confirmedZ)||confirmedZ<=0||!Array.isArray(mesa)||mesa.length!==3||mesa.some(v=>!Number.isFinite(v)||v<=0))throw Error('Arquivo, camada ou volume inválido.');
+ const allowed={G0:'XYZEF',G1:'XYZEF',G21:'',G28:'',G90:'',G91:'',G92:'E',M82:'',M83:'',M104:'S',M109:'SR',M140:'S',M190:'SR',M106:'S',M107:'',M400:'',M105:'',M84:'',M220:'S',M221:'S',M204:'SPTR',G4:'PS',M73:'PR'};
+ let s={xyz:[null,null,null],e:null,relativeXYZ:false,relativeE:null,feed:null,nozzle:null,bed:null,fan:null,speedFactor:null,flowFactor:null,acceleration:{},homed:false,motorsDisabled:false};
+ const clone=()=>({...s,xyz:s.xyz.slice(),acceleration:{...s.acceleration}});
+ let previousZ=null,last=null,next=null,depositCount=0,commands=0,confirmedCount=0,lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity],retractDebt=0;
+ const err=(line,msg)=>{throw Error('Linha '+line+': '+msg);};
+ const inBounds=p=>p.every((v,i)=>v!==null&&Number.isFinite(v)&&v>=-1e-7&&v<=mesa[i]+1e-7);
+ const lines=text.split(/\r?\n/);
+ for(let i=0;i<lines.length;i++){
+  const raw=lines[i].split(';',1)[0].trim().toUpperCase();if(!raw)continue;
+  if(++commands>1000000)throw Error('Limite de um milhão de comandos.');
+  const m=/^([GM]\d+)(?=\s|$|[A-Z])(.*)$/.exec(raw);if(!m||!Object.hasOwn(allowed,m[1]))err(i+1,'Comando não reconstruído: '+raw.slice(0,60));
+  const cmd=m[1],a={},tail=m[2].trim();
+  const token=/^([A-Z])\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))/;
+  let rest=tail;
+  while(rest){const t=token.exec(rest);if(!t||!allowed[cmd].includes(t[1])||Object.hasOwn(a,t[1]))err(i+1,'Parâmetro inválido ou não suportado.');const v=Number(t[2]);if(!Number.isFinite(v))err(i+1,'Valor não finito.');a[t[1]]=v;rest=rest.slice(t[0].length).trim();}
+  const before=clone();
+  if(cmd==='G28'){if(depositCount&&!next)err(i+1,'Homing após deposição e antes do limite escolhido.');s.xyz=[0,0,0];s.homed=true;s.motorsDisabled=false;}
+  else if(cmd==='G90'||cmd==='G91'){s.relativeXYZ=cmd==='G91';s.relativeE=null;}
+  else if(cmd==='M82'||cmd==='M83')s.relativeE=cmd==='M83';
+  else if(cmd==='G92'){if(!Object.hasOwn(a,'E'))err(i+1,'G92 sem E.');s.e=a.E;}
+  else if(cmd==='M104'||cmd==='M109'||cmd==='M140'||cmd==='M190'){
+   if(Object.keys(a).length!==1)err(i+1,'Alvo térmico ambíguo.');const v=a.S??a.R,isNozzle=cmd==='M104'||cmd==='M109';if(!Number.isFinite(v)||v<0||v>(isNozzle?250:100))err(i+1,'Alvo térmico fora do subconjunto de análise.');
+   if(isNozzle)s.nozzle=v;else s.bed=v;
+  }else if(cmd==='M106'||cmd==='M107'){const v=cmd==='M107'?0:a.S??255;if(v<0||v>255)err(i+1,'Ventilação inválida.');s.fan=v;}
+  else if(cmd==='M220'||cmd==='M221'){if(!Number.isFinite(a.S)||a.S<=0||a.S>300)err(i+1,'Fator inválido.');if(cmd==='M220')s.speedFactor=a.S;else s.flowFactor=a.S;}
+  else if(cmd==='M204'){if(!Object.keys(a).length||Object.values(a).some(v=>v<=0))err(i+1,'Aceleração inválida.');Object.assign(s.acceleration,a);}
+  else if(cmd==='M84'){s.motorsDisabled=true;s.homed=false;}
+  else if(cmd==='G0'||cmd==='G1'){
+   if(!Object.keys(a).length)err(i+1,'Movimento vazio.');
+   if(Object.hasOwn(a,'F')){if(a.F<=0)err(i+1,'Velocidade inválida.');s.feed=a.F;}
+   for(const [j,k] of [...'XYZ'].entries())if(Object.hasOwn(a,k)){
+    if(!s.homed||s.motorsDisabled||s.relativeXYZ&&s.xyz[j]===null)err(i+1,'Referencial de movimento não estabelecido.');
+    s.xyz[j]=s.relativeXYZ?s.xyz[j]+a[k]:a[k];
+   }
+   if(!inBounds(s.xyz))err(i+1,'Coordenada desconhecida ou fora da mesa.');
+   let de=0;
+   if(Object.hasOwn(a,'E')){
+    if(s.e===null)err(i+1,'Origem de extrusão desconhecida; requer G92 E.');
+    const relative=s.relativeE??s.relativeXYZ,e=relative?s.e+a.E:a.E;de=e-s.e;s.e=e;
+   }
+   const xy=Math.hypot(s.xyz[0]-before.xyz[0],s.xyz[1]-before.xyz[1]),dz=Math.abs(s.xyz[2]-before.xyz[2]),debtBefore=retractDebt;
+   if(de<0)retractDebt+=-de;else if(de>0)retractDebt=Math.max(0,retractDebt-de);
+   if(de>1e-8&&xy>1e-7){
+    if(!s.homed||s.motorsDisabled||!inBounds(before.xyz)||dz>1e-6||s.xyz[2]<=0||debtBefore>1e-7)err(i+1,'Deposição não planar, retração não compensada ou referencial indefinido.');
+    const z=s.xyz[2];if(previousZ!==null&&z<previousZ-1e-6)err(i+1,'Deposição fora de ordem de camadas (ex.: impressão sequencial).');
+    previousZ=z;depositCount++;
+    if(z<=confirmedZ+1e-6){
+     for(const p of [before.xyz,s.xyz])for(let j=0;j<3;j++){lo[j]=Math.min(lo[j],p[j]);hi[j]=Math.max(hi[j],p[j]);}
+     confirmedCount++;if(Math.abs(z-confirmedZ)<=1e-6)last={linha:i+1,comando:commands,estado:clone()};
+    }else if(!next){next={linha:i+1,comando:commands,estado_antes:before,estado_depois:clone(),z,retracao_pendente_mm:debtBefore};}
+   }
+  }
+ }
+ if(!last||!next||!confirmedCount)throw Error('Limite de camada não encontrado ou sem deposição seguinte.');
+ if(next.estado_antes.feed===null||next.estado_antes.nozzle===null||next.estado_antes.bed===null)throw Error('Estado modal térmico ou de velocidade incompleto.');
+ return {ultima_deposicao_confirmada_nominal:last,primeira_deposicao_seguinte:next,depositos_ate_camada:confirmedCount,depositos_total:depositCount,comandos_total:commands,limites_depositados:{min:lo,max:hi},retomada_autorizada:false,aviso:'Estado do arquivo original, não posição física. Comandos entre as duas deposições não devem ser reaplicados automaticamente.'};
+}
+// Conservative virtual envelope. The simulated tip never descends toward the part.
+export function previewRecoveryApproach(reconstruction,{start,mesa,height,headRadius,headBelow=0,margin=5}){
+ const box=reconstruction?.limites_depositados,target=reconstruction?.primeira_deposicao_seguinte?.estado_antes?.xyz;
+ if(!box||!Array.isArray(target)||![start,mesa,target,box.min,box.max].every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))||mesa.some(v=>v<=0)||!Number.isFinite(height)||height<=0||!Number.isFinite(headRadius)||headRadius<=0||headRadius>100||!Number.isFinite(headBelow)||headBelow<0||headBelow>100||!Number.isFinite(margin)||margin<5||margin>100)throw Error('Parâmetros de simulação inválidos.');
+ const top=Math.max(height,box.max[2]),safeZ=Math.max(start[2],top+headBelow+margin),within=p=>p.every((v,i)=>v>=0&&v<=mesa[i]);
+ const footprint={min:[box.min[0]-headRadius-margin,box.min[1]-headRadius-margin],max:[box.max[0]+headRadius+margin,box.max[1]+headRadius+margin]};
+ const inside=p=>p[0]>=footprint.min[0]&&p[0]<=footprint.max[0]&&p[1]>=footprint.min[1]&&p[1]<=footprint.max[1];
+ const reasons=[];
+ if(!within(start)||!within(target))reasons.push('Referência inicial ou destino nominal fora da mesa.');
+ if(safeZ>mesa[2])reasons.push('Sem margem vertical para a envoltória declarada.');
+ if(start[2]<top+headBelow+margin&&inside(start))reasons.push('Elevação inicial intersecta a envoltória conservadora; posição inicial não avaliada como livre.');
+ const points=[start.slice(),[start[0],start[1],safeZ],[target[0],target[1],safeZ]];
+ if(points.some(p=>!within(p)))reasons.push('Trajeto nominal excede o volume.');
+ return {pontos_simulados:points,altura_segura_nominal:safeZ,envoltoria_xy:footprint,topo_considerado:top,alertas:reasons,triagem_nominal_sem_alertas:reasons.length===0,descida_simulada:false,retomada_autorizada:false,aviso:'Caixa conservadora de todas as deposições anteriores; não inclui suportes físicos externos, cabos, grampos ou geometria real da máquina. Não é trajetória executável.'};
+}
