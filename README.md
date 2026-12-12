@@ -143,3 +143,7 @@ A busca prioriza direções opostas com áreas semelhantes nas duas peças, favo
 ## Incremento — triagem de superfícies durante a montagem
 
 Na prévia calculada, **Verificar superfícies na trajetória** avalia posições amostradas das duas malhas e informa possíveis cruzamentos e contatos, inclusive análise incompleta por limite de processamento. Não é detecção contínua nem prova de ausência de colisão. 994 casos aprovados em JavaScript adaptado, incluindo 25 novos testes. Roscas podem exceder o orçamento; navegador, impressão e instaladores não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — contenção volumétrica e otimização da triagem
+
+A verificação amostral identifica contenção sem interseção de superfícies em malhas fechadas, distingue cavidades e informa casos indeterminados. Hierarquia dupla otimiza a triagem: no cenário de rosca densa com orçamento de dois milhões de operações, 30 de 41 posições concluídas contra 22 anteriormente. 1.000 testes aprovados em JavaScript adaptado. Não é certificação de colisões contínuas; navegador e instaladores não homologados. Veja o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
