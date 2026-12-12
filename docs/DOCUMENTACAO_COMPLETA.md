@@ -2,6 +2,20 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Posicionamento manual de conectores — décima etapa experimental (12/12/2026)
+
+Em Preparar → Cortar + conectores ou Conectar duas peças existentes, selecione Posicionamento → Manual X/Y. Informe um deslocamento em milímetros por conector, relativo ao centro da caixa delimitadora da face de corte, nos eixos da bancada. O resultado informa os centros calculados. Para começar com uma distribuição existente, calcule no modo Automático, mude para Manual e clique Usar posições automáticas como ponto de partida; os valores são copiados com arredondamento de 0,1 mm e precisam de nova validação.
+
+O posicionamento manual funciona com um conector dos nove perfis localizados; os dois trilhos de seção inteira não aceitam deslocamento. Para pinos circular, quadrado, hexagonal e cônico, são possíveis 1, 2 ou 4 pontos. O motor preserva as coordenadas pedidas ou rejeita o cálculo sem substituí-las silenciosamente. Para vários pontos, avalia as 16 orientações de partição existentes e as atribuições de pontos às regiões distintas, escolhendo a maior margem mínima. A divisão conservadora pode rejeitar posições geometricamente possíveis em um algoritmo mais geral. A primeira bateria exploratória mostrou oito rejeições em 36 combinações com raio 3 mm; reduzindo para raio 2 mm, as 36 passaram. Isso é uma limitação de cobertura da partição, não demonstração de que o raio maior seja fisicamente impossível. Não foram relaxadas as paredes de segurança.
+
+**Exercício:** prisma 40 × 40 × 40 mm; corte a 20 mm; circular; quatro pinos, diâmetro 4 mm, profundidade 4 mm, folga 0,25 mm e parede 1,6 mm. Defina (-10,-10), (10,-10), (10,10), (-10,10). Calcule, verifique os centros, aplique e examine o mapa. Tente aproximar dois pontos e verifique a rejeição. Ctrl+Z desfaz. O exemplo não comprova resistência ou impressão física.
+
+**Homologação parcial:** 53 novos testes (36 combinações de pontos, perfis e alturas; 5 perfis individuais adicionais; 1 par existente transladado; 10 rejeições; 1 reutilização dos centros automáticos). Reaplicados os 445 anteriores: 498 aprovados, zero falhas na bateria final registrada. Ambiente JavaScript com assert equivalente ao Node; recorte real com tampas antigas omitidas no teste; análise sintática do app. Reproduzir: `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs`. Não testados: interface em navegador, WebGL, impressão, instaladores ou traduções completas. As oito rejeições exploratórias acima não foram escondidas nem contabilizadas como aprovações da bateria final.
+
+Pendências: posicionamento gráfico por clique/arraste, prévia tridimensional, mistura de perfis, reconhecimento de faces arbitrárias, conexão de grupos existentes, calibração e trajetória de montagem, internacionalização e distribuição compilada. Não é homologação final.
+
+---
+
 ## Conectar peças existentes — nona etapa experimental (12/12/2026)
 
 Na bancada Preparar, o novo botão **Conectar duas peças existentes** abre a seleção de A (macho) e B (fêmea). Oriente antes as peças para que a face superior de A e a inferior de B sejam as superfícies de encontro horizontais. Escolha duas peças independentes, de escala 100%, sem cópias ou vínculos prévios. Clique Configurar encaixes, selecione um dos onze perfis anteriores, escolha dimensões e calcule. Para pinos circular, quadrado, hexagonal e cônico, pode selecionar 1, 2 ou 4 unidades. Aplicar nas duas peças modifica as malhas existentes sem alterar seus identificadores, nomes ou transformações na mesa. Abra Mapa de montagem para visualizar o alinhamento de referência; Ctrl+Z desfaz.
