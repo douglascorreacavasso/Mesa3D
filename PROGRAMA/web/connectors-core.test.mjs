@@ -173,3 +173,27 @@ test('mixed existing translated pair',()=>{
  assert.deepEqual(r.shift,[-31,14,-6]);assert.deepEqual(r.connectors.map(({type,radius,depth})=>({type,radius,depth})),profiles);
 });
 for(const opts of [{count:1,profiles:[{type:'round'}]},{count:2},{count:2,profiles:[{type:'round'}]},{count:2,profiles:[{type:'thread'},{type:'round'}]},{count:2,profiles:[{type:'snap_oneway'},{type:'round'}]},{count:2,profiles:[{type:'round',radius:-1},{type:'round'}]},{count:2,profiles:[{type:'round',depth:NaN},{type:'round'}]},{count:2,profiles:[{type:'square',radius:30},{type:'round'}]},{count:2,profiles:[{type:'round',depth:50},{type:'round'}]},{count:2,profiles:[{type:'round'},{type:'square'}],offsets:[[0,0],[0,0]]},{type:'round',count:2,profiles:[{type:'round'},{type:'round'}]}])test('mixed rejects '+JSON.stringify(opts),()=>assert.throws(()=>generate(prism(-15,0),prism(0,15),0,{type:'mixed',...opts})));
+
+const L=[[-30,-30],[30,-30],[30,-5],[-5,-5],[-5,30],[-30,30]];
+function lPrism(z0,z1){
+ const a=L.map(v=>[...v,z0]),b=L.map(v=>[...v,z1]),t=[];
+ for(let i=0;i<L.length;i++){const j=(i+1)%L.length;t.push([a[i],a[j],b[j]],[a[i],b[j],b[i]]);}
+ for(const [i,j,k] of [[0,1,3],[1,2,3],[0,3,5],[3,4,5]])t.push([a[k],a[j],a[i]],[b[i],b[j],b[k]]);
+ return new Float32Array(t.flat(2));
+}
+for(const type of ['round','square','hex','taper'])for(const z of [10,20,30])for(const offsets of [undefined,[[-18,12]],[[12,-18]]])test('concave L '+type+' '+z+' '+JSON.stringify(offsets),()=>{
+ const raw=cut(lPrism(0,40),z),r=generate(raw.baixo,raw.cima,z,{type,radius:2,depth:4,offsets});
+ assert.ok(r.concave&&r.regions>=2);if(offsets)assert.deepEqual(r.center.slice(0,2),offsets[0]);
+ assert.ok(auditConnectorMesh(triangles(r.baixo))>2375*z);assert.ok(auditConnectorMesh(triangles(r.cima))<2375*(40-z));
+ for(const v of [r.baixo,r.cima])for(const p of triangles(v).flat())assert.ok(p[0]<=-5+1e-4||p[1]<=-5+1e-4);
+});
+for(const type of ['snap_release','snap_retained','snap_oneway','thread','bayonet'])test('concave advanced '+type,()=>{
+ const r=generate(lPrism(-15,0),lPrism(0,15),0,{type,radius:4,depth:7,gap:.15,interference:.08});
+ assert.ok(r.concave);auditConnectorMesh(triangles(r.baixo));auditConnectorMesh(triangles(r.cima));
+});
+test('concave existing translated L',()=>{
+ const a=lPrism(-15,0),b=lPrism(0,15);for(let i=0;i<b.length;i++)b[i]+=[40,-12,8][i%3];
+ const r=connectExistingParts(a,b,{radius:2,depth:4,offsets:[[-18,12]]});
+ assert.ok(r.concave);assert.deepEqual(r.shift,[-40,12,-8]);assert.deepEqual(r.center.slice(0,2),[-18,12]);
+});
+for(const opts of [{count:2},{type:'mixed',count:2,profiles:[{type:'round'},{type:'square'}]},{type:'dovetail_slide'},{type:'t_slot_slide'},{offsets:[[15,15]]},{radius:30},{depth:40}])test('concave rejects '+JSON.stringify(opts),()=>assert.throws(()=>generate(lPrism(-15,0),lPrism(0,15),0,opts)));
