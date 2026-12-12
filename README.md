@@ -91,3 +91,7 @@ Cortar + conectores inclui dois protótipos anulares de clique, removível e de 
 ## Incremento — conectar peças existentes
 
 O botão **Conectar duas peças existentes** permite selecionar A e B, usar os onze perfis e aplicar encaixes nas faces horizontais correspondentes sem recortar novamente. A montagem de referência é alinhada por translação; a posição de impressão é mantida. Exige bordas convexas coincidentes, inclusive subdivisão, e peças sem vínculos anteriores. 445 verificações automatizadas específicas aprovadas; integração visual, impressão e instaladores não homologados. Veja o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — posicionamento manual X/Y
+
+Os conectores localizados podem receber coordenadas manuais relativas à face, inclusive 2/4 pinos iguais dos quatro perfis básicos. A distribuição automática continua disponível e pode servir de ponto de partida. A verificação conserva os pontos solicitados ou rejeita regiões incompatíveis. Os trilhos integrais não aceitam deslocamento. 498 verificações específicas aprovadas; interface real, impressão e instaladores não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
