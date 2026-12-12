@@ -29,3 +29,22 @@ test('height requires operator selected layer',()=>{const q=recoveryHeight([.2,.
 test('height refuses mismatch and insufficient headroom',()=>{const q=recoveryHeight([.2,.4,.6],.8,2,5);assert.equal(q.altura_compativel,false);assert.equal(q.espaco_z_disponivel,false);});
 test('height final layer has no next layer',()=>assert.equal(recoveryHeight([.2,.4],.4,2,280).ha_camada_seguinte,false));
 test('height invalid nominal ordering rejected',()=>assert.throws(()=>recoveryHeight([.4,.2],.4,1,280)));
+
+import {reconstructRecovery,previewRecoveryApproach} from './printer-setup.mjs';
+const sampleGC=['G21','G90','M82','G28','G92 E0','M104 S200','M140 S60','M106 S128','G1 X20 Y20 Z0.2 F1200','G1 X30 E1','G1 Y30 E2','G1 E1.5','G1 Z0.4','G1 X20 Y20','G1 E2','G1 X30 E3 F900','M104 S0','M140 S0'].join('\n');
+const volume=[235,235,280],rebuild=(s=sampleGC)=>reconstructRecovery(s,.2,volume);
+test('reconstructs nominal boundary and state',()=>{const q=rebuild();assert.equal(q.ultima_deposicao_confirmada_nominal.linha,11);assert.equal(q.primeira_deposicao_seguinte.linha,16);assert.deepEqual(q.primeira_deposicao_seguinte.estado_antes.xyz,[20,20,.4]);assert.equal(q.primeira_deposicao_seguinte.estado_antes.e,2);assert.equal(q.primeira_deposicao_seguinte.estado_antes.nozzle,200);assert.equal(q.primeira_deposicao_seguinte.estado_antes.bed,60);assert.equal(q.primeira_deposicao_seguinte.estado_antes.fan,128);assert.equal(q.primeira_deposicao_seguinte.estado_depois.feed,900);assert.equal(q.retomada_autorizada,false);});
+test('reconstructs deposited envelope only',()=>{const q=rebuild();assert.deepEqual(q.limites_depositados,{min:[20,20,.2],max:[30,30,.2]});assert.equal(q.depositos_ate_camada,2);});
+test('relative E tracked across mode switches',()=>{const q=rebuild(sampleGC.replace('G1 X30 E1','M83\nG1 X30 E1').replace('G1 Y30 E2','G1 Y30 E1').replace('G1 E1.5','G1 E-0.5').replace('G1 E2','G1 E0.5').replace('G1 X30 E3 F900','G1 X30 E1 F900'));assert.equal(q.primeira_deposicao_seguinte.estado_depois.e,3);});
+test('relative XYZ handled',()=>{const q=rebuild(sampleGC.replace('G1 X30 E1','G91\nM82\nG1 X10 E1\nG90\nM82'));assert.deepEqual(q.limites_depositados.max,[30,30,.2]);});
+test('modal factors tracked',()=>{const q=rebuild(sampleGC.replace('M106 S128','M106 S128\nM220 S90\nM221 S105\nM204 P500 T800'));const s=q.primeira_deposicao_seguinte.estado_antes;assert.equal(s.speedFactor,90);assert.equal(s.flowFactor,105);assert.equal(s.acceleration.P,500);});
+for(const [name,s] of [['unsupported arc','G2 X10 Y10 I3'],['unknown macro','START_PRINT'],['origin shift','G92 X0'],['partial home','G28 X'],['numbered','N10 G90'],['duplicate arg','G1 X10 X20'],['unknown arg','G1 X20 Q1'],['exponent','G1 X1E309'],['out of range','G1 X2000'],['inch','G20']])test('reconstruction rejects '+name,()=>assert.throws(()=>rebuild(sampleGC.replace('G1 X30 E1',s))));
+test('reconstruction refuses missing E origin',()=>assert.throws(()=>rebuild(sampleGC.replace('G92 E0',''))));
+test('reconstruction refuses uncompensated retract',()=>assert.throws(()=>rebuild(sampleGC.replace('G1 E2\nG1 X30 E3','G1 X30 E3'))));
+test('reconstruction refuses nonplanar deposition',()=>assert.throws(()=>rebuild(sampleGC.replace('G1 X30 E1','G1 X30 Z0.3 E1'))));
+test('reconstruction refuses repeated lower deposition',()=>assert.throws(()=>rebuild(sampleGC.replace('M104 S0','G1 Z0.2\nG1 X35 E4\nM104 S0'))));
+test('reconstruction refuses missing next layer',()=>assert.throws(()=>reconstructRecovery(sampleGC,.4,volume)));
+test('virtual approach stops above top with margin',()=>{const q=previewRecoveryApproach(rebuild(),{start:[0,0,10],mesa:volume,height:.2,headRadius:10});assert.ok(q.triagem_nominal_sem_alertas);assert.equal(q.descida_simulada,false);assert.deepEqual(q.pontos_simulados.at(-1),[20,20,10]);assert.equal(q.retomada_autorizada,false);});
+test('virtual approach rejects starting inside near part',()=>{const q=previewRecoveryApproach(rebuild(),{start:[25,25,1],mesa:volume,height:.2,headRadius:10});assert.equal(q.triagem_nominal_sem_alertas,false);});
+test('virtual approach refuses insufficient headroom',()=>{const q=previewRecoveryApproach(rebuild(),{start:[0,0,10],mesa:volume,height:278,headRadius:10,headBelow:2});assert.equal(q.triagem_nominal_sem_alertas,false);});
+test('virtual approach rejects out of bounds',()=>{const q=previewRecoveryApproach(rebuild(),{start:[-1,0,10],mesa:volume,height:.2,headRadius:10});assert.equal(q.triagem_nominal_sem_alertas,false);});
