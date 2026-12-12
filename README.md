@@ -111,3 +111,7 @@ Um conector localizado pode ser aplicado em seção côncava simples e sem furos
 ## Incremento — seções com um furo interno
 
 Suporte experimental a uma abertura interna convexa dentro de contorno externo convexo. Um conector localizado por face, com posicionamento automático/manual e representação do vazio no editor. Múltiplos furos e trilhos em peças vazadas permanecem bloqueados. 671 verificações específicas aprovadas em JavaScript; navegador, impressão e instaladores ainda não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — múltiplos furos internos
+
+Até quatro aberturas convexas separadas em seção externa convexa, com um conector localizado. Limite de 128 vértices para múltiplos furos; 512 para um furo. 723 verificações específicas aprovadas em JavaScript; interface real, impressão e instaladores ainda não homologados. Veja o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
