@@ -2,6 +2,20 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Baioneta de quarto de volta — sexta etapa experimental
+
+O catálogo passa de nove para dez modelos. Em Preparar → Cortar + conectores, selecione **Baioneta — inserção + 90°**, ajuste diâmetro máximo, profundidade, folga e parede, calcule e aplique. O macho possui duas linguetas opostas; a fêmea possui dois canais de entrada deslocados em 90° em relação à orientação original e uma câmara anular interna. Para montar, alinhe os canais, insira axialmente e gire um quarto de volta até a orientação de referência. Para separar, retorne à orientação de entrada. Não há batente angular, detente ou trava antirretorno: a retenção é axial e geométrica, não um travamento permanente.
+
+O motor verifica a profundidade mínima de 6 mm, garganta, espessura do lábio, folga radial, parede externa e região de proteção da conexão. Usa 64 amostras angulares, perfis com transições progressivas e auditoria de arestas orientadas e volume. Os canais e a câmara são geometria real, não somente rótulos. A seção ainda deve ser convexa e a envoltória precisa caber na peça. O grafo conserva o tipo e a região de proteção no checkpoint.
+
+**Exercício:** prisma sólido 40 × 40 × 40 mm, corte a 20 mm, diâmetro 16 mm, profundidade 8 mm, folga 0,25 mm, parede 1,6 mm. Compare o macho e a fêmea com um pino circular. Observe os canais da fêmea e explique por que a orientação de inserção é diferente da montagem final. Não force a montagem; verifique o espaço para girar a peça inteira e faça uma amostra física. A cavidade pode precisar de suporte interno difícil de remover.
+
+**Homologação parcial:** 37 novos casos (27 combinações de altura, profundidade e folga; 8 rejeições; 1 inspeção das coordenadas das linguetas, canais e câmara em 64 direções; 1 persistência). Os 228 anteriores foram reaplicados: 265 aprovados, nenhuma falha no conjunto executado. Ambiente JavaScript com funções assert equivalentes ao Node; recorte real com tampas antigas omitidas no teste; sintaxe do app conferida. Reproduzir com `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs`. Não testados: renderização WebGL, colisão contínua entre sólidos, resistência, impressão física, instalação e compilação de pacotes. Não há garantia de inserção física ou de retenção contra torque acidental. A distribuição compilada anterior não contém este incremento.
+
+Pendências: trava permanente, batentes de baioneta, múltiplos conectores, edição posterior de faces, calibração e compatibilidade ampliada. O protocolo universal exige homologação das plataformas e evidências reais antes da entrega final.
+
+---
+
 ## Rosca helicoidal — quinta etapa experimental (12/12/2026)
 
 A biblioteca passa de oito para nove perfis com **Rosca helicoidal — giro**. Na bancada, selecione uma peça com seção de corte convexa, mantenha ambas as metades e abra Cortar + conectores. Selecione Rosca helicoidal, defina diâmetro, profundidade, folga, parede mínima e passo (0 = proposta automática; manual de 1,5 a 6 mm). Calcule e verifique; aplique somente após a auditoria. A montagem de referência fica no mapa; o usuário deve verificar se há espaço para girar toda a peça e imprimir amostras antes do modelo definitivo.
