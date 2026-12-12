@@ -246,6 +246,9 @@ class Conexao:
             self.porta.esperar(lambda l: "start" in l.lower(), 3)
         self._log("conectado em %s" % porta)
         r = self.comando("M115", 4)
+        if porta!="VIRTUAL" and not any(l.lower().startswith("ok") for l in r):
+            self.desconectar()
+            raise RuntimeError("Porta abriu, mas o firmware não confirmou M115. Confira cabo, velocidade e modelo.")
         self.info.update({k: v for k, v in ler_m115(r).items() if v})
         threading.Thread(target=self._vigiar_temp, daemon=True).start()
         return self.info
@@ -294,8 +297,8 @@ class Conexao:
             time.sleep(2)
 
     def imprimir(self, texto, nome="peça", teste=None):
-        if self.estado["imprimindo"]:
-            raise RuntimeError("já está imprimindo")
+        if self.estado["imprimindo"] or (self.trab and self.trab.is_alive()):
+            raise RuntimeError("já está imprimindo ou encerrando envio")
         if not self.porta: raise RuntimeError("nenhuma impressora conectada")
         self.job_text, self.job_test = texto, teste
         linhas = [l.split(";")[0].strip() for l in texto.splitlines()]
@@ -347,7 +350,7 @@ class Conexao:
     def cancelar(self):
         self.estado["imprimindo"] = False
         if self.porta:
-            for c in ("M104 S0", "M140 S0", "M107", "G91", "G1 Z10", "G90", "M84"):
+            for c in ("M104 S0", "M140 S0", "M107"):
                 try:
                     self.comando(c, 2)
                 except Exception:
