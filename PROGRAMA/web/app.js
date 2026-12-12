@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as MA from './malha.js';
 import * as GC from './gcode.js';
+import {recoveryLandmarks} from './printer-setup.mjs';
 import * as CF from './config.js';
 import * as RI from './regioes-ui.js';
 import {fitFactor,nextIndex,zoomDistance,referenceFactor,scaleAssembly} from './manip-core.mjs';
@@ -1475,44 +1476,13 @@ async function comparar() {
 }
 
 // ---------------------------------------------------------------- continuar de onde parou
-function retomar() {
-  const d = S.dados; if (!d) return aviso('Fatie ou abra um G-code primeiro.', true);
-  const alta = +$('#camAlta').value;
-  const c = janela('Continuar de onde parou', `<p>Para quando a impressão parou no meio (acabou o filamento, faltou luz) e <b>a peça continua presa na mesa, sem sair do lugar</b>.</p>
-    <ol class="passos-nivel"><li>Olhe a peça e ache a última camada boa. Na Visualização, suba a régua da direita até a camada que bate com a peça (ou meça a altura com um paquímetro).</li>
-    <li>Escolha a camada para recomeçar: <input type="number" id="rtCam" min="1" max="${d.zs.length}" value="${alta + 1}" style="width:80px"> de ${d.zs.length} (altura <b id="rtZ">${fmt(d.zs[alta], 2)}</b> mm).</li>
-    <li>Na impressora: esquente, e com o bico parado <b>em cima da peça</b>, baixe o Z até o bico encostar no topo da peça (folha de papel). Pela USB dá para fazer em “Nivelar a mesa”.</li>
-    <li>Imprima o arquivo gerado: ele diz à impressora que o bico está na altura da camada (G92 Z), sobe 5 mm, faz o home só de X e Y e continua dali.</li></ol>
-    <div class="botoes"><button class="principal" id="rtGerar">Gerar o G-code para continuar</button></div><p class="nota" id="rtNota"></p>`);
-  const inp = c.querySelector('#rtCam');
-  inp.oninput = () => { const k = Math.max(1, Math.min(d.zs.length, +inp.value || 1)); c.querySelector('#rtZ').textContent = fmt(d.zs[k - 1], 2); };
-  c.querySelector('#rtGerar').onclick = () => {
-    const k = Math.max(1, Math.min(d.zs.length, +inp.value || 1)) - 1;
-    const z = d.zs[k];
-    let k0 = -1; for (let i = 0; i < d.ext.cam.length; i++) if (d.ext.cam[i] === k) { k0 = i; break; }
-    const linhas = S.fatiado.texto.split('\n');
-    const ini = d.ext.zl[k0];
-    // estado da impressora até ali: temperaturas, ventoinha, E relativo/absoluto
-    let tb = 0, tm = 0, fan = 0, rel = false, e = 0;
-    for (let i = 0; i < ini; i++) {
-      const l = linhas[i].split(';')[0].trim(); if (!l) continue;
-      const p = l.split(/\s+/), g = p[0].toUpperCase(), S_ = p.find(t => t[0].toUpperCase() === 'S'), val = S_ ? parseFloat(S_.slice(1)) : null;
-      if ((g === 'M104' || g === 'M109') && val !== null) tb = val; else if ((g === 'M140' || g === 'M190') && val !== null) tm = val;
-      else if (g === 'M106') fan = val ?? 255; else if (g === 'M107') fan = 0; else if (g === 'M83') rel = true; else if (g === 'M82') rel = false;
-      else if (g === 'G92') { const E = p.find(t => t[0].toUpperCase() === 'E'); if (E) e = parseFloat(E.slice(1)); }
-      else if ((g === 'G1' || g === 'G0') && !rel) { const E = p.find(t => t[0].toUpperCase() === 'E'); if (E) e = parseFloat(E.slice(1)); }
-    }
-    const cab = [`; CONTINUAR DE ONDE PAROU - camada ${k + 1} de ${d.zs.length} (Z = ${z.toFixed(3)} mm). Gerado pela Impressora 3D em ${new Date().toLocaleString('pt-BR')}`,
-      '; ANTES: bico parado em cima da peça e encostando no topo dela (folha de papel). Não faça home do Z!',
-      `M140 S${tm}`, `M104 S${tb}`, `M190 S${tm}`, `M109 S${tb}`, 'G90', `G92 Z${z.toFixed(3)} ; o bico está na altura da camada`, `G1 Z${(z + 5).toFixed(3)} F600 ; sobe para não raspar`,
-      'G28 X Y ; home só de X e Y', rel ? 'M83' : 'M82', rel ? 'G92 E0' : `G92 E${e.toFixed(5)}`, fan ? `M106 S${Math.round(fan)}` : 'M107', 'G1 E2 F1800 ; reenche o bico', rel ? 'G92 E0' : `G92 E${e.toFixed(5)}`, `; --- daqui para baixo é o G-code original a partir da camada ${k + 1} ---`];
-    const texto = cab.concat(linhas.slice(ini)).join('\n');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([texto], { type: 'text/plain' }));
-    if(S.fatiado?.texto?.includes(SIM_MARK)) return aviso('Prévia experimental, retomada bloqueada.',true);
-    a.download = `continuar_camada${k + 1}_${nomeArquivo().replace(/\.gcode$/, '')}.gcode`; a.click();
-    c.querySelector('#rtNota').textContent = `Gerado (${(linhas.length - ini).toLocaleString('pt-BR')} linhas do original). O arquivo foi para Downloads.`;
-    api('/api/aprender', { tipo: 'retomar', texto: `gerou continuação na camada ${k + 1} (Z ${z.toFixed(2)})` }).catch(() => {});
-  };
+async function retomar() {
+ const c=janela('Recuperação de impressão — avaliação segura',`<p>Uma linha confirmada pelo firmware pode ainda estar na fila de movimentos. Após queda de energia, o ponto físico XYZ/E não é conhecido com certeza. Não faça homing ou descida automática sobre a peça.</p><p id="rcCheckpoint" class="nota"></p><button id="rcLoad" disabled>Carregar arquivo original do último envio interrompido</button><p>Use o G-code original, confirme a orientação, posicione a peça firmemente na mesa e meça a última camada realmente completa. Não tente encostar o bico automaticamente.</p><label>Camada de referência da base <input id="rcBase" type="number" min="1" value="1"></label> <label>Altura medida da peça (mm) <input id="rcHeight" type="number" min="0" step=".01"></label><button id="rcPlan">Calcular referências</button><pre id="rcOut" style="white-space:pre-wrap"></pre><button id="rcExport" disabled>Exportar plano de avaliação JSON</button><p class="nota">O gerador antigo de G92/homing foi temporariamente bloqueado: podia alterar coordenadas ou mover contra a peça. Esta avaliação não gera G-code de retomada, nem comanda a impressora.</p>`);
+ const get=id=>c.querySelector('#'+id);let checkpoint=null,plan=null;
+ if(!window.MESA_PREVIEW)try{checkpoint=(await api('/api/recuperacao/ultimo')).checkpoint;get('rcCheckpoint').textContent=checkpoint?checkpoint.nome+' · '+checkpoint.confirmadas+'/'+checkpoint.total+' linhas confirmadas no diário; posição física não confirmada.':'Nenhum envio interrompido registrado.';get('rcLoad').disabled=!checkpoint;}catch(e){get('rcCheckpoint').textContent=e.message;}
+ get('rcLoad').onclick=async()=>{try{const q=await api('/api/recuperacao/original',{id:checkpoint.id});if(!abrirGcode(q.gcode,q.nome))throw Error('Arquivo não carregado.');get('rcOut').textContent='Original verificado carregado.';}catch(e){get('rcOut').textContent=e.message;}};
+ get('rcPlan').onclick=()=>{plan=null;get('rcExport').disabled=true;try{if(!S.dados||!S.fatiado||S.fatiado.texto.includes(SIM_MARK))throw Error('Abra um G-code original não experimental.');const h=Number(get('rcHeight').value);if(!Number.isFinite(h)||h<=0)throw Error('Informe altura física medida.');const base=recoveryLandmarks(S.dados,Number(get('rcBase').value)-1),possible=S.dados.zs.map((z,i)=>({camada:i+1,z})).filter(x=>x.z<=h+.05).at(-1);if(!possible)throw Error('Altura medida abaixo da primeira deposição.');plan={arquivo:S.fatiado.nome,altura_medida:h,base,camada_candidata:possible,referencia_apenas:true,retomada_autorizada:false};get('rcOut').textContent=JSON.stringify(plan,null,2);get('rcExport').disabled=false;}catch(e){get('rcOut').textContent=e.message;}};
+ get('rcExport').onclick=()=>{if(!plan)return;const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(plan,null,2)],{type:'application/json'}));a.href=url;a.download='mesa3d-plano-recuperacao.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 }
 
 // ---------------------------------------------------------------- nivelar a mesa (BLU-3 tem nivelamento manual)
@@ -1575,7 +1545,7 @@ async function abrirTestesUniversais(){
   }
   if(local){const list=await api('/api/teste/sintomas');for(const x of list){const o=document.createElement('option');o.value=x.id;o.textContent=x.nome;sym.append(o);}}
   else for(const id of ['testStart','testPause','testResume','testAnalyze','testUSB','testSlice','testMazeGcode','testPrusa','testAudit'])c.querySelector('#'+id).disabled=true;
-  c.querySelector('#testStart').onclick=safe(async()=>{if(!S.fatiado||!confirm('Confirma que o G-code corresponde ao modelo selecionado, foi revisado para esta impressora/material, e a mesa está limpa e livre?'))return;await api('/api/teste/iniciar',{modelo:sel.value,gcode:S.fatiado.texto,perfil:{altura_camada:Number(S.aj.altura_camada)},confirmado:true});await refresh();});
+  c.querySelector('#testStart').onclick=safe(async()=>{if(!S.fatiado||!confirm('Confirma que o G-code corresponde ao modelo selecionado, foi revisado para esta impressora/material, e a mesa está limpa e livre?'))return;await api('/api/teste/iniciar',{modelo:sel.value,gcode:S.fatiado.texto,perfil:{altura_camada:Number(S.aj.altura_camada)},mesa:MESA,perfil_cartesiano_confirmado:confirm('Confirma Marlin cartesiano, dimensões reais '+MESA.join(' × ')+' mm e origem correspondente ao perfil?'),confirmado:true});await refresh();});
   c.querySelector('#testPause').onclick=safe(async()=>{await api('/api/pausar',{sim:true});await refresh();});
   c.querySelector('#testResume').onclick=safe(async()=>{if(!confirm('Confirma que a impressora e a peça estão em condições seguras para continuar?'))return;await api('/api/pausar',{sim:false});await refresh();});
   c.querySelector('#testAnalyze').onclick=safe(async()=>{report=await api('/api/teste/diagnosticar',{sintoma:sym.value,observacao:c.querySelector('#testNote').value});out.textContent=report.sintoma+'\n'+report.achados.map(a=>a.origem+': '+a.descricao).join('\n\n')+'\n\n'+report.aviso;c.querySelector('#testReport').disabled=false;});
@@ -1588,26 +1558,43 @@ $('#btUniversal').onclick=abrirTestesUniversais;
 let vigiaImp = null;
 async function painelImpressora() {
   const c = janela('Impressora pela USB', `<div class="botoes"><button id="ipProcurar">Procurar impressoras</button><select id="ipPorta"></select><select id="ipBaud"><option>115200</option><option>250000</option></select><button class="principal" id="ipConectar">Conectar</button><button id="ipDesconectar">Desconectar</button></div>
-    <p id="ipEstado" class="nota">—</p>
+    <p id="ipEstado" class="nota">—</p><h4>Primeira conexão — assistente guiado</h4><p id="ipDetected" role="status"></p><p>1. Ligue a impressora, conecte o USB e selecione a porta detectada. Se necessário, clique Procurar impressoras para sondar o firmware. A conexão não é automática: confirme o equipamento correto.</p><p id="ipDims"></p><label><input type="checkbox" id="ipProfile"> Confirmei dimensões físicas, origem e modelo Marlin cartesiano.</label><p>2. Identifique firmware, posição e temperatura. Com mesa vazia, faça homing pelo painel da máquina e eleve o bico pelo painel até pelo menos 5 mm.</p><button id="ipIdentify">Consultar firmware e sensores</button><label><input type="checkbox" id="ipHomed"> Homing concluído, bico elevado, área livre.</label><div class="botoes"><button data-axis="X">Testar X (2 mm)</button><button data-axis="Y">Testar Y (2 mm)</button><button data-axis="Z">Elevar Z (2 mm)</button></div><p>3. Verifique o movimento. Pré-aqueça pelo painel da impressora conforme o filamento, mantenha o bico livre e o material inserido.</p><label><input type="checkbox" id="ipFree"> Bico livre, filamento inserido e temperatura adequada.</label><button id="ipExtrude">Testar 2 mm de alimentação</button><p>O filamento saiu?</p><button id="ipFlowYes">Sim</button> <button id="ipFlowNo">Não</button><p id="ipGuide" class="nota" role="status"></p><button id="ipTests">Abrir testes iniciais</button> <button id="ipRecovery">Avaliar recuperação de impressão</button>
     <div class="botoes"><button class="principal" id="ipImprimir">Imprimir o G-code fatiado</button><button id="ipPausar">Pausar / continuar</button><button id="ipCancelar">Cancelar</button><button class="perigo" id="ipEmerg">PARADA DE EMERGÊNCIA</button></div>
     <div class="botoes"><input id="ipCmd" placeholder="comando G-code (ex.: M105)" style="flex:1"><button id="ipEnviarCmd">Enviar</button></div>
     <div class="log" id="ipLog"></div>
-    <p class="nota">Só faz algo quando você clica. Para imprimir pelo cartão SD use o botão “Cartão SD” ao lado de Exportar.</p>`, () => { clearInterval(vigiaImp); vigiaImp = null; });
+    <p class="nota">Só faz algo quando você clica. Para imprimir pelo cartão SD use o botão “Cartão SD” ao lado de Exportar.</p>`, () => { closed=true;clearInterval(vigiaImp); vigiaImp = null; });
+  let closed=false,scanBusy=false,actionBusy=false,state={},flowTested=false;
+  const el=id=>c.querySelector('#'+id),profile=el('ipProfile');
   const portas = async (procurar) => {
-    const r = procurar ? await api('/api/procurar', { rede: false }) : await api('/api/impressoras');
-    const ls = (r.serial || []).map(p => `<option value="${p.porta}">${p.porta} · ${p.firmware || p.descricao || 'sem resposta'}${p.modelo ? ' · ' + p.modelo : ''}</option>`);
-    c.querySelector('#ipPorta').innerHTML = ls.join('') + '<option value="VIRTUAL">Impressora virtual (teste)</option>';
+    if(closed||scanBusy||actionBusy)return;scanBusy=true;
+    try{
+      const r=procurar?await api('/api/procurar',{rede:false}):await api('/api/impressoras');if(closed)return;
+      const found=new Map((r.serial||[]).map(p=>[p.porta,p])),ports=r.portas_sistema??r.serial??[],select=el('ipPorta'),previous=select.value;
+      const options=ports.map(p=>({...p,...found.get(p.porta)}));select.replaceChildren();
+      for(const p of options){const o=document.createElement('option');o.value=p.porta;o.textContent=p.porta+' · '+(p.firmware||p.descricao||'porta detectada; firmware não confirmado');o.dataset.baud=String(p.baud||115200);select.append(o);}
+      const virtual=document.createElement('option');virtual.value='VIRTUAL';virtual.textContent='Impressora virtual (simulação)';select.append(virtual);
+      if([...select.options].some(o=>o.value===previous))select.value=previous;else if(options.length)select.value=options[0].porta;else select.value='VIRTUAL';
+      el('ipDetected').textContent=options.length?options.length+' porta(s) física(s) no sistema; uma porta COM não confirma impressora.':'Nenhuma porta física detectada. Ligue a impressora e confira cabo/driver.';
+      el('ipDims').textContent='Perfil atual: '+MESA.join(' × ')+' mm. Compare com a área real, não só o tamanho externo.';
+    }finally{scanBusy=false;}
   };
+  el('ipPorta').onchange=()=>{const b=el('ipPorta').selectedOptions[0]?.dataset.baud;if(b)el('ipBaud').value=b;profile.checked=false;el('ipHomed').checked=false;el('ipFree').checked=false;flowTested=false;};
   const atualizar = async () => {
     try {
-      const s = await api('/api/situacao');
+      const s = await api('/api/situacao');if(closed)return;state=s;
       c.querySelector('#ipEstado').innerHTML = s.conectado ? `Conectada: <b>${s.info.porta}</b> ${s.info.firmware || ''} · bico ${s.bico || '?'} °C · mesa ${s.cama || '?'} °C${s.imprimindo ? ` · imprimindo ${s.arquivo}: linha ${s.linha} de ${s.total}${s.pausado ? ' (PAUSADA)' : ''}${s.falta_s ? ' · falta ~' + GC.hms(s.falta_s) : ''}` : ''}` : 'Nenhuma impressora conectada.';
       c.querySelector('#ipLog').textContent = (s.log || []).join('\n'); c.querySelector('#ipLog').scrollTop = 1e9;
     } catch (_) {}
   };
   const faz = f => async () => { try { await f(); } catch (e) { aviso(e.message, true); } atualizar(); };
   c.querySelector('#ipProcurar').onclick = faz(() => portas(true));
-  c.querySelector('#ipConectar').onclick = faz(() => api('/api/conectar', { porta: c.querySelector('#ipPorta').value, baud: +c.querySelector('#ipBaud').value, mesa: MESA }));
+  c.querySelector('#ipConectar').onclick = faz(async()=>{const port=el('ipPorta').value;if(port!=='VIRTUAL'&&!profile.checked)throw Error('Confirme o perfil e as dimensões reais da impressora.');await api('/api/conectar',{porta:port,baud:+el('ipBaud').value,mesa:MESA});flowTested=false;el('ipHomed').checked=false;el('ipFree').checked=false;});
+  const setup=async(action,extra={})=>{if(actionBusy||closed)return;actionBusy=true;try{const s=await api('/api/situacao');const q=await api('/api/assistente/acao',{acao:action,porta:s.info?.porta,mesa:MESA,cartesiana:profile.checked,confirmado:profile.checked,...extra});if(!closed){el('ipGuide').textContent=(q.simulacao?'SIMULAÇÃO — ':'')+(q.resposta||[]).join(' | ');if(action==='extrusao')flowTested=true;}}catch(e){if(!closed)el('ipGuide').textContent=e.message;}finally{actionBusy=false;}};
+  el('ipIdentify').onclick=()=>setup('identificar');c.querySelectorAll('[data-axis]').forEach(b=>b.onclick=()=>{if(el('ipHomed').checked&&confirm('Confirma área livre e teste de 2 mm? Acompanhe a máquina.'))setup('movimento',{eixo:b.dataset.axis,homing_confirmado:true});});
+  el('ipExtrude').onclick=()=>{flowTested=false;if(el('ipFree').checked&&confirm('Confirma bico livre, material compatível e teste supervisionado de 2 mm de alimentação?'))setup('extrusao',{bico_livre:true});};
+  el('ipFlowYes').onclick=()=>{el('ipGuide').textContent=flowTested?'Fluxo observado pelo operador. Desligue o aquecimento pelo painel se não for imprimir. Abra os testes iniciais ou prepare o seu arquivo.':'Execute primeiro o teste de alimentação.';};
+  el('ipFlowNo').onclick=()=>{el('ipGuide').textContent='Não repita automaticamente. Verifique rolo, alimentação, posição do filamento, engrenagem e obstrução. Desligue o aquecimento se não estiver trabalhando; siga o manual do fabricante.';};
+  el('ipTests').onclick=()=>{fecharJanela();abrirTestesUniversais();};el('ipRecovery').onclick=()=>{fecharJanela();retomar();};
   c.querySelector('#ipDesconectar').onclick = faz(() => api('/api/desconectar', {}));
   c.querySelector('#ipPausar').onclick = faz(async () => { const s = await api('/api/situacao'); await api('/api/pausar', { sim: !s.pausado }); });
   c.querySelector('#ipCancelar').onclick = faz(() => api('/api/cancelar', {}));
@@ -1619,11 +1606,11 @@ async function painelImpressora() {
     const s = await api('/api/situacao').catch(() => ({}));
     if (!s.conectado) return aviso('Conecte a impressora primeiro.', true);
     if (!(await confirmar('Imprimir', `<p>Mandar <b>${nomeArquivo()}</b> (${GC.hms(S.dados.total)}) para a impressora em ${s.info.porta}? A mesa precisa estar limpa e nivelada.</p>`, 'Imprimir'))) return painelImpressora();
-    try { await api('/api/imprimir', S.fatiado.arquivo ? { arquivo: S.fatiado.arquivo, nome: nomeArquivo() } : { gcode: S.fatiado.texto, nome: nomeArquivo() }); aviso('Imprimindo.'); } catch (e) { aviso(e.message, true); }
+    try { const verified=s.info?.porta==='VIRTUAL'||profile.checked;if(!verified)throw Error('Confirme o perfil cartesiano e as dimensões reais.');await api('/api/imprimir', {gcode:S.fatiado.texto,nome:nomeArquivo(),mesa:MESA,perfil_cartesiano_confirmado:verified}); aviso('Imprimindo.'); } catch (e) { aviso(e.message, true); }
     painelImpressora();
   };
   await portas(false).catch(() => {});
-  atualizar(); clearInterval(vigiaImp); vigiaImp = setInterval(atualizar, 2000);
+  atualizar(); clearInterval(vigiaImp); vigiaImp = setInterval(()=>{if(!closed){atualizar();portas(false).catch(()=>{});}}, 2000);
 }
 
 // ================================================================= manual e passo a passo
