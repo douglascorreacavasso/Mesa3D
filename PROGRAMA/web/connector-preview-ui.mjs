@@ -1,0 +1,59 @@
+// Real preview of the audited triangle meshes; no scene mutations or printer actions.
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {sectionViewport,snapPoint,nearestMarker,svgPoint} from './connector-preview.mjs';
+export function mountConnectorPreview(root,{onMove}){
+ const svg=root.querySelector('#cxFace'),cv=root.querySelector('#cxMesh'),note=root.querySelector('#cxPreviewNote'),separation=root.querySelector('#cxSeparation');
+ const ns='http://www.w3.org/2000/svg',node=(tag,attrs)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el;};
+ let outline=null,view=null,markers=[],editable=false,selected=0,drag=null,radius=0,verified=false;
+ let rr=null,cam=null,ctl=null,scene=null,observer=null,meshes=[],materials=[],size=1,center=new THREE.Vector3(),frameSize=1;
+ function paint(){
+  svg.replaceChildren();if(!view||!outline)return;
+  const point=p=>view.toScreen(p);
+  const poly=node('polygon',{points:outline.points.map(p=>point(p).join(',')).join(' '),fill:'#12384b',stroke:'#5adfff','stroke-width':1.5});svg.append(poly);
+  const [x,y]=point([0,0]);
+  svg.append(node('path',{d:'M '+(x-7)+' '+y+' h14 M '+x+' '+(y-7)+' v14',stroke:'#8aafbd','stroke-width':1}));
+  for(const [i,p] of markers.entries()){
+   if(!p||!p.every(Number.isFinite))continue;
+   const [cx,cy]=point(p),r=Math.max(4,radius*view.scale),color=verified?'#38ff9c':'#ffc66b';
+   svg.append(node('circle',{cx,cy,r,fill:color,'fill-opacity':.13,stroke:color,'stroke-width':selected===i?2.7:1.4,'stroke-dasharray':verified?'none':'5 3'}));
+   svg.append(node('circle',{cx,cy,r:4,fill:color}));
+   const label=node('text',{x:cx+7,y:cy-8,fill:'#fff','font-size':12,'pointer-events':'none'});label.textContent=String(i+1);svg.append(label);
+  }
+ }
+ function setFace(data){outline=data;view=data?sectionViewport(data.points):null;paint();}
+ function setMarkers(points,r,manual,ok=false){markers=points.map(p=>p?.slice()??null);radius=Number.isFinite(r)?Math.max(0,r):0;editable=manual;verified=ok;selected=Math.min(selected,Math.max(0,markers.length-1));svg.style.cursor=editable?'crosshair':'default';paint();}
+ function move(e){const p=snapPoint(view.toModel(svgPoint(svg,e.clientX,e.clientY)));onMove(selected,p);}
+ svg.addEventListener('pointerdown',e=>{
+  if(!view||!editable||!markers.length||e.button!==0)return;
+  e.preventDefault();const p=svgPoint(svg,e.clientX,e.clientY),i=nearestMarker(p,markers.map(m=>m?view.toScreen(m):null),20);
+  if(i>=0)selected=i;
+  drag=e.pointerId;svg.setPointerCapture(drag);move(e);
+ });
+ svg.addEventListener('pointermove',e=>{if(drag===e.pointerId&&editable&&view)move(e);});
+ const end=e=>{if(drag===e.pointerId){drag=null;}};svg.addEventListener('pointerup',end);svg.addEventListener('pointercancel',end);svg.addEventListener('lostpointercapture',end);
+ root.querySelector('#cxActivePoint').addEventListener('change',e=>{selected=Number(e.target.value);paint();});
+ function render(){if(rr&&scene&&cam)rr.render(scene,cam);}
+ function clear(){for(const m of meshes)scene?.remove(m);for(const m of materials)m.dispose();meshes=[];materials=[];render();}
+ function resize(){if(!rr)return;const w=cv.clientWidth,h=cv.clientHeight;if(w>0&&h>0){rr.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();render();}}
+ function fit(){if(!cam||!meshes.length)return;const d=Math.max(10,frameSize*1.65);cam.position.copy(center).add(new THREE.Vector3(1,-1,.8).normalize().multiplyScalar(d));ctl.target.copy(center);cam.near=Math.max(.01,d/10000);cam.far=d*20;cam.updateProjectionMatrix();ctl.update();render();}
+ function separate(){if(meshes.length!==2)return;const offset=Number(separation.value)/100*size*.55;meshes[0].position.z=-offset/2;meshes[1].position.z=offset/2;render();}
+ function init(){
+  if(rr)return true;
+  try{rr=new THREE.WebGLRenderer({canvas:cv,antialias:true});rr.setPixelRatio(Math.min(2,globalThis.devicePixelRatio||1));rr.setClearColor(0x0b2030);scene=new THREE.Scene();scene.add(new THREE.HemisphereLight(0xffffff,0x304050,2));const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(1,-1,2);scene.add(light);cam=new THREE.PerspectiveCamera(45,1,.1,10000);cam.up.set(0,0,1);ctl=new OrbitControls(cam,cv);ctl.addEventListener('change',render);observer=new ResizeObserver(resize);observer.observe(cv);resize();return true;}
+  catch(e){disposeRenderer();note.textContent='Prévia WebGL indisponível neste ambiente. O editor da face e a verificação geométrica continuam disponíveis.';return false;}
+ }
+ function showMeshes(low,high){
+  clear();if(!init())return;
+  const box=new THREE.Box3();for(const [i,g] of [low,high].entries()){
+   const mat=new THREE.MeshLambertMaterial({color:i?0x38ff9c:0x20c9ff,side:THREE.DoubleSide});materials.push(mat);
+   const mesh=new THREE.Mesh(g,mat);scene.add(mesh);mesh.updateMatrixWorld(true);box.union(new THREE.Box3().setFromObject(mesh,true));meshes.push(mesh);
+  }
+  box.getCenter(center);size=Math.max(1,box.getSize(new THREE.Vector3()).length());frameSize=size*1.6;separate();fit();
+  note.textContent='Malhas reais calculadas: macho em ciano, fêmea em verde. Vista explodida ilustrativa; não comprova ausência de colisão durante a montagem.';
+ }
+ function invalidate(){clear();note.textContent='Prévia 3D desatualizada. Calcule novamente para visualizar as malhas reais.';}
+ function disposeRenderer(){observer?.disconnect();ctl?.dispose();clear();if(rr){rr.dispose();rr.forceContextLoss();}rr=null;scene=null;cam=null;ctl=null;observer=null;}
+ separation.addEventListener('input',separate);root.querySelector('#cxFitPreview').addEventListener('click',fit);
+ return {setFace,setMarkers,showMeshes,invalidate,dispose:disposeRenderer};
+}
