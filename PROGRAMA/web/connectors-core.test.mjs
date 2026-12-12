@@ -52,3 +52,17 @@ for(const type of ['dovetail_slide','t_slot_slide']){
  test(type+' accepts subdivided faces',()=>{const r=generate(prism(-15,0,true),prism(0,15,true),0,{type});assert.ok(r.volumes.every(x=>x>0));});
  test(type+' non-square prism axes',()=>{const input=prism();for(let i=0;i<input.length;i+=3)input[i]*=.75;const raw=cut(input,20);assert.equal(generate(raw.baixo,raw.cima,20,{type,axis:'x'}).slide.length,30);assert.equal(generate(raw.baixo,raw.cima,20,{type,axis:'y'}).slide.length,40);});
 }
+
+for(const z of [10,20,30])for(const pitch of [2,3,4])for(const gap of [.15,.25,.35])test('thread z '+z+' pitch '+pitch+' gap '+gap,()=>{
+ const raw=cut(prism(),z),r=generate(raw.baixo,raw.cima,z,{type:'thread',pitch,gap,depth:7});
+ assert.equal(r.thread.pitch,pitch);assert.equal(r.thread.hand,'right');assert.ok(r.thread.turns>=1.5&&r.thread.radialAllowance>gap);
+ assert.ok(auditConnectorMesh(triangles(r.baixo))>1600*z);assert.ok(auditConnectorMesh(triangles(r.cima))<1600*(40-z));
+ assert.ok(r.protectionRadius>r.radius);
+});
+for(const opts of [{pitch:1},{pitch:7},{pitch:NaN},{pitch:4,depth:5},{pitch:1.5,gap:.5},{depth:40},{radius:1},{radius:30}])test('thread rejects '+JSON.stringify(opts),()=>assert.throws(()=>generate(prism(-15,0),prism(0,15),0,{type:'thread',...opts})));
+test('thread default pitch',()=>{const r=generate(prism(-15,0),prism(0,15),0,{type:'thread'});assert.ok(r.thread.pitch>=2&&r.thread.pitch<=4);});
+test('thread helical crest changes phase over half pitch',()=>{
+ const raw=cut(prism(),20),r=generate(raw.baixo,raw.cima,20,{type:'thread',pitch:2,depth:8,gap:.25});
+ function maxRadiusAt(h){let best=-1,point=null;const a=r.baixo;for(let i=0;i<a.length;i+=3){if(Math.abs(a[i+2]-(20+h))>1e-5)continue;const x=a[i]-r.center[0],y=a[i+1]-r.center[1],v=Math.hypot(x,y);if(v>best){best=v;point=[x,y];}}return point;}
+ const a=maxRadiusAt(2),b=maxRadiusAt(3);assert.ok(a&&b&&a[0]*b[0]+a[1]*b[1]<0);
+});
