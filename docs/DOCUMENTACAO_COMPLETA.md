@@ -2,6 +2,20 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Trajetórias nominais de montagem — vigésima etapa experimental (12/12/2026)
+
+Na prévia calculada do editor de conectores, selecione Trajetória nominal de montagem. O controle de progresso vai de 0% (posição inicial separada) a 100% (posição final de referência). Reproduzir/Pausar percorre o movimento automaticamente; o controle permite examinar posições intermediárias. A vista explodida anterior permanece disponível. O macho em ciano se move e a fêmea em verde permanece fixa, no referencial local do plano, inclusive para cortes inclinados.
+
+Os pinos básicos e mistos usam translação axial. Trilhos percorrem o eixo X ou Y conforme selecionado. A rosca direita combina avanço axial e rotação de acordo com seu passo nominal, girando em torno do centro do encaixe. A baioneta inicia com as linguetas rotacionadas em 90°, avança axialmente e gira até a posição final. Os três cliques usam representação rígida ilustrativa: não simulam flexibilidade. A prévia utiliza as malhas reais produzidas pelo motor; não altera a geometria, os vínculos, a mesa de impressão ou o mapa salvo. Alterar parâmetros invalida o cálculo anterior e interrompe a reprodução.
+
+A trajetória é uma referência cinemática, não prova que as peças possam ser montadas. Não há detecção de colisão, esforço, torque, deformação, atrito ou percurso otimizado. O recurso representa o par calculado, não a movimentação de todos os membros dos grupos. A confirmação de aplicação continua sujeita às auditorias anteriores.
+
+**Homologação parcial:** 32 novos testes: 11 perfis reais gerados (101 posições por perfil), quatro casos de trilhos, três passos de rosca e pivô, um caso de etapas da baioneta, dois modos mistos e 11 rejeições de dados inválidos. Reaplicados 930 casos anteriores: 962 aprovados, zero falhas na bateria executada em JavaScript com assert equivalente ao Node. Sintaxe do aplicativo e módulo de prévia conferida. Reproduzir com `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connector-preview.test.mjs`. Eventos de navegador, animação WebGL, trajetória física, colisões, impressão, instaladores e tradução integral não homologados.
+
+Pendências: detecção de colisões ao longo da trajetória, simulação de grupos, calibração, validação gráfica, internacionalização e distribuição compilada.
+
+---
+
 ## União de grupos de montagem — décima nona etapa experimental (12/12/2026)
 
 Em Conectar duas peças existentes, selecione duas peças independentes, uma peça e um grupo, ou duas peças de grupos diferentes. A lista identifica o grupo atual de cada objeto. Oriente as faces correspondentes, escolha os encaixes, calcule e confirme. O sistema preserva os identificadores das partes e os vínculos anteriores; transfere rigidamente os referenciais dos membros para um grupo comum. Quando A pertence a um grupo, seu referencial é mantido; caso contrário, mantém-se o referencial de B se B já pertencer a um grupo. Nenhuma posição de impressão é alterada. Apenas as duas geometrias selecionadas recebem novos encaixes; as demais peças conservam sua geometria e suas posições relativas dentro do grupo. O mapa de montagem passa a apresentar a estrutura unificada.
