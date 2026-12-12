@@ -63,3 +63,7 @@ Em **Preparar → Cortar → Cortar + conectores**, gere pino macho e cavidade f
 ## Incremento — mapa de montagem e vista explodida
 
 O botão **Mapa de montagem** na bancada apresenta pares macho/fêmea, peças vinculadas, referência 3D e vista explodida, e exporta JSON. Os vínculos acompanham cortes sucessivos compatíveis, desfazer/refazer e checkpoints. Não valida resistência ou inserção física; não acrescenta conectores de clique nesta etapa. Código-fonte atualizado; instaladores antigos não incluem o incremento. Veja a [documentação](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — seis perfis de conectores
+
+Cortar + conectores inclui dois protótipos anulares de clique, removível e de retenção reforçada, com interferência radial ajustável, auditoria geométrica e integração ao mapa de montagem. A retenção depende de ensaio físico; não há garantia de trava permanente. 134 verificações automatizadas de geometria e metadados aprovadas. Código-fonte atualizado; instaladores ainda anteriores. Veja a [documentação consolidada](docs/DOCUMENTACAO_COMPLETA.md).
