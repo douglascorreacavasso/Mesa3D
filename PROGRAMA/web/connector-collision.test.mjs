@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {screenAssemblyPath} from './connector-collision.mjs';
+import {screenAssemblyPath,screenAssemblyGroups} from './connector-collision.mjs';
 import {generateConnectors} from './connectors-core.mjs';
 function cube(x,y,z,w=2,h=2,d=2){
  const p=[[x,y,z],[x+w,y,z],[x+w,y+h,z],[x,y+h,z],[x,y,z+d],[x+w,y,z+d],[x+w,y+h,z+d],[x,y+h,z+d]];
@@ -32,3 +32,42 @@ test('multiple separate shells, second contained',()=>{const a=new Float64Array(
 test('hollow shell void not material',()=>{const inner=cube(1,1,1,6,6,6),reversed=[];for(let i=0;i<inner.length;i+=9)reversed.push(...inner.slice(i,i+3),...inner.slice(i+6,i+9),...inner.slice(i+3,i+6));const r=screenAssemblyPath(path(cube(2,2,2),new Float64Array([...cube(0,0,0,8,8,8),...reversed])),{samples:2});assert.equal(r.frames.at(-1).status,'no-surface-hit');});
 test('open mesh not eligible for containment',()=>{const r=screenAssemblyPath(path([2,2,2,3,2,2,2,3,2],cube(0,0,0,8,8,8)),{samples:2});assert.equal(r.frames.at(-1).status,'indeterminate');});
 test('containment under rotating trajectory',()=>{const r=screenAssemblyPath(path(cube(2,2,2),cube(-10,-10,-10,30,30,30),{type:'bayonet',bayonet:{turnDegrees:90}}),{samples:5});assert.equal(r.contained,r.requested);});
+
+const member=(id,mesh)=>({id,mesh});
+test('group five pieces detects non-selected obstruction',()=>{
+ const moving=[member('A',cube(0,0,-2)),member('B',cube(10,0,0))],fixed=[member('C',cube(0,0,0)),member('D',cube(10.6,.7,-2)),member('E',cube(50,50,50))];
+ const q=screenAssemblyGroups(path(moving[0].mesh,fixed[0].mesh),moving,fixed,{samples:9});
+ assert.equal(q.requested,6);assert.ok(q.complete);assert.ok(q.findings.some(p=>p.moving==='B'&&p.fixed==='D'&&p.type==='crossing'));
+ assert.ok(q.pairs.every(p=>['A','B'].includes(p.moving)&&['C','D','E'].includes(p.fixed)));
+});
+test('group does not compare overlapping members on same side',()=>{
+ const a=member('A',cube(0,0,0)),b=member('B',cube(.6,.7,0)),c=member('C',cube(50,0,0));
+ const q=screenAssemblyGroups(path(a.mesh,c.mesh),[a,b],[c],{samples:5});
+ assert.ok(q.complete);assert.equal(q.findings.length,0);assert.equal(q.pairs.length,2);
+});
+test('group containment of nonselected part',()=>{
+ const a=member('A',cube(0,0,0)),b=member('B',cube(22,22,22)),c=member('C',cube(20,20,20,8,8,8));
+ const q=screenAssemblyGroups(path(a.mesh,c.mesh),[a,b],[c],{samples:2});
+ assert.ok(q.findings.some(p=>p.moving==='B'&&p.type==='containment'&&p.progress===1));
+});
+test('group rotation applies common pivot to attachments',()=>{
+ const a=member('A',cube(0,0,-2)),b=member('B',cube(10,0,0)),c=member('C',cube(0,0,0)),d=member('D',cube(-1.2,10.6,-5));
+ const opts=path(a.mesh,c.mesh,{type:'bayonet',bayonet:{turnDegrees:90}});
+ const q=screenAssemblyGroups(opts,[a,b],[c,d],{samples:11});
+ assert.ok(q.findings.some(p=>p.moving==='B'&&p.fixed==='D'));
+ assert.equal(q.pairs[0].frames.length,11);
+});
+test('group one pair matches previous engine',()=>{
+ const a=member('A',cube(0,0,0)),b=member('B',cube(.6,.7,-2)),r=path(a.mesh,b.mesh),opts={samples:9,budget:600000};
+ assert.deepEqual(screenAssemblyGroups(r,[a],[b],opts).pairs[0].frames,screenAssemblyPath(r,opts).frames);
+});
+test('group budget global and skipped explicitly',()=>{
+ const a=member('A',cube(0,0,0)),b=member('B',cube(1,0,0)),c=member('C',cube(3,0,0));
+ const q=screenAssemblyGroups(path(a.mesh,c.mesh),[a,b],[c],{budget:1});
+ assert.equal(q.complete,false);assert.ok(q.checks<=1);assert.ok(q.pairs.some(p=>p.skipped));
+});
+test('group input buffers unchanged',()=>{
+ const a=member('A',cube(0,0,0)),b=member('B',cube(5,0,0)),before=Array.from(a.mesh);
+ screenAssemblyGroups(path(a.mesh,b.mesh),[a],[b],{samples:4});assert.deepEqual(Array.from(a.mesh),before);
+});
+for(const [name,left,right] of [['duplicate',[member('A',cube(0,0,0))],[member('A',cube(2,0,0))]],['empty',[],[member('B',cube(2,0,0))]],['bad mesh',[member('A',[])],[member('B',cube(2,0,0))]],['too many pairs',Array.from({length:9},(_,i)=>member('A'+i,cube(0,0,0))),Array.from({length:8},(_,i)=>member('B'+i,cube(0,0,0)))]])test('group rejects '+name,()=>assert.throws(()=>screenAssemblyGroups(path(cube(0,0,0),cube(0,0,0)),left,right)));
