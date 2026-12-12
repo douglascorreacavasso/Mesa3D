@@ -22,8 +22,11 @@ def validate(row):
         raise ValueError("Data inválida.")
     if not isinstance(row["name"],str) or len(row["name"])>1024:
         raise ValueError("Nome inválido.")
-    if not isinstance(row["printer"],str) or len(row["printer"])>65536 or not isinstance(json.loads(row["printer"]),dict):
+    if not isinstance(row["printer"],str) or len(row["printer"])>65536:
         raise ValueError("Metadados inválidos.")
+    metadata=json.loads(row["printer"])
+    if not isinstance(metadata,dict): raise ValueError("Metadados inválidos.")
+    canonical(metadata) # Refuse nonfinite JSON values.
     if not isinstance(row["gcode"],str) or not 0<len(row["gcode"])<=20_000_000:
         raise ValueError("G-code inválido.")
     if not isinstance(row["sha256"],str) or hashlib.sha256(row["gcode"].encode("utf-8")).hexdigest()!=row["sha256"]:
@@ -35,12 +38,14 @@ def validate(row):
 def package(rows):
     if not isinstance(rows,list) or len(rows)>MAX_JOBS:
         raise ValueError("Limite de trabalhos do pacote excedido.")
-    ids=set()
+    ids=set();normalized=[]
     for row in rows:
         validate(row)
         if row["id"] in ids: raise ValueError("ID duplicado no pacote.")
         ids.add(row["id"])
-    payload={"format":FORMAT,"jobs":rows}
+        # JSON round trips in browsers can turn 1.0 into 1. Normalize dates.
+        normalized.append({**row,"created":float(row["created"]) or 0.0,"updated":float(row["updated"]) or 0.0})
+    payload={"format":FORMAT,"jobs":normalized}
     data=canonical(payload)
     if len(data)>MAX_BYTES:
         raise ValueError("Pacote excede 32 MiB; exporte trabalhos individualmente.")
