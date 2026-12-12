@@ -1,0 +1,111 @@
+import unittest
+from virtual_planner import VirtualPlanner, run_planner_case, PLANNER_CASES
+
+
+class PlannerTests(unittest.TestCase):
+    def setUp(self):
+        self.v = VirtualPlanner()
+        self.ok('G28', 'G92 E0')
+
+    def ok(self, *lines):
+        for line in lines:
+            self.assertTrue(self.v.command(line)['ok'], line)
+
+    def test_ack_before_execution(self):
+        self.ok('G1 X10 F60')
+        self.assertEqual(self.v.command('M114')['reported'], [10,0,0,0])
+        self.assertEqual(self.v.executed, [0,0,0,0])
+        self.v.advance(3)
+        self.assertEqual(self.v.executed, [3,0,0,0])
+        self.ok('M400')
+        self.assertEqual(self.v.executed, self.v.planned)
+
+    def test_relative_xyz(self):
+        self.ok('G1 X10 F60', 'G91', 'G1 X2', 'G90', 'G1 Y3', 'M400')
+        self.assertEqual(self.v.executed, [12,3,0,0])
+
+    def test_queue_full_preserves_target(self):
+        self.v.capacity=1
+        self.ok('G1 X10 F60')
+        self.assertEqual(self.v.command('G1 X20')['error'], 'queue-full')
+        self.assertEqual(self.v.planned[0],10)
+        self.ok('M400','G1 X20','M400')
+        self.assertEqual(self.v.executed[0],20)
+
+    def test_limits(self):
+        for line in ('G1 X-1 F60','G1 X236 F60','G1 Z281 F60'):
+            self.assertEqual(self.v.command(line)['error'],'travel-limit')
+        self.assertEqual(self.v.planned,[0,0,0,0])
+
+    def test_modes_and_retraction(self):
+        self.ok('M109 S200','M83','G1 E2 F60','G1 E-1','G1 E1','G90','M82','G1 E4','M400')
+        self.assertAlmostEqual(self.v.material,4)
+        self.assertAlmostEqual(self.v.retract_debt,0)
+        self.assertEqual(self.v.executed[3],4)
+
+    def test_cold_extrusion(self):
+        self.assertEqual(self.v.command('G1 E1 F60')['error'],'extrusion-limit-or-cold')
+        self.assertEqual(self.v.planned[3],0)
+
+    def test_heating_wait(self):
+        self.ok('M104 S200')
+        self.v.advance(10)
+        self.assertAlmostEqual(self.v.nozzle,82)
+        self.ok('M109 S200','M190 S60')
+        self.assertAlmostEqual(self.v.nozzle,200)
+        self.assertAlmostEqual(self.v.bed,60)
+        self.assertGreater(self.v.clock,10)
+
+    def test_jam_keeps_logical_e(self):
+        self.ok('M109 S200','G1 E2 F60','M400')
+        self.v.jam=True
+        self.ok('G1 E4','M400')
+        self.assertEqual(self.v.executed[3],4)
+        self.assertEqual(self.v.material,2)
+        self.assertTrue(self.v.flow_fault)
+
+    def test_power_loss(self):
+        self.ok('G1 X10 F60')
+        self.v.advance(3)
+        self.v.boot()
+        self.assertEqual(self.v.executed,[None]*4)
+        self.assertEqual(len(self.v.queue),0)
+        self.assertFalse(self.v.homed)
+        self.assertEqual(self.v.command('G1 X10 F60')['error'],'unknown-reference')
+
+    def test_emergency(self):
+        self.ok('M104 S200','G1 X10 F60')
+        self.v.advance(1)
+        self.ok('M112')
+        self.assertEqual(self.v.executed[0],1)
+        self.assertEqual(len(self.v.queue),0)
+        self.assertEqual(self.v.nozzle_target,0)
+        self.assertFalse(self.v.command('G1 X20')['ok'])
+        self.ok('M999')
+        self.assertFalse(self.v.homed)
+
+    def test_invalid(self):
+        for line in ('G2 X10','G1 X10 X20','G1 Q1','G92 X0','M104 S300','G1 X1 F0'):
+            self.assertFalse(self.v.command(line)['ok'],line)
+        self.assertEqual(self.v.planned,[0,0,0,0])
+
+    def test_snapshot_copy(self):
+        s=self.v.snapshot();s['planned'][0]=99
+        self.assertEqual(self.v.planned[0],0)
+
+    def test_bounded_duration(self):
+        v=VirtualPlanner([2000,2000,2000]); v.command('G28'); v.command('G92 E0')
+        self.assertEqual(v.command('G1 X2000 F1')['error'],'duration-limit')
+        self.assertEqual(v.planned,[0,0,0,0])
+
+    def test_all_lab_cases(self):
+        for case in PLANNER_CASES:
+            with self.subTest(case=case):
+                q=run_planner_case(case,[235,235,280])
+                self.assertTrue(q['teste_aprovado'])
+                self.assertFalse(q['retomada_autorizada'])
+
+    def test_unknown_lab_case(self):
+        with self.assertRaises(ValueError):run_planner_case('custom-gcode',[235,235,280])
+
+if __name__ == '__main__': unittest.main()
