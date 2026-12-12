@@ -67,3 +67,7 @@ O botão **Mapa de montagem** na bancada apresenta pares macho/fêmea, peças vi
 ## Incremento — seis perfis de conectores
 
 Cortar + conectores inclui dois protótipos anulares de clique, removível e de retenção reforçada, com interferência radial ajustável, auditoria geométrica e integração ao mapa de montagem. A retenção depende de ensaio físico; não há garantia de trava permanente. 134 verificações automatizadas de geometria e metadados aprovadas. Código-fonte atualizado; instaladores ainda anteriores. Veja a [documentação consolidada](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — oito perfis de conectores
+
+**Cortar + conectores** oferece também trilho em T e cauda de andorinha, com deslizamento X/Y, malhas complementares e proteção integral no mapa de montagem. Nesta etapa, apenas prismas retangulares sólidos verificados são aceitos para os trilhos. Não há batente axial nem teste físico. 190 verificações automatizadas específicas aprovadas. O código-fonte contém as melhorias; os instaladores disponibilizados continuam anteriores. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
