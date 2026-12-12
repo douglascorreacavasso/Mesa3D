@@ -28,6 +28,7 @@ import fatiador_avancado
 import prusa_local
 import gcode_preflight
 import calibracao_labirinto
+import printer_setup
 from gerencia import Manager
 from continuidade_local import Continuity
 from conhecimento import Knowledge
@@ -57,6 +58,9 @@ MANAGER = Manager(os.path.join(DADOS,"gerencia"), SCAN3D)
 CONT = Continuity(os.path.join(DADOS,"gerencia"))
 KNOW = Knowledge(DADOS)
 CON = IMP.Conexao()
+CON.journal = printer_setup.PrintJournal(os.path.join(DADOS, "print_recovery.sqlite"))
+MACHINE_LOCK = threading.RLock()
+PROBE_LOCK = threading.Lock()
 ACHADAS = {"serial": [], "rede": [], "procurando": False, "quando": ""}
 TRAVA_PESADA = threading.Semaphore(1)
 
@@ -135,7 +139,9 @@ def _vigia_portas():
             for p in atuais:
                 ocupada = CON.info.get("porta") == p["porta"]
                 if p["porta"] not in vistas and not ocupada:
-                    r = IMP.sondar_porta(p)
+                    with MACHINE_LOCK, PROBE_LOCK:
+                        if CON.situacao().get('imprimindo') or CON.info.get('porta') == p['porta']: continue
+                        r = IMP.sondar_porta(p)
                     ACHADAS["serial"] = [x for x in ACHADAS["serial"] if x["porta"] != p["porta"]] + [r]
                     if r.get("firmware") and "radar" not in r["firmware"]:
                         aprender("impressora_achada", "%s %s na %s" % (r["firmware"], r.get("modelo", ""), p["porta"]),
@@ -149,6 +155,11 @@ def _vigia_portas():
 
 
 def procurar(d):
+    with MACHINE_LOCK, PROBE_LOCK:
+        if CON.situacao().get('imprimindo'): raise ValueError('Não sonde portas durante impressão.')
+        return _procurar(d)
+
+def _procurar(d):
     ACHADAS["procurando"] = True
     try:
         ACHADAS["serial"] = [IMP.sondar_porta(p) for p in SW.listar_portas() if CON.info.get("porta") != p["porta"]]
@@ -161,16 +172,24 @@ def procurar(d):
 
 
 def impressoras(_d=None):
-    return dict(ACHADAS, ip=IMP.meu_ip(), conectado=CON.info)
+    return dict(ACHADAS, portas_sistema=SW.listar_portas(), ip=IMP.meu_ip(), conectado=CON.info)
 
 
 def conectar(d):
-    info = CON.conectar(d.get("porta", "VIRTUAL"), d.get("baud", 115200), d.get("mesa") or (220, 220, 250))
+    with MACHINE_LOCK, PROBE_LOCK:
+        if CON.situacao().get('imprimindo'): raise ValueError('Conexão em uso por uma impressão.')
+        mesa=printer_setup.checked_dimensions(d.get('mesa') or (220,220,250))
+        info = CON.conectar(d.get('porta','VIRTUAL'), d.get('baud',115200), mesa)
+        info['mesa_configurada']=list(mesa)
     aprender("conectar", "conectou em %s (%s)" % (info.get("porta"), info.get("firmware", "")))
     return info
 
 
 def comando(d):
+    with MACHINE_LOCK:
+        return _comando(d)
+
+def _comando(d):
     linha = str(d.get("linha", "")).strip()
     if linha.upper().startswith(("M502", "M997", "M500")) and not d.get("confirmado"):
         raise ValueError("%s mexe na memória/firmware da impressora: confirme antes" % linha.split()[0])
@@ -178,6 +197,10 @@ def comando(d):
 
 
 def imprimir(d):
+    with MACHINE_LOCK:
+        return _imprimir(d)
+
+def _imprimir(d):
     texto = d.get("gcode") or ""
     if d.get("arquivo"):
         cam = _arquivo_permitido(d["arquivo"])
@@ -186,12 +209,30 @@ def imprimir(d):
         raise ValueError("Trajetória experimental: impressão física bloqueada.")
     if not texto.strip():
         raise ValueError("nenhum G-code")
+    verificar_envio(texto,d)
     CON.imprimir(texto, d.get("nome") or "peça")
     aprender("imprimir", "começou %s em %s" % (d.get("nome") or "peça", CON.info.get("porta")))
     return CON.situacao()
 
 
+def verificar_envio(texto,d):
+    s=CON.situacao()
+    if not s.get('conectado') or s.get('imprimindo'): raise ValueError('Conecte uma impressora ociosa.')
+    info=s.get('info',{})
+    if info.get('porta')=='VIRTUAL': return
+    if info.get('firmware')!='Marlin' or d.get('perfil_cartesiano_confirmado') is not True:
+        raise ValueError('Envio físico USB exige perfil Marlin cartesiano confirmado; outros firmwares precisam de adaptador homologado.')
+    mesa=printer_setup.checked_dimensions(info.get('mesa_configurada'))
+    if tuple(printer_setup.checked_dimensions(d.get('mesa'))) != mesa: raise ValueError('Mesa do projeto difere da conexão. Reconecte com dimensões reais.')
+    audit=gcode_preflight.audit(texto,mesa)
+    if not audit['aprovado_estatico']:
+        raise ValueError('Envio bloqueado: '+str(audit['total_alertas'])+' alertas. '+ '; '.join(x['erro'] for x in audit['alertas'][:4]))
+
 def teste_iniciar(d):
+    with MACHINE_LOCK:
+        return _teste_iniciar(d)
+
+def _teste_iniciar(d):
     modelo=d.get("modelo")
     if modelo not in ("labirinto","rolamento","piramide","cupula"): raise ValueError("modelo inválido")
     if d.get("confirmado") is not True: raise ValueError("confirme a revisão do arquivo e da impressora")
@@ -203,6 +244,7 @@ def teste_iniciar(d):
     perfil=d.get("perfil") or {}
     if not isinstance(perfil,dict):raise ValueError("perfil inválido")
     h=perfil.get("altura_camada")
+    verificar_envio(texto,d)
     CON.imprimir(texto, "Teste universal: "+modelo, teste={"modelo":modelo,"perfil":{"altura_camada":h if isinstance(h,(int,float)) and math.isfinite(h) else None}})
     return CON.situacao()
 
@@ -545,6 +587,20 @@ def encerrar(_d):
 POST["/api/encerrar"] = encerrar
 POST.update({"/api/teste/labirinto-gcode":lambda d:calibracao_labirinto.generate(d.get("ajustes") or {},SAIDA),"/api/gcode/preflight":lambda d: gcode_preflight.audit(d.get("gcode", ""), tuple(map(float,d.get("mesa",[235,235,280])))),"/api/teste/iniciar":teste_iniciar,"/api/teste/diagnosticar":teste_diagnosticar})
 GET["/api/prusa/status"] = lambda d: {"disponivel":bool(prusa_local.executable()),"motor":"PrusaSlicer externo"}
+def assistente_acao(d):
+    with MACHINE_LOCK:
+        return printer_setup.setup_action(CON,d)
+
+def desconectar_seguro(d):
+    with MACHINE_LOCK:
+        if CON.situacao().get('imprimindo'): raise ValueError('Conclua ou interrompa o envio antes de desconectar.')
+        CON.desconectar()
+        return {'ok':True}
+
+POST['/api/desconectar']=desconectar_seguro
+POST['/api/assistente/acao']=assistente_acao
+GET['/api/recuperacao/ultimo']=lambda d:CON.journal.latest()
+POST['/api/recuperacao/original']=lambda d:CON.journal.original(d.get('id'))
 GET["/api/teste/sintomas"] = lambda d: [{"id":k,"nome":v[0]} for k,v in teste_guiado.SYMPTOMS.items()]
 
 class H(BaseHTTPRequestHandler):
