@@ -2,6 +2,20 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Múltiplos encaixes em superfícies complexas — décima sexta etapa experimental (12/12/2026)
+
+Nas ferramentas Cortar + conectores e Conectar duas peças existentes, seções côncavas simples ou vazadas passam a aceitar 2 ou 4 pinos axiais, iguais ou mistos, desde que existam regiões convexas distintas com espaço suficiente. Os quatro perfis básicos (circular, quadrado, hexagonal e cônico) podem ser combinados, com diâmetros e profundidades individuais no modo misto. Os nove perfis localizados continuam disponíveis para encaixes individuais. Os trilhos mantêm a restrição a prismas sólidos retangulares. Os limites de contornos e furos anteriores não mudaram.
+
+O motor gera partições alternativas, seleciona candidatos com margem para a cavidade fêmea e parede mínima e procura uma atribuição de cada pino a uma célula distinta. A busca é limitada a 32 candidatos por perfil, 4096 passos e 32 soluções por partição, com até 64 configurações finais verificadas. Pinos iguais com dimensão automática recebem o menor raio adequado à combinação encontrada. As medidas explícitas são respeitadas ou rejeitadas. Pontos manuais não são deslocados silenciosamente. A reconstrução preserva as células não utilizadas e audita as costuras e volumes das duas malhas completas. A busca não é exaustiva: pode rejeitar uma solução fisicamente possível quando a partição não oferece regiões adequadas. Não garante quatro pinos em qualquer geometria côncava.
+
+**Exercício:** use duas metades de uma placa vazada de 90 × 90 mm, cada uma com espessura de 15 mm e quatro furos quadrados de 10 mm centrados em (±25,±25). Escolha composição mista com dois ou quatro pinos, diâmetros de 4,0 a 4,6 mm, profundidades de 4,0 a 4,6 mm e folga de 0,25 mm. Calcule automaticamente, examine a prévia, copie as posições automáticas para ajuste manual e recalcule. O mapa conserva os perfis individuais. Não é um ensaio físico.
+
+**Homologação parcial:** 92 novos testes (75 combinações de perfis, quantidade, geometria e altura; 5 dimensionamentos automáticos; 5 reaproveitamentos manuais; 1 conexão transladada; 6 rejeições). Dos 723 testes anteriores, 717 mantêm o comportamento esperado original; seis antigas rejeições de múltiplos pinos foram substituídas por rejeições de posições coincidentes ou dimensões inviáveis, devido à ampliação intencional de capacidade. Total da bateria revisada: 815 aprovados, zero falhas. Foram conferidos volumes, bordas, preservação de vazios quadrados, reentrâncias, medidas e posições. Ambiente JavaScript com assert equivalente ao Node; sintaxe dos módulos de interface conferida, sem execução real de navegador. Reproduzir com `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connector-preview.test.mjs`. Não testados: WebGL e eventos reais, fatiamento, desempenho de produção, impressão física, resistência, instalação multiplataforma e tradução integral. Não constitui homologação final.
+
+Pendências: faces inclinadas, conexão entre grupos existentes, trajetórias, calibração, internacionalização, validação gráfica e distribuição compilada.
+
+---
+
 ## Múltiplos furos internos — décima quinta etapa experimental (12/12/2026)
 
 O motor aceita até quatro furos convexos, separados e inteiramente contidos em uma borda externa convexa. Continua limitado a um conector localizado por face. Para duas a quatro aberturas, o limite é de 128 vértices somados nas bordas; o modo anterior de um furo mantém o limite de 512. Furos em contato, sobrepostos, aninhados ou fora da borda são rejeitados. As faces correspondentes precisam conservar as mesmas arestas, mas a ordem dos furos não precisa coincidir.
