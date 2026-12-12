@@ -130,13 +130,11 @@ function connectorCore(){
   const origin=[0,1].map(j=>(Math.min(...a.loop.map(p=>p[j]))+Math.max(...a.loop.map(p=>p[j])))/2);
   const manualCenters=manual?opts.offsets.map(p=>p.map((v,j)=>v+origin[j])):null;
   if(a.holes.length){
-   if(count!==1)fail('Seções com furo: use um conector localizado por face.');
-   const result=concaveSingle(a,b,z,opts,manualCenters?.[0]??null);
+   const result=concaveSingle(a,b,z,opts,manualCenters?.[0]??null,count,manualCenters);
    return {...result,origin,manual,holes:a.holes.length};
   }
   if(!a.convex||!b.convex){
-   if(count!==1)fail('Seções côncavas: use um conector por face nesta versão.');
-   const result=concaveSingle(a,b,z,opts,manualCenters?.[0]??null);
+   const result=concaveSingle(a,b,z,opts,manualCenters?.[0]??null,count,manualCenters);
    return {...result,origin,manual,concave:true};
   }
   if(count===1){const result=build(a,b,z,opts,manualCenters?.[0]??null);return {...result,origin,manual};}
@@ -218,7 +216,7 @@ function connectorCore(){
   if([...boundary].some(k=>counts.get(k)?.[0]!==1)||[...counts].some(([k,[n,d]])=>boundary.has(k)?n!==1:n!==2||d!==0))fail('Costuras da triangulação de furos inválidas.');
   return cells;
  }
- function concaveSingle(a,b,z,opts,manualCenter){
+ function concaveSingle(a,b,z,opts,manualCenter,count=1,manualCenters=null){
   const poly=a.loop,mean=p=>[0,1].map(j=>p.reduce((sum,v)=>sum+v[j],0)/p.length);
   function partition(start){
    const ids=poly.map((_,i)=>(i+start)%poly.length),cells=[];
@@ -261,6 +259,50 @@ function connectorCore(){
    return cells;
   }
   const candidates=[],tries=a.holes.length>1?2:poly.length+a.holes.reduce((n,h)=>n+h.length,0)<=130?Math.min(8,poly.length):1;
+  // Distinct convex cells guarantee disjoint lateral envelopes for each connector.
+  // A bounded matching search avoids unbounded backtracking on dense sections.
+  if(count>1){
+   const mixed=opts.type==='mixed',gap=Number(opts.gap??.25),wall=Number(opts.wall??1.6);
+   if(!Number.isFinite(gap)||!Number.isFinite(wall)||gap<.05||gap>1||wall<1)fail('Folga ou parede inválida.');
+   const profiles=mixed?opts.profiles:Array.from({length:count},()=>({type:opts.type||'round',radius:opts.radius??0,depth:opts.depth??0}));
+   const required=(p,r)=>r+gap/Math.cos(Math.PI/({round:32,square:4,hex:6,taper:32})[p.type])+wall;
+   const margin=(cell,c)=>Math.min(...cell.map((p,k)=>{const q=cell[(k+1)%cell.length];return cross(p,q,c)/Math.hypot(q[0]-p[0],q[1]-p[1]);}));
+   const choices=[];
+   for(let t=0;t<tries;t++){
+    let cells;try{cells=partition(a.holes.length>1?t:Math.floor(t*poly.length/tries));}catch(e){continue;}
+    if(cells.length<count)continue;
+    const lists=profiles.map((p,i)=>cells.flatMap((cell,j)=>{
+     const c=manualCenters?manualCenters[i]:mean(cell),avail=margin(cell,c),r=p.radius||Math.min(8,(avail-wall-gap)*.65);
+     return r>=1&&avail>required(p,r)?[{j,c,avail,r}]:[];
+    }).sort((x,y)=>y.avail-required(p,y.r)-(x.avail-required(p,x.r))).slice(0,32));
+    if(lists.some(l=>!l.length))continue;
+    // Uniform automatic dimensions use the minimum selected radius, as in the convex mode.
+    const order=lists.map((_,i)=>i).sort((i,j)=>lists[i].length-lists[j].length),selected=Array(count),used=new Set();let budget=4096,solutions=0;
+    function search(k){
+     if(--budget<0||solutions>=32)return;
+     if(k===count){const score=Math.min(...selected.map((v,i)=>v.avail-required(profiles[i],v.r)));choices.push({cells,selected:selected.slice(),score});solutions++;return;}
+     const i=order[k];for(const v of lists[i]){if(used.has(v.j))continue;used.add(v.j);selected[i]=v;search(k+1);used.delete(v.j);if(budget<0||solutions>=32)break;}
+    }
+    search(0);
+   }
+   choices.sort((x,y)=>y.score-x.score);
+   let lastError=null;
+   for(const choice of choices.slice(0,64)){
+    try{
+     const radius=Math.min(...choice.selected.map(v=>v.r)),depth=Number(opts.depth||Math.min(8,radius*1.2)),l=[...a.ts],h=[...b.ts],connectors=[],used=new Set();
+     for(const [i,v] of choice.selected.entries()){
+      const p=profiles[i],cell=choice.cells[v.j],r=mixed?v.r:radius,d=mixed?(p.depth||Math.min(8,r*1.2)):depth;
+      const result=build({...a,loop:cell},{...b,loop:cell},z,{...opts,type:p.type,radius:r,depth:d},v.c,true);
+      l.push(...result.lowerSurface);h.push(...result.upperSurface);used.add(v.j);
+      connectors.push({center:result.center,radius:result.radius,depth:result.depth,gap,wall,type:p.type});
+     }
+     for(const [i,cell] of choice.cells.entries())if(!used.has(i)){const p=[...mean(cell),z];for(let k=0;k<cell.length;k++){const A=cell[k],B=cell[(k+1)%cell.length];l.push([p,A,B]);h.push([p,B,A]);}}
+     const volumes=[audit(l),audit(h)];
+     return {baixo:new Float32Array(l.flat(2)),cima:new Float32Array(h.flat(2)),radius:Math.max(...connectors.map(c=>c.radius)),depth:Math.max(...connectors.map(c=>c.depth)),gap,wall,volumes,center:[...mean(poly),z],type:opts.type||'round',connectors,count,mixed,regions:choice.cells.length};
+    }catch(e){lastError=e;}
+   }
+   fail('Seção complexa: não foi encontrada uma distribuição segura para todos os conectores. '+(lastError?.message??'Afaste os pontos ou reduza a quantidade/dimensões.'));
+  }
   for(let t=0;t<tries;t++){
    let cells;try{cells=partition(a.holes.length>1?t:Math.floor(t*poly.length/tries));}catch(e){if(t===tries-1&&!candidates.length)throw e;continue;}
    for(const [i,cell] of cells.entries()){
