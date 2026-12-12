@@ -207,3 +207,7 @@ Quatro cenários adicionais no laboratório: fila, aquecimento, fluxo/retração
 ## Incremento — central de trabalhos recuperáveis
 
 Histórico pesquisável e paginado do diário local, filtros de estado, seleção de trabalhos antigos, SHA-256 do original e indicador de armazenamento sem exclusão automática. 14 testes Python SQLite novos e 1.209 testes JavaScript adaptados aprovados nesta rodada. Servidor integral, navegador, equipamento físico e instaladores não homologados. Retomada física bloqueada. Consulte a [documentação consolidada](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — backup portátil do diário
+
+Exportação JSON consistente de histórico/trabalho, download do G-code original e importação atômica sem sobrescrita. Limite de 500 trabalhos e 32 MiB canônicos por pacote. 17 novos testes Python, 14 de histórico reaplicados e 1.209 testes JavaScript adaptados aprovados. Interface, servidor integral e instaladores não homologados. Nenhuma retomada física. Consulte a [documentação consolidada](docs/DOCUMENTACAO_COMPLETA.md).
