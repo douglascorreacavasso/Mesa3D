@@ -24,7 +24,7 @@ function connectorCore(){
   const loop=loops[0],holes=loops.slice(1);
   if(holes.length){
    if(adj.size>512)fail('Seção com furo acima de 512 vértices.');
-   const strictlyConvex=p=>p.every((v,i)=>cross(v,p[(i+1)%p.length],p[(i+2)%p.length])>=-E)&&p.every((v,i)=>p.every(q=>cross(v,p[(i+1)%p.length],q)>=-E));
+   const strictlyConvex=p=>p.every((v,i)=>{const w=p[(i+1)%p.length],tol=4*E*Math.max(1,Math.hypot(w[0]-v[0],w[1]-v[1]));return p.every(q=>cross(v,w,q)>=-tol);});
    if(holes.length>1&&adj.size>128)fail('Múltiplos furos: limite de 128 vértices nas bordas.');
    if(!strictlyConvex(loop)||!holes.every(strictlyConvex))fail('Furos experimentais exigem contornos externo e internos convexos.');
    if(!holes.every(h=>h.every(q=>loop.every((v,i)=>cross(v,loop[(i+1)%loop.length],q)>E))))fail('Contorno interno deve estar inteiramente dentro do externo, sem tocar a borda.');
