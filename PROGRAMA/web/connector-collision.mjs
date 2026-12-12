@@ -71,11 +71,12 @@ function transformBox(b,co,si,d){
  const p=[co*c[0]-si*c[1]+d[0],si*c[0]+co*c[1]+d[1],c[2]+d[2]],q=[Math.abs(co)*h[0]+Math.abs(si)*h[1],Math.abs(si)*h[0]+Math.abs(co)*h[1],h[2]];
  return {lo:p.map((v,i)=>v-q[i]),hi:p.map((v,i)=>v+q[i])};
 }
-export function screenAssemblyPath(result,{samples=41,tolerance=1e-4,budget=600000}={}){
+export function screenAssemblyPath(result,{samples=41,tolerance=1e-4,budget=600000,onProgress}={}){
  if(!Number.isInteger(samples)||samples<2||samples>201||!Number.isFinite(tolerance)||tolerance<1e-7||tolerance>.01||!Number.isInteger(budget)||budget<1||budget>2000000)throw Error('Configuração de triagem inválida.');
  const a=mesh(result.baixo),b=mesh(result.cima),moving=tree(a.map(tri)),fixed=tree(b.map(tri)),ap=shellPoints(a),bp=shellPoints(b),frames=[];
  const progress=[...new Set([...Array.from({length:samples},(_,i)=>i/(samples-1)),...(result.type==='bayonet'?[.7]:[])])].sort((a,b)=>a-b);
  let checks=0;const stop={};function tick(){if(checks>=budget)throw stop;checks++;}
+ onProgress?.({done:0,total:progress.length,unit:'positions'});
  for(const t of progress){
   const pose=connectorMotion(result,t),co=Math.cos(pose.angle),si=Math.sin(pose.angle),d=pose.translation;
   const forward=([x,y,z])=>[co*x-si*y+d[0],si*x+co*y+d[1],z+d[2]];
@@ -105,13 +106,14 @@ export function screenAssemblyPath(result,{samples=41,tolerance=1e-4,budget=6000
    }
    frames.push({progress:t,status:hit===2?'crossing':hit===1?'contact':containment?'containment':unknown?'indeterminate':'no-surface-hit'});
   }catch(e){if(e===stop)break;throw e;}
+  onProgress?.({done:frames.length,total:progress.length,unit:'positions'});
  }
  return {frames,requested:progress.length,checks,complete:frames.length===progress.length,firstCrossing:frames.find(f=>f.status==='crossing')?.progress??null,firstContainment:frames.find(f=>f.status==='containment')?.progress??null,contained:frames.filter(f=>f.status==='containment').length,indeterminate:frames.filter(f=>f.status==='indeterminate').length,contacts:frames.filter(f=>f.status==='contact').length,clear:frames.filter(f=>f.status==='no-surface-hit').length};
 }
 
 // All meshes must already be aligned in the connector's final local plane frame.
 // Move the entire left group with the exact same rigid pose; never compare members of one group.
-export function screenAssemblyGroups(result,moving,fixed,{samples=41,tolerance=1e-4,budget=2000000}={}){
+export function screenAssemblyGroups(result,moving,fixed,{samples=41,tolerance=1e-4,budget=2000000,onProgress}={}){
  if(!Array.isArray(moving)||!Array.isArray(fixed)||!moving.length||!fixed.length||moving.length+fixed.length>32||moving.length*fixed.length>64)throw Error('Triagem de grupos: máximo de 32 peças e 64 pares cruzados.');
  if(!Number.isInteger(samples)||samples<2||samples>201||!Number.isFinite(tolerance)||tolerance<1e-7||tolerance>.01||!Number.isInteger(budget)||budget<1||budget>2000000)throw Error('Configuração de triagem inválida.');
  connectorMotion(result,0);
@@ -125,11 +127,12 @@ export function screenAssemblyGroups(result,moving,fixed,{samples=41,tolerance=1
  if(total>200000)throw Error('Triagem de grupos: máximo de 200 mil triângulos no total.');
  const count=moving.length*fixed.length,share=Math.floor(budget/count),pairs=[];
  let checks=0,index=0;
+ onProgress?.({done:0,total:count,unit:'pairs'});
  for(const a of moving)for(const b of fixed){
   const quota=share+(index++<budget%count?1:0);
-  if(!quota){pairs.push({moving:a.id,fixed:b.id,skipped:true,complete:false,firstCrossing:null,firstContainment:null});continue;}
+  if(!quota){pairs.push({moving:a.id,fixed:b.id,skipped:true,complete:false,firstCrossing:null,firstContainment:null});onProgress?.({done:pairs.length,total:count,unit:'pairs'});continue;}
   const q=screenAssemblyPath({...result,baixo:a.mesh,cima:b.mesh},{samples,tolerance,budget:quota});
-  checks+=q.checks;pairs.push({moving:a.id,fixed:b.id,...q});
+  checks+=q.checks;pairs.push({moving:a.id,fixed:b.id,...q});onProgress?.({done:pairs.length,total:count,unit:'pairs'});
  }
  const findings=pairs.flatMap(p=>[['crossing',p.firstCrossing],['containment',p.firstContainment]].filter(([,t])=>t!==null).map(([type,progress])=>({moving:p.moving,fixed:p.fixed,type,progress}))).sort((a,b)=>a.progress-b.progress);
  return {pairs,findings,checks,complete:pairs.every(p=>p.complete),completed:pairs.filter(p=>p.complete).length,requested:count,indeterminate:pairs.some(p=>p.skipped||p.indeterminate>0)};
@@ -137,7 +140,7 @@ export function screenAssemblyGroups(result,moving,fixed,{samples=41,tolerance=1
 
 // Geometry screening for existing structural alternatives, using saved local trajectory records.
 // For female-moving insertion, apply the male motion to the obstacle instead (relative equivalence).
-export function screenAssemblySequences(rows,alternatives,{samples=21,budget=2000000,tolerance=1e-4}={}){
+export function screenAssemblySequences(rows,alternatives,{samples=21,budget=2000000,tolerance=1e-4,onProgress}={}){
  if(!Array.isArray(rows)||!rows.length||rows.length>32||!Array.isArray(alternatives)||!alternatives.length||alternatives.length>10||!Number.isInteger(samples)||samples<2||samples>201||!Number.isInteger(budget)||budget<1||budget>2000000||!Number.isFinite(tolerance)||tolerance<1e-7||tolerance>.01)throw Error('Configuração de análise da sequência inválida.');
  const groups=assemblyReport(rows),byId=new Map();let total=0;
  if(groups.length!==1||groups[0].parts.length!==rows.length)throw Error('Selecione um único grupo de montagem.');
@@ -156,7 +159,8 @@ export function screenAssemblySequences(rows,alternatives,{samples=21,budget=200
   for(let i=0;i<buf.length;i+=3){const x=buf[i],y=buf[i+1],z=buf[i+2],v=[0,1,2].map(j=>m[j]*x+m[4+j]*y+m[8+j]*z+m[12+j]-t.pivot[j]);out.set(t.axes.map(a=>dot(a,v)),i);}
   return out;
  }
- let checks=0;
+ let checks=0,done=0;const units=alternatives.length*count;
+ onProgress?.({done,total:units,unit:'steps'});
  const reports=alternatives.map((a,index)=>{
   const placed=[],steps=[];
   for(const part of a.order){
@@ -190,7 +194,7 @@ export function screenAssemblySequences(rows,alternatives,{samples=21,budget=200
      }
     }
    }
-   steps.push(step);placed.push(part);
+   steps.push(step);placed.push(part);onProgress?.({done:++done,total:units,unit:'steps'});
   }
   const counts={interference:0,inconclusive:0,review:0,'sampled-clear':0};
   for(const s of steps)if(s.status!=='base')counts[s.status]++;
