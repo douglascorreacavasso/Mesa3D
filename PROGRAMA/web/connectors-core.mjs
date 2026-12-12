@@ -14,8 +14,18 @@ function connectorCore(){
   let first=adj.keys().next().value,prev=null,k=first,loop=[];do{loop.push(points.get(k));const n=adj.get(k).find(x=>x!==prev);prev=k;k=n;if(loop.length>adj.size)fail('Contorno inválido.');}while(k!==first);
   if(loop.length!==adj.size)fail('Corte com furos ou múltiplos contornos não suportado.');
   if(area(loop)<0)loop.reverse();
-  if(loop.some((p,i)=>cross(p,loop[(i+1)%loop.length],loop[(i+2)%loop.length])<-E))fail('Esta versão exige seção convexa.');
-  return {ts,loop};
+  const convex=!loop.some((p,i)=>cross(p,loop[(i+1)%loop.length],loop[(i+2)%loop.length])<-E);
+  if(area(loop)<=E)fail('Seção sem área positiva.');
+  if(!convex){
+   if(loop.length>512)fail('Seção côncava acima de 512 vértices.');
+   const on=(p,q,v)=>Math.abs(cross(p,q,v))<=E&&[0,1].every(j=>v[j]>=Math.min(p[j],q[j])-E&&v[j]<=Math.max(p[j],q[j])+E);
+   for(let i=0;i<loop.length;i++)for(let j=i+2;j<loop.length;j++){
+    if(i===0&&j===loop.length-1)continue;
+    const [a,b,c,d]=[loop[i],loop[(i+1)%loop.length],loop[j],loop[(j+1)%loop.length]];
+    if(cross(a,b,c)*cross(a,b,d)<0&&cross(c,d,a)*cross(c,d,b)<0||on(a,b,c)||on(a,b,d)||on(c,d,a)||on(c,d,b))fail('Contorno autointersectante.');
+   }
+  }
+  return {ts,loop,convex};
  }
  function audit(ts){
   const ed=new Map();let vol=0;
@@ -33,6 +43,7 @@ function connectorCore(){
   const rotate=(v,back=false)=>axis==='y'?v:back?[v[1],-v[0],v[2]]:[-v[1],v[0],v[2]];
   const transform=input=>{if(input.length%9||input.length>1800000)fail('Malha inválida.');const out=new Float64Array(input.length);for(let i=0;i<input.length;i+=3)out.set(rotate([input[i],input[i+1],input[i+2]]),i);return out;};
   const a=sides(transform(low),z),b=sides(transform(high),z),tol=1e-4;
+  if(!a.convex||!b.convex)fail('Trilho exige seção retangular convexa.');
   // Refuse anything other than a verified solid rectangular prism. Never replace arbitrary shapes by their bounding box.
   function box(part,lower){
    const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
@@ -95,6 +106,11 @@ function connectorCore(){
   const a=sides(low,z),b=sides(high,z),ka=new Set(a.loop.map(key));if(b.loop.length!==ka.size||b.loop.some(p=>!ka.has(key(p))))fail('Faces de corte não correspondem.');
   const origin=[0,1].map(j=>(Math.min(...a.loop.map(p=>p[j]))+Math.max(...a.loop.map(p=>p[j])))/2);
   const manualCenters=manual?opts.offsets.map(p=>p.map((v,j)=>v+origin[j])):null;
+  if(!a.convex||!b.convex){
+   if(count!==1)fail('Seções côncavas: use um conector por face nesta versão.');
+   const result=concaveSingle(a,b,z,opts,manualCenters?.[0]??null);
+   return {...result,origin,manual,concave:true};
+  }
   if(count===1){const result=build(a,b,z,opts,manualCenters?.[0]??null);return {...result,origin,manual};}
   const loop=a.loop,m=loop.length,mean=poly=>[0,1].map(j=>poly.reduce((sum,p)=>sum+p[j],0)/poly.length);
   // Partition the original planar cap along existing perimeter vertices. No
@@ -133,6 +149,50 @@ function connectorCore(){
   // Audit the complete solids, including shared cap seams, not disconnected submeshes.
   const volumes=[audit(l),audit(h)];
   return {baixo:new Float32Array(l.flat(2)),cima:new Float32Array(h.flat(2)),radius:mixed?Math.max(...connectors.map(c=>c.radius)):radius,depth:mixed?Math.max(...connectors.map(c=>c.depth)):depth,gap,wall,volumes,center:[...center,z],type,connectors,count,origin,manual,mixed};
+ }
+ function concaveSingle(a,b,z,opts,manualCenter){
+  const poly=a.loop,mean=p=>[0,1].map(j=>p.reduce((sum,v)=>sum+v[j],0)/p.length);
+  function partition(start){
+   const ids=poly.map((_,i)=>(i+start)%poly.length),cells=[];
+   while(ids.length>3){
+    let found=false;
+    for(let i=0;i<ids.length;i++){
+     const ia=ids[(i+ids.length-1)%ids.length],ib=ids[i],ic=ids[(i+1)%ids.length],A=poly[ia],B=poly[ib],C=poly[ic];
+     if(cross(A,B,C)<=E||ids.some(j=>j!==ia&&j!==ib&&j!==ic&&cross(A,B,poly[j])>=-E&&cross(B,C,poly[j])>=-E&&cross(C,A,poly[j])>=-E))continue;
+     cells.push([A,B,C]);ids.splice(i,1);found=true;break;
+    }
+    if(!found)fail('Triangulação côncava inviável.');
+   }
+   const last=ids.map(i=>poly[i]);if(cross(...last)<=E)fail('Triângulo final degenerado.');cells.push(last);
+   if(Math.abs(cells.reduce((sum,t)=>sum+area(t),0)-area(poly))>1e-5*Math.max(1,area(poly)))fail('Área da triangulação incompatível.');
+   function merge(A,B){
+    for(let i=0;i<A.length;i++)for(let j=0;j<B.length;j++){
+     if(key(A[i])!==key(B[(j+1)%B.length])||key(A[(i+1)%A.length])!==key(B[j]))continue;
+     const p=Array.from({length:A.length},(_,k)=>A[(i+1+k)%A.length]).concat(Array.from({length:B.length-2},(_,k)=>B[(j+2+k)%B.length]));
+     if(new Set(p.map(key)).size!==p.length||p.some((v,k)=>cross(v,p[(k+1)%p.length],p[(k+2)%p.length])<-E))continue;
+     if(Math.abs(area(p)-area(A)-area(B))<=1e-5*Math.max(1,area(p)))return p;
+    }return null;
+   }
+   if(cells.length<=128){let changed=true;while(changed){changed=false;outer:for(let i=0;i<cells.length;i++)for(let j=i+1;j<cells.length;j++){const p=merge(cells[i],cells[j]);if(p){cells[i]=p;cells.splice(j,1);changed=true;break outer;}}}}
+   return cells;
+  }
+  const candidates=[],tries=poly.length<=130?Math.min(8,poly.length):1;
+  for(let t=0;t<tries;t++){
+   const cells=partition(Math.floor(t*poly.length/tries));
+   for(const [i,cell] of cells.entries()){
+    const points=manualCenter?[manualCenter]:[mean(cell)];
+    if(!manualCenter&&cell.length===3){const w=cell.map((_,k)=>Math.hypot(...cell[(k+1)%3].slice(0,2).map((v,j)=>v-cell[(k+2)%3][j]))),sum=w.reduce((a,b)=>a+b,0);points.push([0,1].map(j=>cell.reduce((a,p,k)=>a+p[j]*w[k],0)/sum));}
+    for(const c of points){const avail=Math.min(...cell.map((p,k)=>{const q=cell[(k+1)%cell.length];return cross(p,q,c)/Math.hypot(q[0]-p[0],q[1]-p[1]);}));if(avail>0)candidates.push({cells,i,c,avail});}
+   }
+  }
+  candidates.sort((a,b)=>b.avail-a.avail);
+  let chosen=null,lastError=null;
+  for(const cand of candidates.slice(0,32)){try{const cell=cand.cells[cand.i],result=build({...a,loop:cell},{...b,loop:cell},z,opts,cand.c,true);chosen={...cand,result};break;}catch(e){lastError=e;}}
+  if(!chosen)fail('Seção côncava: nenhuma região segura. '+(lastError?.message??'Mova o ponto ou reduza as dimensões.'));
+  const l=[...a.ts,...chosen.result.lowerSurface],h=[...b.ts,...chosen.result.upperSurface];
+  for(const [i,cell] of chosen.cells.entries())if(i!==chosen.i){const p=[...mean(cell),z];for(let k=0;k<cell.length;k++){const A=cell[k],B=cell[(k+1)%cell.length];l.push([p,A,B]);h.push([p,B,A]);}}
+  const volumes=[audit(l),audit(h)],{lowerSurface,upperSurface,...result}=chosen.result;
+  return {...result,baixo:new Float32Array(l.flat(2)),cima:new Float32Array(h.flat(2)),volumes,regions:chosen.cells.length};
  }
  function build(a,b,z,opts,cellCenter=null,surfacesOnly=false){
   const c=cellCenter||[0,1].map(j=>a.loop.reduce((s,p)=>s+p[j],0)/a.loop.length);
@@ -230,7 +290,7 @@ function connectorCore(){
   function cap(p,rev){const mid=[...c,p[0][2]];return p.map((v,i)=>rev?[mid,p[(i+1)%n],v]:[mid,v,p[(i+1)%n]]);}
   const shell=(rings,reverse)=>rings.slice(1).flatMap((q,i)=>loft(rings[i],q,reverse));
   const lowerSurface=[...annulus(a.loop,maleRings[0],false),...shell(maleRings,false),...cap(maleRings.at(-1),false)],upperSurface=[...annulus(b.loop,femaleRings[0],true),...shell(femaleRings,true),...cap(femaleRings.at(-1),true)];
-  if(surfacesOnly)return {lowerSurface,upperSurface,center:[...c,z],radius:r,depth};
+  if(surfacesOnly)return {lowerSurface,upperSurface,center:[...c,z],radius:r,depth,gap,wall,type,snap:snapInfo,thread:threadInfo,bayonet:bayonetInfo,maleProfile:thread||bayonet?null:mp,femaleProfile:thread||bayonet?null:fp,...(thread||bayonet?{protectionRadius:Math.hypot(r+(threadInfo||bayonetInfo).radialAllowance+wall,depth+gap+wall)}:{})};
   const l=[...a.ts,...lowerSurface],h=[...b.ts,...upperSurface];
   const volumes=[audit(l),audit(h)];
   return {baixo:new Float32Array(l.flat(2)),cima:new Float32Array(h.flat(2)),radius:r,depth,gap,wall,volumes,center:[...c,z],type,snap:snapInfo,thread:threadInfo,bayonet:bayonetInfo,maleProfile:thread||bayonet?null:mp,femaleProfile:thread||bayonet?null:fp,...(thread||bayonet?{protectionRadius:Math.hypot(r+(threadInfo||bayonetInfo).radialAllowance+wall,depth+gap+wall)}:{})};
@@ -264,9 +324,9 @@ function connectorCore(){
   return {...result,shift,plane:a.z,existing:true};
  }
  function sectionOutline(input,z){
-  const {loop}=sides(input,z);
+  const {loop,convex}=sides(input,z);
   const origin=[0,1].map(j=>(Math.min(...loop.map(p=>p[j]))+Math.max(...loop.map(p=>p[j])))/2);
-  return {origin,points:loop.map(p=>p.slice(0,2).map((v,j)=>v-origin[j]))};
+  return {origin,convex,points:loop.map(p=>p.slice(0,2).map((v,j)=>v-origin[j]))};
  }
  return {generate,audit,existingPair,sectionOutline};
 }
