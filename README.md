@@ -55,3 +55,7 @@ Quatro pequenos STL incluídos, assistente de diagnóstico USB, escala global po
 Em **Testes universais**, selecione **Placa labirinto** e **Preparar G-code dedicado do labirinto (PLA)**. Gera uma trajetória candidata para Marlin cartesiano, bico 0,4 mm, filamento 1,75 mm, sem fatiador externo. Revise o arquivo e os limites da sua impressora e acompanhe a primeira camada. Não é homologação física. Para outros modelos, escolha **PrusaSlicer instalado** (instalação externa necessária), ou use os motores de prévia.
 
 **Testes visuais:** GitHub Actions → Mesa 3D - testes visuais reais (Chromium, Firefox, WebKit em Windows, Linux, macOS). Cada execução disponibiliza capturas e erros. O workflow do PrusaSlicer real e o de instalação nativa complementam a homologação. Consulte [documentação completa](docs/DOCUMENTACAO_COMPLETA.md) para limitações e referências.
+
+## Incremento — conectores de montagem (código-fonte, experimental)
+
+Em **Preparar → Cortar → Cortar + conectores**, gere pino macho e cavidade fêmea diretamente na geometria das duas partes, com opções circular, quadrada, hexagonal e cônica; ajuste folga e dimensões, verifique a malha e aplique. Corte comum preservado. Disponível no código-fonte atual, não nos instaladores antigos. Seções convexas simples; travas de clique e associação persistente de cortes ainda não implementadas. Sem homologação física. Consulte a [documentação completa](docs/DOCUMENTACAO_COMPLETA.md).
