@@ -2,6 +2,18 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Trilhos laterais — quarta etapa experimental (11/12/2026)
+
+A biblioteca passa de seis para oito perfis: **Cauda de andorinha — trilho lateral** e **Trilho em T — deslizante**, além dos seis anteriores. Na bancada: adicione um cubo ou importe um prisma retangular sólido → selecione Cortar → mantenha as duas partes → Cortar + conectores → selecione o perfil → eixo X ou Y → largura máxima (0 = proposta automática), profundidade, folga e parede → Calcular e verificar → Aplicar. A cavidade é aberta nas duas extremidades, com seção transversal constante; o macho entra lateralmente sem deformação intencional. A garganta é mais estreita que a cabeça, dificultando a separação normal ao plano; não há batente longitudinal. Verifique espaço de montagem e faça amostras físicas de tolerância.
+
+Implementação: o motor só recria prismas retangulares comprovados por orientação de faces, área por face, contorno retangular, incidência de arestas e volume. Rejeita geometria inclinada, incompleta ou com detalhes incompatíveis em vez de substituí-la pela caixa envolvente. O perfil em T usa ombro com folga horizontal e vertical; o de andorinha usa folga normal na rampa. As duas geometrias são extrudadas ao longo do eixo escolhido, trianguladas e auditadas por volume e arestas. A proteção esférica do grafo foi ampliada para abranger o comprimento inteiro do trilho. A direção da vista explodida permanece ilustrativa, não uma simulação da trajetória de inserção.
+
+**Relatório desta etapa:** 56 novos casos (36 combinações de tipo, eixo, altura e folga; 18 casos de rejeição, subdivisão e prisma não quadrado; 2 de persistência). 134 casos anteriores reaplicados. Total: 190 aprovados, zero falhas na execução do conjunto registrado. Ambiente: JavaScript com assert equivalente e rotina de recorte real com tampa antiga omitida no teste; análise sintática de app.js. Não testado: interface WebGL, fatiamento real, interferência física, resistência, instalação Windows/Linux/macOS. Não representa homologação geral do Mesa 3D. Reproduzir: `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs`.
+
+Pendências: trilhos em malhas arbitrárias, batente axial, roscas, clique irreversível, múltiplos conectores, edição de faces já cortadas, calibração física e reconstrução dos instaladores. A documentação e o portal identificam os incrementos como código-fonte experimental, não como nova distribuição compilada.
+
+---
+
 ## Conectores de clique anular — terceira etapa experimental (11/12/2026)
 
 A biblioteca passa de quatro para seis perfis: além dos pinos anteriores, **Clique anular — removível** e **Clique anular — retenção reforçada**. Em Preparar → Cortar + conectores, escolha um dos perfis e configure interferência radial (0,05–0,5 mm), folga, diâmetro circunscrito e profundidade. O motor cria uma saliência anular com rampa de entrada no macho e uma garganta com cavidade anular correspondente na fêmea. O perfil reforçado tem ombro de saída mais íngreme; não é uma trava irreversível certificada. A retenção real depende de material, orientação, paredes, tolerância e deformação elástica. Não force peças rígidas. Faça amostras e ensaios não estruturais antes de usar.
