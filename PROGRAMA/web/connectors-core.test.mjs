@@ -235,3 +235,35 @@ test('hollow mismatched hole',()=>assert.throws(()=>generate(hollowPrism(-15,0),
 test('hollow missing hole',()=>assert.throws(()=>generate(hollowPrism(-15,0),prism(0,15),0)));
 test('hollow rejects external hole',()=>assert.throws(()=>generate(hollowPrism(-15,0,4,10,[60,0]),hollowPrism(0,15,4,10,[60,0]),0)));
 test('hollow outline preserves inner contour',()=>{const o=connectorSectionOutline(hollowPrism(-15,0),0);assert.equal(o.holes.length,1);assert.equal(o.holes[0].length,4);assert.ok(o.holes[0].every(p=>Math.abs(Math.hypot(...p)-10)<1e-5));});
+
+const gridXs=[-45,-30,-20,-5,5,20,30,45],gridYs=[-45,-30,-20,20,30,45];
+const gridMissing=[[1,1],[5,1],[1,3],[5,3],[3,2]];
+function perforatedGrid(z0,z1,count=2){
+ const xs=gridXs,ys=gridYs,missing=gridMissing.slice(0,count),has=(i,j)=>i>=0&&i<xs.length-1&&j>=0&&j<ys.length-1&&!missing.some(([x,y])=>x===i&&y===j),t=[];
+ for(let i=0;i<xs.length-1;i++)for(let j=0;j<ys.length-1;j++){
+  if(!has(i,j))continue;
+  const p=[[xs[i],ys[j]],[xs[i+1],ys[j]],[xs[i+1],ys[j+1]],[xs[i],ys[j+1]]],a=p.map(v=>[...v,z0]),b=p.map(v=>[...v,z1]);
+  t.push([a[0],a[2],a[1]],[a[0],a[3],a[2]],[b[0],b[1],b[2]],[b[0],b[2],b[3]]);
+  const ns=[[i,j-1],[i+1,j],[i,j+1],[i-1,j]];for(let k=0;k<4;k++)if(!has(...ns[k])){const l=(k+1)%4;t.push([a[k],a[l],b[l]],[a[k],b[l],b[k]]);}
+ }
+ return new Float32Array(t.flat(2));
+}
+function verifyGridVoids(buf,count){
+ for(const [i,j] of gridMissing.slice(0,count))assertVoid(buf,4,Math.SQRT2*5,[(gridXs[i]+gridXs[i+1])/2,(gridYs[j]+gridYs[j+1])/2]);
+}
+for(const count of [2,3,4])for(const type of ['round','square','hex','taper'])for(const z of [10,20,30])test('multi-hole '+count+' '+type+' '+z,()=>{
+ const raw=cut(perforatedGrid(0,40,count),z),r=generate(raw.baixo,raw.cima,z,{type,radius:2,depth:4});
+ const baseline=8100-100*count;
+ assert.equal(r.holes,count);assert.ok(auditConnectorMesh(triangles(r.baixo))>baseline*z);assert.ok(auditConnectorMesh(triangles(r.cima))<baseline*(40-z));
+ verifyGridVoids(r.baixo,count);verifyGridVoids(r.cima,count);
+});
+for(const type of ['snap_release','snap_retained','snap_oneway','thread','bayonet'])test('multi-hole advanced '+type,()=>{
+ const r=generate(perforatedGrid(-15,0,4),perforatedGrid(0,15,4),0,{type,radius:4,depth:7,gap:.15,interference:.08});
+ assert.equal(r.holes,4);auditConnectorMesh(triangles(r.baixo));auditConnectorMesh(triangles(r.cima));verifyGridVoids(r.baixo,4);verifyGridVoids(r.cima,4);
+});
+test('multi-hole manual center',()=>{const r=generate(perforatedGrid(-15,0,4),perforatedGrid(0,15,4),0,{radius:2,depth:4,offsets:[[0,0]]});assert.deepEqual(r.center,[0,0,0]);verifyGridVoids(r.baixo,4);verifyGridVoids(r.cima,4);});
+test('multi-hole existing translated',()=>{const a=perforatedGrid(-15,0,4),b=perforatedGrid(0,15,4);for(let i=0;i<b.length;i++)b[i]+=[34,-20,8][i%3];const r=connectExistingParts(a,b,{radius:2,depth:4});assert.equal(r.holes,4);assert.deepEqual(r.shift,[-34,20,-8]);verifyGridVoids(r.baixo,4);verifyGridVoids(r.cima,4);});
+test('multi-hole outline',()=>{const o=connectorSectionOutline(perforatedGrid(-15,0,4),0);assert.equal(o.holes.length,4);assert.ok(o.holes.every(h=>h.length===4));});
+for(const opts of [{count:2},{type:'mixed',count:2,profiles:[{type:'round'},{type:'square'}]},{type:'dovetail_slide'},{offsets:[[-25,-25]]},{radius:60},{depth:40}])test('multi-hole rejects '+JSON.stringify(opts),()=>assert.throws(()=>generate(perforatedGrid(-15,0,4),perforatedGrid(0,15,4),0,opts)));
+test('multi-hole mismatched count',()=>assert.throws(()=>generate(perforatedGrid(-15,0,2),perforatedGrid(0,15,3),0)));
+test('multi-hole rejects five',()=>assert.throws(()=>generate(perforatedGrid(-15,0,5),perforatedGrid(0,15,5),0)));
