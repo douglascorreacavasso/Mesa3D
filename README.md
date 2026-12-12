@@ -107,3 +107,7 @@ Combine dois ou quatro pinos de perfil circular, quadrado, hexagonal ou cônico 
 ## Incremento — seções côncavas simples
 
 Um conector localizado pode ser aplicado em seção côncava simples e sem furos, com regiões convexas candidatas e preservação da reentrância. Suporta posicionamento automático/manual e peças existentes compatíveis. Múltiplos pinos e trilhos em seções côncavas continuam bloqueados. 628 verificações específicas aprovadas em JavaScript; navegador, impressão e instaladores ainda não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — seções com um furo interno
+
+Suporte experimental a uma abertura interna convexa dentro de contorno externo convexo. Um conector localizado por face, com posicionamento automático/manual e representação do vazio no editor. Múltiplos furos e trilhos em peças vazadas permanecem bloqueados. 671 verificações específicas aprovadas em JavaScript; navegador, impressão e instaladores ainda não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
