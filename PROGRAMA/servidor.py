@@ -29,6 +29,7 @@ import prusa_local
 import gcode_preflight
 import calibracao_labirinto
 import printer_setup
+import recovery_lab
 from gerencia import Manager
 from continuidade_local import Continuity
 from conhecimento import Knowledge
@@ -61,6 +62,7 @@ CON = IMP.Conexao()
 CON.journal = printer_setup.PrintJournal(os.path.join(DADOS, "print_recovery.sqlite"))
 MACHINE_LOCK = threading.RLock()
 PROBE_LOCK = threading.Lock()
+RECOVERY_LAB_LOCK = threading.Lock()
 ACHADAS = {"serial": [], "rede": [], "portas_sistema": [], "procurando": False, "quando": ""}
 TRAVA_PESADA = threading.Semaphore(1)
 
@@ -184,6 +186,10 @@ def conectar(d):
         mesa=printer_setup.checked_dimensions(d.get('mesa') or (220,220,250))
         info = CON.conectar(d.get('porta','VIRTUAL'), d.get('baud',115200), mesa)
         info['mesa_configurada']=list(mesa)
+        if info.get('porta') != 'VIRTUAL':
+            evidence = next((p for p in SW.listar_portas() if p.get('porta') == info.get('porta')), {})
+            if evidence.get('instancia_usb_sha256'):
+                info['instancia_usb_sha256'] = evidence['instancia_usb_sha256']
     aprender("conectar", "conectou em %s (%s)" % (info.get("porta"), info.get("firmware", "")))
     return info
 
@@ -602,7 +608,33 @@ def desconectar_seguro(d):
 
 POST['/api/desconectar']=desconectar_seguro
 POST['/api/assistente/acao']=assistente_acao
-GET['/api/recuperacao/ultimo']=lambda d:CON.journal.latest()
+def recuperacao_ultimo(_d):
+    report=CON.journal.latest()
+    checkpoint=report.get('checkpoint')
+    current=dict(CON.info)
+    if current.get('porta') and current.get('porta')!='VIRTUAL':
+        evidence=next((p for p in SW.listar_portas() if p.get('porta')==current.get('porta')), {})
+        # Never use an old fingerprint as evidence of a currently attached USB instance.
+        current.pop('instancia_usb_sha256',None)
+        if evidence.get('instancia_usb_sha256'):
+            current['instancia_usb_sha256']=evidence['instancia_usb_sha256']
+    if not CON.porta or current.get('porta')=='VIRTUAL':
+        current={}
+    report['identidade_impressora']=recovery_lab.compare_device(checkpoint.get('impressora') if checkpoint else None,current)
+    return report
+
+def laboratorio_recuperacao(d):
+    if not isinstance(d,dict) or set(d)-{'cenario','mesa'}:
+        raise ValueError('Laboratório aceita apenas cenário e dimensões; não recebe comandos.')
+    if not RECOVERY_LAB_LOCK.acquire(blocking=False):
+        raise ValueError('Já existe um cenário de laboratório em execução.')
+    try:
+        return recovery_lab.run_virtual_recovery(d.get('cenario'),d.get('mesa',[235,235,280]))
+    finally:
+        RECOVERY_LAB_LOCK.release()
+
+GET['/api/recuperacao/ultimo']=recuperacao_ultimo
+POST['/api/recuperacao/laboratorio']=laboratorio_recuperacao
 POST['/api/recuperacao/original']=lambda d:CON.journal.original(d.get('id'))
 GET["/api/teste/sintomas"] = lambda d: [{"id":k,"nome":v[0]} for k,v in teste_guiado.SYMPTOMS.items()]
 
