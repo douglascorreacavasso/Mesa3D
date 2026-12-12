@@ -66,7 +66,7 @@ export function assemblyReport(parts){
   const g=groups.get(a.group);g.parts.push({id:a.part,name:String(p.name),copies:p.copies||1});
   for(const l of a.links){if(!g.links.has(l.id))g.links.set(l.id,[]);g.links.get(l.id).push({part:a.part,side:l.side,type:l.type,...(l.trajectory?{trajectory:validLinkTrajectory(l.trajectory,l.type),matrix:a.matrix.slice()}: {})});}
  }
- return [...groups.values()].map(g=>({id:g.id,parts:g.parts,links:[...g.links].map(([id,ends])=>({id,ends:ends.map(({matrix,...e})=>e),complete:ends.length===2&&ends[0].part!==ends[1].part&&ends[0].side!==ends[1].side&&ends[0].type===ends[1].type,trajectoryStatus:pairedTrajectory(ends)}))}));
+ return [...groups.values()].map(g=>({id:g.id,parts:g.parts,links:[...g.links].map(([id,ends])=>({id,ends:ends.map(({matrix,...e})=>e),complete:ends.length===2&&ends[0].part!==ends[1].part&&ends[0].side!==ends[1].side&&ends[0].type===ends[1].type,trajectoryStatus:ends.length===2&&ends[0].part!==ends[1].part&&ends[0].side!==ends[1].side&&ends[0].type===ends[1].type?pairedTrajectory(ends):'incomplete'}))}));
 }
 
 // Join two independent groups in the reference frame of A. No scene mutations.
