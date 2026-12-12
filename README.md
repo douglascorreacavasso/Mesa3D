@@ -95,3 +95,7 @@ O botão **Conectar duas peças existentes** permite selecionar A e B, usar os o
 ## Incremento — posicionamento manual X/Y
 
 Os conectores localizados podem receber coordenadas manuais relativas à face, inclusive 2/4 pinos iguais dos quatro perfis básicos. A distribuição automática continua disponível e pode servir de ponto de partida. A verificação conserva os pontos solicitados ou rejeita regiões incompatíveis. Os trilhos integrais não aceitam deslocamento. 498 verificações específicas aprovadas; interface real, impressão e instaladores não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — editor visual e prévia 3D
+
+A ferramenta de conectores apresenta contorno real da face, edição X/Y por clique e arraste e visualização das malhas calculadas antes de aplicar. Alterações exigem nova auditoria. WebGL opcional, vista explodida ilustrativa. 528 verificações específicas aprovadas em JavaScript; interação no navegador, impressão e distribuição ainda não homologadas. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
