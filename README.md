@@ -195,3 +195,7 @@ A avaliação de recuperação reconstrói o estado nominal de um subconjunto li
 ## Incremento — recuperação com obstáculos e identidade
 
 A simulação de recuperação usa envoltória assimétrica do cabeçote, até 32 obstáculos cadastrados, triagem contínua por caixas e navegação virtual de até 2 mm por passo. O relatório usa SHA-256 do original via Web Crypto. 1.209 casos JavaScript aprovados em ambiente adaptado; cálculo nativo do hash, navegador, servidor, impressora virtual/física e instaladores não homologados. Nenhum movimento físico ou G-code de retomada. Consulte a [documentação consolidada](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — laboratório de recuperação isolado
+
+Nove cenários sintéticos usam instância Virtual independente e SQLite temporário, sem tocar na conexão real: referência nominal compatível e oito falhas injetadas bloqueadas. 13 testes Python locais aprovados com trechos conferidos do simulador/diário; 1.209 testes JavaScript adaptados reaplicados. Evidência USB por instância do registro Windows não prova identidade física. Servidor integral, Windows, interface, impressora física e instaladores não homologados. Retomada física bloqueada. Consulte a [documentação consolidada](docs/DOCUMENTACAO_COMPLETA.md).
