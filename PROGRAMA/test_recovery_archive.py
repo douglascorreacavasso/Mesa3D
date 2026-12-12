@@ -66,4 +66,21 @@ class ArchiveTests(unittest.TestCase):
         ident=self.add(self.a)
         with self.a.db() as db:db.execute("UPDATE jobs SET gcode='bad' WHERE id=?",(ident,))
         with self.assertRaises(ValueError):export_archive(self.a)
+    def test_browser_date_roundtrip(self):
+        self.add(self.a)
+        with self.a.db() as db:db.execute("UPDATE jobs SET created=1,updated=2")
+        p=export_archive(self.a)
+        p["jobs"][0]["created"]=1
+        p["jobs"][0]["updated"]=2
+        self.assertEqual(import_archive(self.b,p)["importados"],1)
+    def test_nonfinite_metadata(self):
+        self.add(self.a)
+        rows=export_archive(self.a)["jobs"];rows[0]["printer"]='{"value":NaN}'
+        with self.assertRaises(ValueError):package(rows)
+    def test_limit_rejected(self):
+        from unittest.mock import patch
+        self.add(self.a)
+        with patch("recovery_archive.MAX_BYTES",20):
+            with self.assertRaises(ValueError):export_archive(self.a)
+        self.assertEqual(self.a.storage()["trabalhos"],1)
 if __name__=="__main__":unittest.main()
