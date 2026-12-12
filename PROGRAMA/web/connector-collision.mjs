@@ -107,3 +107,29 @@ export function screenAssemblyPath(result,{samples=41,tolerance=1e-4,budget=6000
  }
  return {frames,requested:progress.length,checks,complete:frames.length===progress.length,firstCrossing:frames.find(f=>f.status==='crossing')?.progress??null,firstContainment:frames.find(f=>f.status==='containment')?.progress??null,contained:frames.filter(f=>f.status==='containment').length,indeterminate:frames.filter(f=>f.status==='indeterminate').length,contacts:frames.filter(f=>f.status==='contact').length,clear:frames.filter(f=>f.status==='no-surface-hit').length};
 }
+
+// All meshes must already be aligned in the connector's final local plane frame.
+// Move the entire left group with the exact same rigid pose; never compare members of one group.
+export function screenAssemblyGroups(result,moving,fixed,{samples=41,tolerance=1e-4,budget=2000000}={}){
+ if(!Array.isArray(moving)||!Array.isArray(fixed)||!moving.length||!fixed.length||moving.length+fixed.length>32||moving.length*fixed.length>64)throw Error('Triagem de grupos: máximo de 32 peças e 64 pares cruzados.');
+ if(!Number.isInteger(samples)||samples<2||samples>201||!Number.isFinite(tolerance)||tolerance<1e-7||tolerance>.01||!Number.isInteger(budget)||budget<1||budget>2000000)throw Error('Configuração de triagem inválida.');
+ connectorMotion(result,0);
+ const members=[...moving,...fixed],ids=new Set();let total=0;
+ for(const p of members){
+  if(!p||typeof p.id!=='string'||!p.id.trim()||ids.has(p.id))throw Error('Identificador de peça inválido ou duplicado.');
+  ids.add(p.id);
+  const b=p.mesh;if(!b||!b.length||b.length%9||b.length>180000||!b.every(Number.isFinite))throw Error('Malha de '+p.id+' inválida ou acima de 20 mil triângulos.');
+  total+=b.length/9;
+ }
+ if(total>200000)throw Error('Triagem de grupos: máximo de 200 mil triângulos no total.');
+ const count=moving.length*fixed.length,share=Math.floor(budget/count),pairs=[];
+ let checks=0,index=0;
+ for(const a of moving)for(const b of fixed){
+  const quota=share+(index++<budget%count?1:0);
+  if(!quota){pairs.push({moving:a.id,fixed:b.id,skipped:true,complete:false,firstCrossing:null,firstContainment:null});continue;}
+  const q=screenAssemblyPath({...result,baixo:a.mesh,cima:b.mesh},{samples,tolerance,budget:quota});
+  checks+=q.checks;pairs.push({moving:a.id,fixed:b.id,...q});
+ }
+ const findings=pairs.flatMap(p=>[['crossing',p.firstCrossing],['containment',p.firstContainment]].filter(([,t])=>t!==null).map(([type,progress])=>({moving:p.moving,fixed:p.fixed,type,progress}))).sort((a,b)=>a.progress-b.progress);
+ return {pairs,findings,checks,complete:pairs.every(p=>p.complete),completed:pairs.filter(p=>p.complete).length,requested:count,indeterminate:pairs.some(p=>p.skipped||p.indeterminate>0)};
+}
