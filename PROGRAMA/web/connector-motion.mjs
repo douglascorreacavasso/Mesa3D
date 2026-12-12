@@ -19,6 +19,8 @@ export function connectorMotion(result,progress){
   mode='snap';phase='Inserção com interferência';warning='Movimento rígido ilustrativo; a deformação necessária ao clique não é simulada.';
  }else if(!['round','square','hex','taper','mixed'].includes(type))throw Error('Modelo sem trajetória definida.');
  if(t===1){offset=[0,0,0];angle=0;phase='Posição final de referência';}
+ // Canonicalize signed zero at exact phase boundaries.
+ offset=offset.map(v=>v===0?0:v);
  // Rotate around connector center, not around origin of the model.
  const co=Math.cos(angle),si=Math.sin(angle);
  const translation=[center[0]-co*center[0]+si*center[1]+offset[0],center[1]-si*center[0]-co*center[1]+offset[1],offset[2]];
