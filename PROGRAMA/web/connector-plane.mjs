@@ -28,11 +28,11 @@ export function suggestConnectorFaces(low,high,match,{limit=12}={}){
   const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],length=Math.hypot(...n);
   if(length<1e-8)continue;
   const unit=n.map(x=>x/length),key=unit.map(x=>Math.round(x*10000)).join(',');
-  const g=groups.get(key)||{n:unit,area:0};g.area+=length/2;groups.set(key,g);
+  const g=groups.get(key)||{sum:[0,0,0],area:0};g.area+=length/2;g.sum=g.sum.map((v,j)=>v+n[j]);groups.set(key,g);
  }
  const origin=Array.from(low.slice(0,3)),results=[];
  for(const g of [...groups.values()].sort((a,b)=>b.area-a.area).slice(0,limit)){
-  const tilt=Math.acos(Math.max(-1,Math.min(1,g.n[2])))*180/Math.PI,azimuth=Math.atan2(g.n[1],g.n[0])*180/Math.PI;
+  const length=Math.hypot(...g.sum),n=g.sum.map(v=>v/length),tilt=Math.acos(Math.max(-1,Math.min(1,n[2])))*180/Math.PI,azimuth=Math.atan2(n[1],n[0])*180/Math.PI;
   const frame=connectorFrame(origin,tilt,azimuth);
   try{
    const a=frame.localMesh(low),b=frame.localMesh(high),r=match(a,b);
