@@ -102,3 +102,12 @@ test('sequence geometry multiple pins same joint supported',()=>{const rows=seqR
 test('sequence geometry planner output compatible',()=>{const rows=seqRows(),p=planAssemblySequence(assemblyReport(rows)[0],{base:'A'}),q=screenAssemblySequences(rows,p.alternatives,{samples:3});assert.equal(q.reports.length,p.alternatives.length);assert.ok(q.checks<=2000000);});
 test('sequence geometry no mutation',()=>{const rows=seqRows(),before=JSON.stringify(rows);evaluate(rows,[['A','B','C']]);assert.equal(JSON.stringify(rows),before);});
 test('sequence geometry invalid order',()=>assert.throws(()=>evaluate(seqRows(),[['A','A','C']])));
+
+for(const type of ['round','square','hex','taper'])test('sequence actual generated inclined pair '+type,()=>{
+ const g=generateConnectors(cube(-20,-20,-20,40,40,20),cube(-20,-20,0,40,40,20),0,{type,radius:3,depth:5,gap:.25});
+ const nominal={...g,motionAxes:[[1,0,0],[0,1,0],[0,0,1]]},q=makeLinkTrajectory(nominal,g,'REAL',seqMatrix);
+ const c=Math.SQRT1_2,m=[c,0,-c,0,0,1,0,0,c,0,c,0,14,-8,25,1];
+ const rows=[['A','male',g.baixo],['B','female',g.cima]].map(([p,side,mesh])=>({name:p,mesh,copies:1,assembly:{version:1,group:'G',part:p,matrix:m.slice(),links:[{id:'REAL',side,type,anchor:g.center.slice(),radius:10,trajectory:q}]}}));
+ const result=evaluate(rows,[['A','B'],['B','A']],{samples:5});
+ for(const a of result.reports){assert.equal(a.steps[1].status,'sampled-clear');assert.ok(a.steps[1].pairs[0].complete);}
+});
