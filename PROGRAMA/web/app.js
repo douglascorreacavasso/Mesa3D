@@ -15,7 +15,7 @@ import {generateConnectors,connectExistingParts,connectorSectionOutline,matchCon
 import {screenAssemblyPath,screenAssemblyGroups} from './connector-collision.mjs';
 import {mountConnectorPreview} from './connector-preview-ui.mjs';
 import {connectorFrame,extremePlane,suggestConnectorFaces} from './connector-plane.mjs';
-import {validAssembly,classifyLink,assemblyReport,planAssemblySequence,planGroupJoin,protectJoinFace} from './assembly-core.mjs';
+import {validAssembly,classifyLink,assemblyReport,makeLinkTrajectory,transformLinkTrajectory,planAssemblySequence,planGroupJoin,protectJoinFace} from './assembly-core.mjs';
 
 const SIM_MARK = "; MESA3D_SIMULACAO_NAO_IMPRIMIR";
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -627,7 +627,7 @@ function abrirMontagem(){
     const g=groups.find(x=>x.id===sel.value);if(!g)return;
     clearPlan();beforeInput.value='';baseSel.replaceChildren();const auto=document.createElement('option');auto.value='';auto.textContent='Automática';baseSel.append(auto);for(const p of g.parts){const opt=document.createElement('option');opt.value=p.id;opt.textContent=p.id+' — '+p.name;baseSel.append(opt);}list.replaceChildren();const append=t=>{const p=document.createElement('p');p.textContent=t;list.append(p);};
     for(const p of g.parts)append(p.id+' — '+p.name+(p.copies>1?' (cópias: '+p.copies+')':''));
-    for(const l of g.links)append(l.id+' · '+l.ends.map(e=>e.part+' '+(e.side==='male'?'macho':'fêmea')).join(' ↔ ')+' · '+(l.complete?'par presente':'conexão incompleta'));
+    for(const l of g.links)append(l.id+' · '+l.ends.map(e=>e.part+' '+(e.side==='male'?'macho':'fêmea')).join(' ↔ ')+' · '+(l.complete?'par presente':'conexão incompleta')+' · '+({recorded:'trajetória registrada',legacy:'sem memória geométrica (legado)',partial:'memória parcial',mismatch:'referenciais divergentes',incomplete:'trajetória incompleta'}[l.trajectoryStatus]||'trajetória não registrada'));
     const objs=S.objetos.filter(o=>o.assembly?.group===g.id);
     const changed=objs.some(o=>o.inst.length!==1||o.inst.some(m=>m.scale.toArray().some(x=>Math.abs(x-1)>1e-5)));
     warn.textContent=(g.links.some(l=>!l.complete)?'Atenção: conexão sem par. ':'')+(changed?'Há cópias ou escala alterada; a vista usa as dimensões de corte. ':'');
@@ -679,7 +679,7 @@ function planeGroupJoin(pair,result,normal){
   const selected=ms.map((m,i)=>{
     const shift=new THREE.Vector3(...(i?result.shift:[0,0,0])),ref=new THREE.Matrix4().makeTranslation(shift.x,shift.y,shift.z).multiply(m.matrixWorld),inverse=ref.clone().invert(),old=validAssembly(m.userData.obj.assembly);
     protectJoinFace(old?.links??[],p=>new THREE.Vector3(...p).applyMatrix4(ref).toArray(),result.center,normal);
-    const links=items.map((t,k)=>({id:items.length===1?joint:joint+'-'+(k+1),side:i?'female':'male',type:t.type??result.type,anchor:new THREE.Vector3(...t.center).applyMatrix4(inverse).toArray(),radius:t.protectionRadius??Math.hypot(t.radius+t.gap*2+t.wall,t.depth+t.gap+t.wall)}));
+    const links=items.map((t,k)=>({id:items.length===1?joint:joint+'-'+(k+1),side:i?'female':'male',type:t.type??result.type,anchor:new THREE.Vector3(...t.center).applyMatrix4(inverse).toArray(),radius:t.protectionRadius??Math.hypot(t.radius+t.gap*2+t.wall,t.depth+t.gap+t.wall),trajectory:makeLinkTrajectory(result,t,joint,inverse.toArray())}));
     for(const l of old?.links??[])for(const q of links)if(Math.hypot(...l.anchor.map((v,j)=>v-q.anchor[j]))<=l.radius+q.radius+.05)throw Error('Novo encaixe invade a proteção de um vínculo anterior.');
     return {m,ref,inverse,links};
   });
@@ -763,7 +763,7 @@ function abrirConectoresCorte(mode=null) {
       const opts={type,count,offsets,profiles,radius:diam/2,depth,gap,wall,interference:isSnap?Number(inter.value):undefined,axis:get('cxAxis').value,pitch:type==='thread'&&Number(pitch.value)>0?Number(pitch.value):undefined};
       const highTri=pair?MA.triangulosNoMundo(pair.high):null;
       const result=pair?connectExistingParts(tri,frame?frame.localMesh(highTri):highTri,opts):generateConnectors(raw.baixo,raw.cima,plane,opts);
-      const worldResult=frame?frame.worldResult(result):result;
+      const worldResult={...(frame?frame.worldResult(result):result),motionAxes:frame?[frame.u,frame.v,frame.n]:[[1,0,0],[0,1,0],[0,0,1]]};
       const low=MA.soldar(worldResult.baixo),high=MA.soldar(worldResult.cima);
       const previewLow=frame?MA.soldar(result.baixo):low,previewHigh=frame?MA.soldar(result.cima):high;
       for(const g of [low,high]){const i=MA.info(g);if(i.abertas||i.demais||i.partes!==1||!(i.volume>0))throw Error('A malha indexada não passou na auditoria; nada alterado.');}
@@ -839,7 +839,7 @@ function planAssemblyCut(m,z,frame=null){
   const links={low:[],high:[]};
   for(const l of a?.links||[]){
     const p=new THREE.Vector3(...l.anchor).applyMatrix4(w),radius=l.radius*Math.max(...m.scale.toArray().map(Math.abs));
-    links[classifyLink(frame?frame.signedDistance(p.toArray()):p.z,radius,frame?0:z)].push({...l,anchor:p.toArray(),radius});
+    links[classifyLink(frame?frame.signedDistance(p.toArray()):p.z,radius,frame?0:z)].push({...l,anchor:p.toArray(),radius,...(l.trajectory?{trajectory:transformLinkTrajectory(l.trajectory,l.type,w.toArray())}:{})});
   }
   return {group:a?.group||'G'+S.proxId,localToOriginal,links};
 }
@@ -861,8 +861,9 @@ function cortar(conector=null) {
     if (virar) nr.m.rotation.x = Math.PI;
     assentar(nr.m); novos.push(nr.m);
     if(plan){
-      const links=plan.links[side].map(l=>({...l,anchor:new THREE.Vector3(...l.anchor).sub(c).toArray()}));
-      if(conector){const result=conector.result,items=result.connectors??[result];for(const [i,t] of items.entries())links.push({id:items.length===1?pair:pair+'-'+(i+1),side:side==='low'?'male':'female',type:t.type??conector.type,anchor:new THREE.Vector3(...t.center).sub(c).toArray(),radius:t.protectionRadius??Math.hypot(t.radius+t.gap*2+t.wall,t.depth+t.gap+t.wall)});}
+      const toPart=new THREE.Matrix4().makeTranslation(-c.x,-c.y,-c.z).toArray();
+      const links=plan.links[side].map(l=>({...l,anchor:new THREE.Vector3(...l.anchor).sub(c).toArray(),...(l.trajectory?{trajectory:transformLinkTrajectory(l.trajectory,l.type,toPart)}:{})}));
+      if(conector){const result=conector.result,items=result.connectors??[result];for(const [i,t] of items.entries())links.push({id:items.length===1?pair:pair+'-'+(i+1),side:side==='low'?'male':'female',type:t.type??conector.type,anchor:new THREE.Vector3(...t.center).sub(c).toArray(),radius:t.protectionRadius??Math.hypot(t.radius+t.gap*2+t.wall,t.depth+t.gap+t.wall),trajectory:makeLinkTrajectory(result,t,pair,toPart)});}
       nr.obj.assembly=validAssembly({version:1,group:plan.group,part:'P'+nr.obj.id,matrix:plan.localToOriginal.clone().multiply(new THREE.Matrix4().makeTranslation(c.x,c.y,c.z)).toArray(),links});
     }
   };
