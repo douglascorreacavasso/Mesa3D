@@ -127,3 +127,7 @@ Normal indicada por inclinação e azimute. Corrigidos falsos positivos de espes
 ## Incremento — reconhecimento de faces
 
 Sugestões de faces extremas correspondentes em peças existentes, com seleção explícita, normal automática e alternativa manual. 899 verificações específicas aprovadas em JavaScript; navegador, impressão e instaladores ainda não homologados.
+
+## Incremento — união de grupos de montagem
+
+Conecte peças independentes ou membros de grupos distintos, mantendo os vínculos anteriores e os referenciais relativos de cada grupo. A posição de impressão permanece inalterada. Fechamento de ciclos e colisões completas não são certificados. 930 verificações específicas aprovadas em JavaScript; navegador, impressão e instaladores ainda não homologados. Veja o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
