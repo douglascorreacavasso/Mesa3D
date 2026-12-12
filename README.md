@@ -175,3 +175,7 @@ No mapa de montagem, etapas com memória compatível podem reproduzir a trajetó
 ## Incremento — triagem fora da thread da interface
 
 As três triagens de colisão usam um Web Worker de módulo, com progresso por posições, pares ou etapas e cancelamento. 1.129 casos aprovados em JavaScript adaptado, incluindo trabalhador simulado. Web Worker real, responsividade, empacotamento e instaladores não homologados; cache e redistribuição do orçamento permanecem pendentes. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — reaproveitamento de cálculos
+
+Cache temporário de pares completos e referenciais, com redistribuição do saldo de operações. Comparativos JavaScript: 654 → 474 operações em duas ordens distintas; 390 → 195 em ordem repetida; rosca densa de 15 → 18 posições concluídas em 21 com mesmo teto global. 1.137 casos aprovados em JavaScript adaptado. Ganho de tempo/RAM total, navegador e instaladores não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
