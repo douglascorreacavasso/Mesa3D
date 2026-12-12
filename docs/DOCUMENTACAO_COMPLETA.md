@@ -2,6 +2,18 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Contenção volumétrica e otimização da triagem — vigésima terceira etapa experimental (12/12/2026)
+
+A ferramenta **Verificar superfícies na trajetória** passa a investigar contenção quando as superfícies não apresentam interseção e as caixas se sobrepõem. Para malhas com arestas fechadas e orientações consistentes, testa um vértice representativo de cada componente conexo nos dois sentidos, usando paridade de raios em três direções e descartando resultados ambíguos de borda. Uma peça dentro de uma cavidade vazia não deve ser confundida com matéria sólida. Malhas abertas ou resultados de raios inconclusivos são classificados como indeterminados. Não calcula volume de interseção; não investiga contenção simultânea com contatos de superfície, autointerseções ou topologia arbitrária. Não certifica montagem.
+
+A busca de superfícies agora utiliza duas hierarquias de caixas (BVH), com transformação conservadora das caixas móveis e transformação dos triângulos somente quando necessários, reutilizada dentro de cada posição. Foram comparadas folhas de 2, 4 e 8 triângulos. Escolhida folha de 4 pelo número de posições completas no cenário denso de 41 amostras. Em rosca de raio 5 mm, profundidade 8 mm e folga 0,15 mm, com orçamento de 2 milhões de verificações, o motor anterior completava 4/5 e 22/41 posições; o novo completa 5/5 (899.958 verificações) e 30/41. As outras configurações completaram 29/41 e 27/41. A métrica é contagem de operações do respectivo algoritmo, não tempo de execução. O limite padrão da interface continua 600 mil operações; a rosca densa ainda pode ficar incompleta. O cálculo continua síncrono e amostral.
+
+**Homologação parcial:** seis novos testes de contenção nos dois sentidos, múltiplos componentes, cavidade, malha aberta e movimento rotativo; duas expectativas antigas adaptadas para resultado indeterminado em malha aberta e encerramento por orçamento com posições iniciais concluídas. 1.000 casos aprovados em JavaScript com assert adaptado, zero falhas finais. Sintaxe do aplicativo conferida sem imports. Reproduzir com `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connector-preview.test.mjs PROGRAMA/web/connector-collision.test.mjs`. Navegador real, Node nativo, impressão, instaladores e colisões contínuas não homologados.
+
+Pendências: análise de membros adicionais de grupos, orçamento por etapa, execução em trabalhador dedicado, certificação de intervalos e validação física.
+
+---
+
 ## Triagem de superfícies durante a montagem — vigésima segunda etapa experimental (12/12/2026)
 
 Após Calcular e verificar, clique em **Verificar superfícies na trajetória**, abaixo da prévia 3D. A ferramenta move virtualmente a malha macho em relação à fêmea, no mesmo referencial local e com as mesmas transformações da trajetória nominal, incluindo inclinação do plano, translação, trilhos, rosca e baioneta. Não modifica peças, mapa de montagem ou posições de impressão. Alterações dos parâmetros invalidam a triagem anterior.
