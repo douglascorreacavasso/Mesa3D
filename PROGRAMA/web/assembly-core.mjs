@@ -1,13 +1,58 @@
 // Metadata only. Matrices are column-major, millimetres, like Three.js Matrix4.
 const finite=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite);
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(x);
+
+// Versioned nominal trajectory in the part's own geometry coordinates (mm).
+const motionTypes=['round','square','hex','taper','snap_release','snap_retained','snap_oneway','dovetail_slide','t_slot_slide','thread','bayonet','mixed'];
+const trajDot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
+const trajCross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+function checkAxes(axes){
+ if(!Array.isArray(axes)||axes.length!==3||!axes.every(a=>finite(a,3))||axes.some((a,i)=>axes.some((b,j)=>Math.abs(trajDot(a,b)-(i===j?1:0))>1e-5))||trajDot(trajCross(axes[0],axes[1]),axes[2])<.99999)throw Error('Eixos de trajetória inválidos.');
+}
+export function validLinkTrajectory(t,profile){
+ if(!t||t.version!==1||!id(t.joint)||!finite(t.pivot,3)||!motionTypes.includes(t.type)||!motionTypes.includes(profile)||profile==='mixed'||(t.type!==profile&&!(t.type==='mixed'&&['round','square','hex','taper'].includes(profile))))throw Error('Memória de trajetória inválida.');
+ checkAxes(t.axes);
+ for(const k of ['depth','gap','radius','pinDepth','pinRadius','wall'])if(!Number.isFinite(t[k])||t[k]<=0)throw Error('Dimensões de trajetória inválidas.');
+ if(t.pinDepth>t.depth+1e-6||t.pinRadius>t.radius+1e-6)throw Error('Dimensão individual excede o conjunto.');
+ const slide=['dovetail_slide','t_slot_slide'].includes(t.type),thread=t.type==='thread',bayonet=t.type==='bayonet';
+ if(slide?(!['x','y'].includes(t.slide?.axis)||!Number.isFinite(t.slide?.length)||t.slide.length<=0):t.slide!==undefined)throw Error('Trajetória de trilho inválida.');
+ if(thread?(!Number.isFinite(t.thread?.pitch)||t.thread.pitch<=0):t.thread!==undefined)throw Error('Trajetória de rosca inválida.');
+ if(bayonet?t.bayonet?.turnDegrees!==90:t.bayonet!==undefined)throw Error('Trajetória de baioneta inválida.');
+ return {version:1,joint:t.joint,type:t.type,pivot:t.pivot.slice(),axes:t.axes.map(a=>a.slice()),depth:t.depth,gap:t.gap,radius:t.radius,pinDepth:t.pinDepth,pinRadius:t.pinRadius,wall:t.wall,...(slide?{slide:{axis:t.slide.axis,length:t.slide.length}}:{}),...(thread?{thread:{pitch:t.thread.pitch}}:{}),...(bayonet?{bayonet:{turnDegrees:90}}:{})};
+}
+export function transformLinkTrajectory(t,profile,m){
+ const q=validLinkTrajectory(t,profile);
+ if(!finite(m,16)||Math.abs(m[3])+Math.abs(m[7])+Math.abs(m[11])+Math.abs(m[15]-1)>1e-8)throw Error('Transformação de trajetória inválida.');
+ checkAxes([0,4,8].map(i=>m.slice(i,i+3)));
+ const vector=p=>[0,1,2].map(i=>m[i]*p[0]+m[i+4]*p[1]+m[i+8]*p[2]);
+ return validLinkTrajectory({...q,pivot:vector(q.pivot).map((v,i)=>v+m[12+i]),axes:q.axes.map(vector)},profile);
+}
+export function makeLinkTrajectory(result,item,joint,worldToPart){
+ const t={version:1,joint,type:result.type,pivot:result.center,axes:result.motionAxes,depth:result.depth,gap:result.gap,radius:result.radius,pinDepth:item.depth,pinRadius:item.radius,wall:item.wall??result.wall,...(result.slide?{slide:result.slide}:{}),...(result.thread?{thread:result.thread}:{}),...(result.bayonet?{bayonet:result.bayonet}:{})};
+ return transformLinkTrajectory(t,item.type??result.type,worldToPart);
+}
+// Compare matching records in their shared assembly reference, never their print positions.
+function pairedTrajectory(ends){
+ if(ends.length!==2)return 'incomplete';
+ const [a,b]=ends;
+ if(!a.trajectory&&!b.trajectory)return 'legacy';
+ if(!a.trajectory||!b.trajectory)return 'partial';
+ try{
+  const x=transformLinkTrajectory(a.trajectory,a.type,a.matrix),y=transformLinkTrajectory(b.trajectory,b.type,b.matrix);
+  const same=(p,q,tol)=>p.every((v,i)=>Math.abs(v-q[i])<=tol);
+  const dimensions=['depth','gap','radius','pinDepth','pinRadius','wall'];
+  if(x.joint!==y.joint||x.type!==y.type||!same(x.pivot,y.pivot,1e-4)||!x.axes.every((v,i)=>same(v,y.axes[i],1e-5))||!dimensions.every(k=>Math.abs(x[k]-y[k])<=1e-6)||JSON.stringify(x.slide)!==JSON.stringify(y.slide)||JSON.stringify(x.thread)!==JSON.stringify(y.thread)||JSON.stringify(x.bayonet)!==JSON.stringify(y.bayonet))return 'mismatch';
+  return 'recorded';
+ }catch(e){return 'mismatch';}
+}
+
 export function validAssembly(a){
  if(a==null)return null;
  if(!a||a.version!==1||!id(a.group)||!id(a.part)||!finite(a.matrix,16)||!Array.isArray(a.links)||a.links.length>128)throw Error('Metadados de montagem inválidos.');
  if(Math.abs(a.matrix[3])+Math.abs(a.matrix[7])+Math.abs(a.matrix[11])+Math.abs(a.matrix[15]-1)>1e-8)throw Error('Matriz de montagem inválida.');
  const m=a.matrix, det=m[0]*(m[5]*m[10]-m[6]*m[9])-m[4]*(m[1]*m[10]-m[2]*m[9])+m[8]*(m[1]*m[6]-m[2]*m[5]);if(!Number.isFinite(det)||Math.abs(det)<1e-10)throw Error('Matriz de montagem singular.');
  const seen=new Set();
- for(const l of a.links){if(!l||!id(l.id)||seen.has(l.id)||!['male','female'].includes(l.side)||!finite(l.anchor,3)||!Number.isFinite(l.radius)||l.radius<=0||!['round','square','hex','taper','snap_release','snap_retained','dovetail_slide','t_slot_slide','thread','bayonet','snap_oneway'].includes(l.type))throw Error('Conexão de montagem inválida.');seen.add(l.id);}
+ for(const l of a.links){if(!l||!id(l.id)||seen.has(l.id)||!['male','female'].includes(l.side)||!finite(l.anchor,3)||!Number.isFinite(l.radius)||l.radius<=0||!['round','square','hex','taper','snap_release','snap_retained','dovetail_slide','t_slot_slide','thread','bayonet','snap_oneway'].includes(l.type))throw Error('Conexão de montagem inválida.');seen.add(l.id);if(l.trajectory!==undefined)validLinkTrajectory(l.trajectory,l.type);}
  return JSON.parse(JSON.stringify(a));
 }
 export function classifyLink(anchorZ,radius,cutZ){
@@ -19,9 +64,9 @@ export function assemblyReport(parts){
  const groups=new Map();
  for(const p of parts){const a=validAssembly(p.assembly);if(!a)continue;if(!groups.has(a.group))groups.set(a.group,{id:a.group,parts:[],links:new Map()});
   const g=groups.get(a.group);g.parts.push({id:a.part,name:String(p.name),copies:p.copies||1});
-  for(const l of a.links){if(!g.links.has(l.id))g.links.set(l.id,[]);g.links.get(l.id).push({part:a.part,side:l.side,type:l.type});}
+  for(const l of a.links){if(!g.links.has(l.id))g.links.set(l.id,[]);g.links.get(l.id).push({part:a.part,side:l.side,type:l.type,...(l.trajectory?{trajectory:validLinkTrajectory(l.trajectory,l.type),matrix:a.matrix.slice()}: {})});}
  }
- return [...groups.values()].map(g=>({id:g.id,parts:g.parts,links:[...g.links].map(([id,ends])=>({id,ends,complete:ends.length===2&&ends[0].part!==ends[1].part&&ends[0].side!==ends[1].side&&ends[0].type===ends[1].type}))}));
+ return [...groups.values()].map(g=>({id:g.id,parts:g.parts,links:[...g.links].map(([id,ends])=>({id,ends:ends.map(({matrix,...e})=>e),complete:ends.length===2&&ends[0].part!==ends[1].part&&ends[0].side!==ends[1].side&&ends[0].type===ends[1].type,trajectoryStatus:pairedTrajectory(ends)}))}));
 }
 
 // Join two independent groups in the reference frame of A. No scene mutations.
