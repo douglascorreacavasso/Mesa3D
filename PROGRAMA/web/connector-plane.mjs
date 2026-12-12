@@ -17,3 +17,27 @@ export function extremePlane(buf,top=true){
  if(!buf.length||buf.length%9)throw Error('Malha inválida.');
  let z=top?-Infinity:Infinity;for(let i=2;i<buf.length;i+=3){if(!Number.isFinite(buf[i]))throw Error('Coordenada inválida.');z=top?Math.max(z,buf[i]):Math.min(z,buf[i]);}return z;
 }
+
+// Suggest opposing planar extreme faces; never rotate either input or apply a joint.
+export function suggestConnectorFaces(low,high,match,{limit=12}={}){
+ if(typeof match!=='function'||!Number.isInteger(limit)||limit<1||limit>24)throw Error('Configuração de reconhecimento inválida.');
+ for(const buf of [low,high])if(!buf.length||buf.length%9||buf.length>180000||!buf.every(Number.isFinite))throw Error('Reconhecimento automático: malha inválida ou acima de 20 mil triângulos.');
+ const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0),groups=new Map();
+ for(let i=0;i<low.length;i+=9){
+  const a=Array.from(low.slice(i,i+3)),b=Array.from(low.slice(i+3,i+6)),c=Array.from(low.slice(i+6,i+9)),u=b.map((v,j)=>v-a[j]),v=c.map((v,j)=>v-a[j]);
+  const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],length=Math.hypot(...n);
+  if(length<1e-8)continue;
+  const unit=n.map(x=>x/length),key=unit.map(x=>Math.round(x*10000)).join(',');
+  const g=groups.get(key)||{n:unit,area:0};g.area+=length/2;groups.set(key,g);
+ }
+ const origin=Array.from(low.slice(0,3)),results=[];
+ for(const g of [...groups.values()].sort((a,b)=>b.area-a.area).slice(0,limit)){
+  const tilt=Math.acos(Math.max(-1,Math.min(1,g.n[2])))*180/Math.PI,azimuth=Math.atan2(g.n[1],g.n[0])*180/Math.PI;
+  const frame=connectorFrame(origin,tilt,azimuth);
+  try{
+   const a=frame.localMesh(low),b=frame.localMesh(high),r=match(a,b);
+   results.push({tilt,azimuth,normal:frame.n,area:r.area,holes:r.holes,shift:frame.vectorToWorld(r.shift)});
+  }catch(e){/* incompatible extreme face */}
+ }
+ return results.sort((a,b)=>b.area-a.area||Math.hypot(...a.shift)-Math.hypot(...b.shift));
+}
