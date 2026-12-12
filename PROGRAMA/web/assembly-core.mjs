@@ -7,7 +7,7 @@ export function validAssembly(a){
  if(Math.abs(a.matrix[3])+Math.abs(a.matrix[7])+Math.abs(a.matrix[11])+Math.abs(a.matrix[15]-1)>1e-8)throw Error('Matriz de montagem inválida.');
  const m=a.matrix, det=m[0]*(m[5]*m[10]-m[6]*m[9])-m[4]*(m[1]*m[10]-m[2]*m[9])+m[8]*(m[1]*m[6]-m[2]*m[5]);if(!Number.isFinite(det)||Math.abs(det)<1e-10)throw Error('Matriz de montagem singular.');
  const seen=new Set();
- for(const l of a.links){if(!l||!id(l.id)||seen.has(l.id)||!['male','female'].includes(l.side)||!finite(l.anchor,3)||!Number.isFinite(l.radius)||l.radius<=0||!['round','square','hex','taper','snap_release','snap_retained','dovetail_slide','t_slot_slide','thread'].includes(l.type))throw Error('Conexão de montagem inválida.');seen.add(l.id);}
+ for(const l of a.links){if(!l||!id(l.id)||seen.has(l.id)||!['male','female'].includes(l.side)||!finite(l.anchor,3)||!Number.isFinite(l.radius)||l.radius<=0||!['round','square','hex','taper','snap_release','snap_retained','dovetail_slide','t_slot_slide','thread','bayonet'].includes(l.type))throw Error('Conexão de montagem inválida.');seen.add(l.id);}
  return JSON.parse(JSON.stringify(a));
 }
 export function classifyLink(anchorZ,radius,cutZ){
