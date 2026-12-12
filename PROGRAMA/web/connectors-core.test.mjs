@@ -25,3 +25,14 @@ for(const type of ['round','square','hex','taper']){
  });
 }
 for(const opts of [{radius:30},{depth:30},{gap:0},{type:'unknown'}])test('rejeita '+JSON.stringify(opts),()=>assert.throws(()=>generate(prism(-15,0),prism(0,15),0,opts)));
+
+for(const type of ['snap_release','snap_retained']){
+ for(const z of [10,20,30])for(const gap of [.15,.25,.4])for(const interference of [.05,.1,.15])test(type+' cut '+z+' gap '+gap+' interference '+interference,()=>{
+ const raw=cut(prism(),z),r=generate(raw.baixo,raw.cima,z,{type,gap,interference,depth:7});
+ assert.ok(auditConnectorMesh(triangles(r.baixo))>1600*z);assert.ok(auditConnectorMesh(triangles(r.cima))<1600*(40-z));
+ assert.ok(r.snap.throat<r.radius&&r.snap.nominalExpansion>0&&r.snap.nominalExpansion<=.03);
+ assert.ok(r.maleProfile.every((p,i,a)=>i===0||p[0]>a[i-1][0]));assert.ok(r.femaleProfile.every((p,i,a)=>i===0||p[0]>a[i-1][0]));
+ });
+ for(const opts of [{interference:0},{interference:.6},{interference:.5},{depth:4},{radius:2},{depth:40}])test(type+' rejects '+JSON.stringify(opts),()=>assert.throws(()=>generate(prism(-15,0),prism(0,15),0,{type,...opts})));
+}
+test('reinforced shoulder steeper than removable',()=>{const a=generate(prism(-15,0),prism(0,15),0,{type:'snap_release'}),b=generate(prism(-15,0),prism(0,15),0,{type:'snap_retained'});assert.ok(b.snap.releaseShoulder>a.snap.releaseShoulder);});
