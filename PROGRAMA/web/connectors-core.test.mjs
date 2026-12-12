@@ -366,3 +366,18 @@ for(const count of [2,4])test('motion mixed axial '+count,()=>{
 });
 for(const progress of [-1,1.1,NaN,Infinity])test('motion rejects progress '+progress,()=>assert.throws(()=>connectorMotion({type:'round',center:[0,0,0],depth:4,gap:.25},progress)));
 for(const change of [{type:'bad'},{depth:0},{gap:0},{center:[0,0]},{type:'thread'},{type:'bayonet'},{type:'t_slot_slide'}])test('motion rejects data '+JSON.stringify(change),()=>assert.throws(()=>connectorMotion({type:'round',center:[0,0,0],depth:4,gap:.25,...change},.5)));
+
+// Recognition must prefer matching small end faces over larger nonmatching side faces.
+for(const [tilt,az] of [[0,0],[22,35],[45,90],[90,0],[90,90],[135,-30],[180,0]])test('small common face with limited search '+tilt+' '+az,()=>{
+ const f=connectorFrame([5,-8,12],tilt,az),A=f.worldMesh(prism(-100,0)),B=f.worldMesh(prism(0,15));
+ const suggestions=suggestConnectorFaces(A,B,matchConnectorFaces,{limit:2});
+ const s=suggestions.find(s=>s.normal.reduce((sum,v,i)=>sum+v*f.n[i],0)>1-1e-8);
+ assert.ok(s);const chosen=connectorFrame(Array.from(A.slice(0,3)),s.tilt,s.azimuth);
+ for(const type of ['round','square','hex','taper']){
+  const result=connectExistingParts(chosen.localMesh(A),chosen.localMesh(B),{type,radius:2,depth:4});
+  const world=chosen.worldResult(result);
+  assert.ok(auditConnectorMesh(triangles(world.baixo))>0);
+  assert.ok(auditConnectorMesh(triangles(world.cima))>0);
+  assert.ok(world.shift.every((v,i)=>Math.abs(v-s.shift[i])<1e-4));
+ }
+});
