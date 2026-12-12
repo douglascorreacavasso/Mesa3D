@@ -12,7 +12,7 @@ import * as RI from './regioes-ui.js';
 import {fitFactor,nextIndex,zoomDistance,referenceFactor,scaleAssembly} from './manip-core.mjs';
 import {openRepair} from './mesh-repair-ui.mjs';
 import {generateConnectors,connectExistingParts,connectorSectionOutline,matchConnectorFaces} from './connectors-core.mjs';
-import {screenAssemblyPath} from './connector-collision.mjs';
+import {screenAssemblyPath,screenAssemblyGroups} from './connector-collision.mjs';
 import {mountConnectorPreview} from './connector-preview-ui.mjs';
 import {connectorFrame,extremePlane,suggestConnectorFaces} from './connector-plane.mjs';
 import {validAssembly,classifyLink,assemblyReport,planGroupJoin,protectJoinFace} from './assembly-core.mjs';
@@ -729,11 +729,11 @@ function abrirConectoresCorte(mode=null) {
     <p class="nota">No modo Manual X/Y, clique na face ou arraste um centro. Círculos mostram a envoltória aproximada; a validação final é feita pelo motor. Verde: cálculo válido. Âmbar: pontos ainda não verificados.</p>
     <svg id="cxFace" viewBox="0 0 480 260" aria-label="Contorno real da face e centros dos conectores" style="width:100%;max-height:260px;display:block;background:#0b2030;touch-action:none;border:1px solid #285469;border-radius:8px"></svg>
     <h4>Prévia 3D antes de aplicar</h4><div style="height:240px;min-width:0;background:#0b2030"><canvas id="cxMesh" aria-label="Prévia das duas malhas calculadas" style="width:100%;height:100%;display:block"></canvas></div>
-    <label>Visualização <select id="cxMotionMode" disabled><option value="explode">Vista explodida</option><option value="path">Trajetória nominal de montagem</option></select></label><br><label>Separação / progresso <input id="cxSeparation" type="range" min="0" max="100" step="1" value="60" title="Na trajetória, 0 = início e 100 = posição final; na vista explodida, separação visual"></label> <button type="button" id="cxMotionPlay" disabled>Reproduzir trajetória</button> <button type="button" id="cxFitPreview">Enquadrar</button><p id="cxMotionStatus" class="nota" role="status"></p><p id="cxPreviewNote" class="nota" role="status"></p><button type="button" id="cxCollision" disabled>Verificar superfícies na trajetória</button><p id="cxCollisionStatus" class="nota" role="status"></p>
+    <label>Visualização <select id="cxMotionMode" disabled><option value="explode">Vista explodida</option><option value="path">Trajetória nominal de montagem</option></select></label><br><label>Separação / progresso <input id="cxSeparation" type="range" min="0" max="100" step="1" value="60" title="Na trajetória, 0 = início e 100 = posição final; na vista explodida, separação visual"></label> <button type="button" id="cxMotionPlay" disabled>Reproduzir trajetória</button> <button type="button" id="cxFitPreview">Enquadrar</button><p id="cxMotionStatus" class="nota" role="status"></p><p id="cxPreviewNote" class="nota" role="status"></p><button type="button" id="cxCollision" disabled>Verificar superfícies na trajetória</button><p id="cxCollisionStatus" class="nota" role="status"></p>${pair?'<button type="button" id="cxGroupCollision" disabled>Verificar grupos completos</button><div id="cxGroupCollisionStatus" class="nota" role="status"></div>':''}
     <p id="cxResult" role="status"></p><div class="botoes"><button id="cxCheck">Calcular e verificar</button><button id="cxApply" class="principal" disabled>${pair?'Aplicar nas duas peças':'Aplicar corte com encaixes'}</button></div>`,()=>preview?.dispose());
   const get=id=>c.querySelector('#'+id),status=get('cxResult'),apply=get('cxApply');
-  let prepared=null,lastAuto=null,lastRadius=0,lastRadii=[],collisionResult=null;
-  function resetCollision(){collisionResult=null;get('cxCollision').disabled=true;get('cxCollisionStatus').textContent='';}
+  let prepared=null,lastAuto=null,lastRadius=0,lastRadii=[],collisionResult=null,collisionFrame=null;
+  function resetCollision(){collisionResult=null;collisionFrame=null;if(pair){get('cxGroupCollision').disabled=true;get('cxGroupCollisionStatus').replaceChildren();}get('cxCollision').disabled=true;get('cxCollisionStatus').textContent='';}
   const getManualPoints=()=>Array.from({length:Number(get('cxCount').value)},(_,i)=>{const els=['X','Y'].map(axis=>get('cx'+axis+i));return els.every(e=>e.value.trim()&&e.checkValidity())?els.map(e=>Number(e.value)):null;});
   function refreshMarkers(){const manual=get('cxPlacement').value==='manual',type=get('cxTipo').value,count=Number(get('cxCount').value),auto=lastAuto?.type===type&&lastAuto?.count===count?lastAuto.points:[];const points=type.endsWith('_slide')?[]:manual?getManualPoints():auto;const radius=type==='mixed'?Array.from({length:count},(_,i)=>Number(get('cxMixDiam'+i).value)/2||lastRadii[i]||0):Number(get('cxDiam').value)/2||lastRadius;preview?.setMarkers(points,radius,manual&&!type.endsWith('_slide'),false);}
   function invalidatePreview(message='Recalcule após alterar os parâmetros.'){prepared=null;apply.disabled=true;resetCollision();status.textContent=message;preview?.invalidate();refreshMarkers();}
@@ -776,7 +776,7 @@ function abrirConectoresCorte(mode=null) {
       if(result.concave)status.textContent+=' · Seção côncava: '+result.regions+' regiões convexas; '+(result.count??1)+' conector(es) em regiões verificadas.';
       lastRadius=result.radius;lastRadii=(result.connectors??[result]).map(t=>t.radius);const points=result.origin?(result.connectors??[result]).map(t=>t.center.slice(0,2).map((v,j)=>v-result.origin[j])):[];
       if(inclined)status.textContent+=' · Plano local: inclinação '+fmt(tilt)+'°, azimute '+fmt(azimuth)+'°.'+(!pair?' Inversão automática da metade B desativada; ajuste a orientação de impressão após aplicar.':'');
-      preview.setMarkers(points,lastRadii,manual,true);preview.showMeshes(previewLow,previewHigh,result);collisionResult=result;get('cxCollision').disabled=false;apply.disabled=false;
+      preview.setMarkers(points,lastRadii,manual,true);preview.showMeshes(previewLow,previewHigh,result);collisionResult=result;collisionFrame=frame;if(pair)get('cxGroupCollision').disabled=false;get('cxCollision').disabled=false;apply.disabled=false;
     }catch(e){prepared=null;apply.disabled=true;preview.invalidate();refreshMarkers();status.textContent=e.message;}
   };
   c.querySelectorAll('input,select').forEach(el=>{if(!['cxSeparation','cxActivePoint','cxMotionMode'].includes(el.id))el.addEventListener('input',()=>invalidatePreview());});
@@ -787,6 +787,41 @@ function abrirConectoresCorte(mode=null) {
     select.addEventListener('change',()=>{if(select.value==='')return;const f=candidates[Number(select.value)];if(!f)return;get('cxTilt').value=String(f.tilt);get('cxAzimuth').value=String(f.azimuth);invalidatePreview('Normal sugerida selecionada. Calcule e confira a prévia.');calculate();});
   }
   get('cxCollision').onclick=()=>{if(!collisionResult)return;const notice=get('cxCollisionStatus');try{const q=screenAssemblyPath(collisionResult);notice.textContent=(q.complete?'Triagem concluída: ':'Triagem incompleta (limite de processamento): ')+q.frames.length+'/'+q.requested+' posições. '+(q.firstCrossing===null?'Nenhum cruzamento transversal detectado nas posições avaliadas.':'Possível cruzamento transversal a partir de '+fmt(q.firstCrossing*100,1)+'%.')+' '+(q.firstContainment===null?'Nenhuma contenção detectada.':'Contenção volumétrica detectada em '+fmt(q.firstContainment*100,1)+'%.')+' '+q.contained+' posições com contenção; '+q.contacts+' com possível contato; '+q.indeterminate+' indeterminadas; '+q.clear+' sem interseção ou contenção detectada. Não verifica contenção quando há contato de superfícies, intervalos entre amostras, outros membros ou deformação. Não certifica montagem.';}catch(e){notice.textContent=e.message;}};
+  if(pair)get('cxGroupCollision').onclick=()=>{
+    if(!collisionResult||!prepared)return;const notice=get('cxGroupCollisionStatus');notice.replaceChildren();
+    const append=t=>{const p=document.createElement('p');p.textContent=t;notice.append(p);};
+    try{
+      existingMeshesOK(pair);
+      if([pair.low,pair.high].some((m,i)=>m.geometry!==prepared.source[i].geometry||!m.matrixWorld.equals(prepared.source[i].matrix)))throw Error('As peças selecionadas mudaram; recalcule.');
+      const join=planeGroupJoin(pair,prepared.result,prepared.normal),left=pair.low.userData.obj,right=pair.high.userData.obj;
+      const targetA=join.metadata.find(p=>p.id==='P'+left.id);
+      if(!targetA)throw Error('Referencial de grupo indisponível.');
+      // Convert planned group coordinates back to the preview world frame, then the local plane.
+      const rootInverse=join.selected[0].ref.clone().multiply(new THREE.Matrix4().fromArray(targetA.assembly.matrix).invert());
+      const members=(selected,mesh)=>join.metadata.filter(p=>{
+        const o=S.objetos.find(o=>'P'+o.id===p.id);
+        return o&&(o===selected||!!selected.assembly&&o.assembly?.group===selected.assembly.group);
+      }).map(p=>{
+        const o=S.objetos.find(o=>'P'+o.id===p.id);
+        if(o===selected)return {id:p.id,mesh};
+        if(!o.geo?.index||o.geo.index.count>60000)throw Error('Malha de '+p.id+' inválida ou acima de 20 mil triângulos.');
+        const ref=rootInverse.clone().multiply(new THREE.Matrix4().fromArray(p.assembly.matrix));
+        // Temporary mesh, never added to the scene or saved.
+        const tmp=new THREE.Mesh(o.geo);tmp.matrixAutoUpdate=false;tmp.matrix.copy(ref);tmp.matrixWorldNeedsUpdate=true;
+        const buf=MA.triangulosNoMundo(tmp);return {id:p.id,mesh:collisionFrame?collisionFrame.localMesh(buf):buf};
+      });
+      const moving=members(left,collisionResult.baixo),fixed=members(right,collisionResult.cima);
+      if(moving.length+fixed.length!==join.metadata.length)throw Error('Membros da montagem inconsistentes; recalcule.');
+      const q=screenAssemblyGroups(collisionResult,moving,fixed);
+      append('Grupo móvel: '+moving.map(p=>p.id).join(', ')+' · Grupo fixo: '+fixed.map(p=>p.id).join(', '));
+      append((q.complete?'Triagem concluída: ':'Triagem incompleta: ')+q.completed+'/'+q.requested+' pares com todas as posições avaliadas. '+q.checks+' verificações.');
+      for(const p of q.pairs){
+        const at=t=>t===null?'':fmt(t*100,1)+'%';
+        append(p.moving+' ↔ '+p.fixed+' · '+(p.skipped?'não avaliado':p.frames.length+'/'+p.requested+' posições; '+(p.firstCrossing===null?'sem cruzamento detectado':'cruzamento em '+at(p.firstCrossing))+(p.firstContainment===null?'':'; contenção em '+at(p.firstContainment))+'; '+p.contacts+' contato(s); '+p.indeterminate+' indeterminada(s).'));
+      }
+      append('Somente pares entre os dois grupos. Triagem amostral, sem simulação elástica ou garantia de ausência de colisões. Não altera a mesa.');
+    }catch(e){append(e.message);}
+  };
   get('cxCheck').onclick=calculate;
   apply.onclick=()=>{if(!prepared)return;try{if(pair){aplicarConectoresEntre(pair,prepared);fecharJanela();return;}if(S.sel3d!==m||!todosMeshes().includes(m))throw Error('Seleção alterada.');m.updateMatrixWorld(true);if(m.geometry!==prepared.geometry||!m.matrixWorld.equals(prepared.matrix))throw Error('A geometria ou posição mudou; recalcule o corte.');cortar(prepared);fecharJanela();}catch(e){status.textContent=e.message;}};
   calculate();
