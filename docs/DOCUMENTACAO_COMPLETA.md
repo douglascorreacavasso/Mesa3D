@@ -2,6 +2,33 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Laboratório isolado de recuperação e evidência de dispositivo — trigésima sétima etapa experimental (12/12/2026)
+
+No assistente de recuperação, a seção Laboratório executa um cenário sintético fixo em nova instância de Virtual do programa e diário SQLite temporário. A rota local aceita somente o cenário e as dimensões; não recebe G-code do usuário, não consulta nem escreve na conexão ativa, não modifica o diário de produção e limita a execução a um cenário simultâneo. O trajeto de teste não aquece nem extruda. O laboratório registra confirmações, reabre o banco, recupera e verifica o arquivo original e compara a posição XYZ/E nominal com a reportada pelo simulador por M114. A tolerância de comparação de 0,02 mm é apenas de teste sintético, não certifica precisão física.
+
+Resultados observados na execução Python local:
+| Cenário | Resultado da avaliação virtual |
+|---|---|
+| Referência nominal | Verificações compatíveis; sem autorização de retomada |
+| Queda de energia / reinício simulado | Bloqueado; referencial desconhecido e coordenadas divergentes |
+| ACK sem execução, injetado | Bloqueado; diferença de 2 mm em X |
+| Movimento sem persistência, injetado | Bloqueado; diferença de 2 mm em X |
+| Deslocamento reportado de 1,5 mm, injetado | Bloqueado |
+| Deslocamento não reportado, injetado | Bloqueado por referencial inválido mesmo com M114 correspondente |
+| Arquivo divergente | Bloqueado |
+| Instância USB divergente | Bloqueado |
+| Fixação não confirmada, injetada | Bloqueado |
+
+As falhas são injetadas no laboratório; não constituem reprodução completa do firmware, fila de movimentos, dinâmica do motor, queda de energia real ou deslocamento físico. A perda silenciosa é conhecida pelo injetor de falhas, não detectada por sensor. Todos os relatórios mantêm retomada_autorizada=false.
+
+A enumeração do registro do Windows passa a derivar SHA-256 do caminho da instância USB/FTDI quando existe um único candidato para a porta. A conexão registra essa evidência no diário de novos trabalhos físicos. O assistente compara o último trabalho e a instância atualmente enumerada, além dos metadados disponíveis (firmware, modelo, versão e dimensões). A porta COM isoladamente é insuficiente; o mesmo identificador de instância pode permanecer em situações que não comprovam a identidade do equipamento. Não é número de série verificado, não é autenticação e nunca confirma identidade física. Registros antigos, máquinas sem evidência única e impressoras não conectadas podem permanecer inconclusivos. A informação exibida no plano é uma fotografia da consulta feita na abertura do assistente, não monitoramento contínuo.
+
+**Homologação parcial:** 13 novos testes executados com Python 3.13 e SQLite real, todos aprovados. Os dois novos arquivos locais de laboratório/testes tiveram seus hashes de blob Git conferidos com o repositório; os trechos Virtual, PrintJournal e checked_dimensions usados no teste foram copiados das fontes existentes e conferidos por comprimento e checksum FNV-1a. Não foi executado o servidor integral. Os nove cenários também foram executados separadamente; um nominal compatível e oito bloqueados. A bateria anterior de 1.209 casos JavaScript foi reexecutada em ambiente adaptado, zero falhas finais, e a sintaxe de app.js foi conferida. Reproduzir o laboratório a partir de PROGRAMA com `python -m unittest -v test_recovery_lab`. Os 19 testes Python anteriores não foram reexecutados nesta rodada. Registro Windows, endpoint HTTP integrado, interface real, impressão física, instaladores e integração com G-code real de todos os perfis ainda não homologados.
+
+Próximos passos: executar testes integrados do servidor e do painel em Windows, aperfeiçoar o simulador com fila e estados modais, validar G-code reais, criar histórico de trabalhos recuperáveis e testes de cenários de retomada sem extrusão. Manter bloqueio de retomada física até comprovação de referencial e avaliação mecânica apropriada.
+
+---
+
 ## Envoltória assimétrica, obstáculos e identidade do original — trigésima sexta etapa experimental (12/12/2026)
 
 Na recuperação, informe seis extensões não negativas do cabeçote em relação à ponta (X−, X+, Y−, Y+, Z−, Z+), com dimensões positivas em cada eixo e limite de 100 mm por direção. A caixa inclui ponta, ventoinhas, sensores e demais componentes declarados; não pressupõe simetria. Cadastre até 32 obstáculos adicionais, uma linha por caixa em coordenadas Xmin Ymin Zmin Xmax Ymax Zmax (mm). A caixa das deposições anteriores continua incluindo todas as peças do arquivo até a camada indicada, desde Z=0 até o maior topo nominal/medido. A triagem amplia cada caixa de obstáculo pelos deslocamentos inversos do cabeçote e margem de 5 mm, e verifica continuamente os segmentos retilíneos (interseção por intervalos). Contato de limite conta como interferência. A altura de travessia fica 0,01 mm acima do maior limite expandido, ou na altura inicial se esta for maior. A escolha de subir acima de todos os obstáculos é conservadora, não busca rotas alternativas. Uma elevação inicial interceptada, posição fora do volume nominal ou falta de altura impede a navegação virtual.
