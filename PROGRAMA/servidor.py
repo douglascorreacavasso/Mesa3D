@@ -61,7 +61,7 @@ CON = IMP.Conexao()
 CON.journal = printer_setup.PrintJournal(os.path.join(DADOS, "print_recovery.sqlite"))
 MACHINE_LOCK = threading.RLock()
 PROBE_LOCK = threading.Lock()
-ACHADAS = {"serial": [], "rede": [], "procurando": False, "quando": ""}
+ACHADAS = {"serial": [], "rede": [], "portas_sistema": [], "procurando": False, "quando": ""}
 TRAVA_PESADA = threading.Semaphore(1)
 
 
@@ -129,16 +129,17 @@ def grafo(_d=None):
 
 
 # ---------------------------------------------------------------- impressoras
-def _vigia_portas():
-    """Detecção automática: a cada 4 s olha as portas; porta nova é sondada uma vez com M115."""
+def _vigia_portas(sondar=False):
+    """Inventário passivo a cada 4 s. Sondagem ativa só quando autorizada por configuração ou botão."""
     vistas = set()
     while True:
         try:
             atuais = SW.listar_portas()
+            ACHADAS["portas_sistema"] = atuais
             nomes = {p["porta"] for p in atuais}
             for p in atuais:
                 ocupada = CON.info.get("porta") == p["porta"]
-                if p["porta"] not in vistas and not ocupada:
+                if sondar and p["porta"] not in vistas and not ocupada:
                     with MACHINE_LOCK, PROBE_LOCK:
                         if CON.situacao().get('imprimindo') or CON.info.get('porta') == p['porta']: continue
                         r = IMP.sondar_porta(p)
@@ -162,7 +163,9 @@ def procurar(d):
 def _procurar(d):
     ACHADAS["procurando"] = True
     try:
-        ACHADAS["serial"] = [IMP.sondar_porta(p) for p in SW.listar_portas() if CON.info.get("porta") != p["porta"]]
+        atuais=SW.listar_portas()
+        ACHADAS["portas_sistema"]=atuais
+        ACHADAS["serial"] = [IMP.sondar_porta(p) for p in atuais if CON.info.get("porta") != p["porta"]]
         if d.get("rede"):
             ACHADAS["rede"] = IMP.procurar_rede()
         ACHADAS["quando"] = time.strftime("%H:%M:%S")
@@ -177,7 +180,7 @@ def impressoras(_d=None):
 
 def conectar(d):
     with MACHINE_LOCK, PROBE_LOCK:
-        if CON.situacao().get('imprimindo'): raise ValueError('Conexão em uso por uma impressão.')
+        if CON.situacao().get('imprimindo') or (CON.trab and CON.trab.is_alive()): raise ValueError('Aguarde o encerramento do envio anterior.')
         mesa=printer_setup.checked_dimensions(d.get('mesa') or (220,220,250))
         info = CON.conectar(d.get('porta','VIRTUAL'), d.get('baud',115200), mesa)
         info['mesa_configurada']=list(mesa)
@@ -217,7 +220,7 @@ def _imprimir(d):
 
 def verificar_envio(texto,d):
     s=CON.situacao()
-    if not s.get('conectado') or s.get('imprimindo'): raise ValueError('Conecte uma impressora ociosa.')
+    if not s.get('conectado') or s.get('imprimindo') or (CON.trab and CON.trab.is_alive()): raise ValueError('Conecte uma impressora ociosa e aguarde o encerramento do envio anterior.')
     info=s.get('info',{})
     if info.get('porta')=='VIRTUAL': return
     if info.get('firmware')!='Marlin' or d.get('perfil_cartesiano_confirmado') is not True:
@@ -593,7 +596,7 @@ def assistente_acao(d):
 
 def desconectar_seguro(d):
     with MACHINE_LOCK:
-        if CON.situacao().get('imprimindo'): raise ValueError('Conclua ou interrompa o envio antes de desconectar.')
+        if CON.situacao().get('imprimindo') or (CON.trab and CON.trab.is_alive()): raise ValueError('Conclua o encerramento do envio antes de desconectar.')
         CON.desconectar()
         return {'ok':True}
 
@@ -668,8 +671,7 @@ class H(BaseHTTPRequestHandler):
 
 
 def main():
-    if os.environ.get("IMP3D_AUTO_SONDA") == "1":
-        threading.Thread(target=_vigia_portas, daemon=True).start()
+    threading.Thread(target=_vigia_portas, args=(os.environ.get("IMP3D_AUTO_SONDA") == "1",), daemon=True).start()
     global SERVIDOR
     srv = SERVIDOR = ThreadingHTTPServer(("127.0.0.1", PORTA), H)
     print("Impressora 3D em http://127.0.0.1:%d" % PORTA)
