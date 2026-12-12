@@ -103,3 +103,7 @@ A ferramenta de conectores apresenta contorno real da face, edição X/Y por cli
 ## Incremento — composição mista de conectores
 
 Combine dois ou quatro pinos de perfil circular, quadrado, hexagonal ou cônico na mesma seção convexa, com diâmetros e profundidades individuais, distribuição automática ou manual e prévia geométrica. Os demais perfis continuam disponíveis individualmente. 579 verificações específicas aprovadas em JavaScript; interface real, impressão e instaladores ainda não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — seções côncavas simples
+
+Um conector localizado pode ser aplicado em seção côncava simples e sem furos, com regiões convexas candidatas e preservação da reentrância. Suporta posicionamento automático/manual e peças existentes compatíveis. Múltiplos pinos e trilhos em seções côncavas continuam bloqueados. 628 verificações específicas aprovadas em JavaScript; navegador, impressão e instaladores ainda não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
