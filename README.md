@@ -203,3 +203,7 @@ Nove cenários sintéticos usam instância Virtual independente e SQLite tempor�
 ## Incremento — planejador virtual avançado
 
 Quatro cenários adicionais no laboratório: fila, aquecimento, fluxo/retração e reinício. Modelo determinístico isolado com coordenadas planejadas/executadas e relógio virtual, sem acesso físico. 15 testes Python novos e 13 reaplicados aprovados; 1.209 testes JavaScript adaptados reaplicados. Servidor integral, navegador, firmware real, arquivos reais e instaladores não homologados. Consulte a [documentação consolidada](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — central de trabalhos recuperáveis
+
+Histórico pesquisável e paginado do diário local, filtros de estado, seleção de trabalhos antigos, SHA-256 do original e indicador de armazenamento sem exclusão automática. 14 testes Python SQLite novos e 1.209 testes JavaScript adaptados aprovados nesta rodada. Servidor integral, navegador, equipamento físico e instaladores não homologados. Retomada física bloqueada. Consulte a [documentação consolidada](docs/DOCUMENTACAO_COMPLETA.md).
