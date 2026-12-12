@@ -20,13 +20,19 @@ function connectorCore(){
    if(area(loop)<0)loop.reverse();loops.push(loop);
   }
   loops.sort((a,b)=>area(b)-area(a));
-  if(loops.length>2)fail('Somente um furo interno é suportado nesta etapa.');
+  if(loops.length>5)fail('Limite experimental de quatro furos internos.');
   const loop=loops[0],holes=loops.slice(1);
   if(holes.length){
    if(adj.size>512)fail('Seção com furo acima de 512 vértices.');
    const strictlyConvex=p=>p.every((v,i)=>cross(v,p[(i+1)%p.length],p[(i+2)%p.length])>=-E)&&p.every((v,i)=>p.every(q=>cross(v,p[(i+1)%p.length],q)>=-E));
-   if(!strictlyConvex(loop)||!strictlyConvex(holes[0]))fail('Furo experimental exige contornos externo e interno convexos.');
-   if(!holes[0].every(q=>loop.every((v,i)=>cross(v,loop[(i+1)%loop.length],q)>E)))fail('Contorno interno deve estar inteiramente dentro do externo, sem tocar a borda.');
+   if(holes.length>1&&adj.size>128)fail('Múltiplos furos: limite de 128 vértices nas bordas.');
+   if(!strictlyConvex(loop)||!holes.every(strictlyConvex))fail('Furos experimentais exigem contornos externo e internos convexos.');
+   if(!holes.every(h=>h.every(q=>loop.every((v,i)=>cross(v,loop[(i+1)%loop.length],q)>E))))fail('Contorno interno deve estar inteiramente dentro do externo, sem tocar a borda.');
+   // Convex separating-axis test: touching, overlap and nesting are rejected.
+   for(let i=0;i<holes.length;i++)for(let j=i+1;j<holes.length;j++){
+    const A=holes[i],B=holes[j],separated=(p,q)=>p.some((v,k)=>q.every(w=>cross(v,p[(k+1)%p.length],w)<-E));
+    if(!separated(A,B)&&!separated(B,A))fail('Furos internos sobrepostos, aninhados ou em contato.');
+   }
   }
   const convex=!loop.some((p,i)=>cross(p,loop[(i+1)%loop.length],loop[(i+2)%loop.length])<-E);
   if(area(loop)<=E)fail('Seção sem área positiva.');
@@ -120,13 +126,13 @@ function connectorCore(){
   const a=sides(low,z),b=sides(high,z);
   const edgeKeys=p=>new Set(p.map((v,i)=>[key(v),key(p[(i+1)%p.length])].sort().join('|')));
   const matches=(p,q)=>{const k=edgeKeys(p);return q.length===p.length&&[...edgeKeys(q)].every(e=>k.has(e));};
-  if(!matches(a.loop,b.loop)||a.holes.length!==b.holes.length||a.holes.some((p,i)=>!matches(p,b.holes[i])))fail('Faces de corte não correspondem.');
+  if(!matches(a.loop,b.loop)||a.holes.length!==b.holes.length||a.holes.some(p=>!b.holes.some(q=>matches(p,q))))fail('Faces de corte não correspondem.');
   const origin=[0,1].map(j=>(Math.min(...a.loop.map(p=>p[j]))+Math.max(...a.loop.map(p=>p[j])))/2);
   const manualCenters=manual?opts.offsets.map(p=>p.map((v,j)=>v+origin[j])):null;
   if(a.holes.length){
    if(count!==1)fail('Seções com furo: use um conector localizado por face.');
    const result=concaveSingle(a,b,z,opts,manualCenters?.[0]??null);
-   return {...result,origin,manual,holes:1};
+   return {...result,origin,manual,holes:a.holes.length};
   }
   if(!a.convex||!b.convex){
    if(count!==1)fail('Seções côncavas: use um conector por face nesta versão.');
@@ -172,11 +178,52 @@ function connectorCore(){
   const volumes=[audit(l),audit(h)];
   return {baixo:new Float32Array(l.flat(2)),cima:new Float32Array(h.flat(2)),radius:mixed?Math.max(...connectors.map(c=>c.radius)):radius,depth:mixed?Math.max(...connectors.map(c=>c.depth)):depth,gap,wall,volumes,center:[...center,z],type,connectors,count,origin,manual,mixed};
  }
+ // Bounded planar straight-line graph triangulation for several convex holes.
+ // Only original vertices are used; constraints are never split or crossed.
+ function multiHoleCells(outer,holes,order){
+  const loops=[outer,...holes],vertices=loops.flat(),N=vertices.length,edges=[],neighbors=Array.from({length:N},()=>[]),boundary=new Set();
+  const edgeKey=(i,j)=>i<j?i+':'+j:j+':'+i;
+  function add(i,j){edges.push([i,j]);neighbors[i].push(j);neighbors[j].push(i);}
+  let offset=0;for(const p of loops){for(let i=0;i<p.length;i++){const u=offset+i,v=offset+(i+1)%p.length;add(u,v);boundary.add(edgeKey(u,v));}offset+=p.length;}
+  const on=(a,b,p)=>Math.abs(cross(a,b,p))<=E&&[0,1].every(k=>p[k]>=Math.min(a[k],b[k])-E&&p[k]<=Math.max(a[k],b[k])+E);
+  const inside=(p,q)=>q.every((v,i)=>cross(v,q[(i+1)%q.length],p)>=-E);
+  const intersects=(a,b,c,d)=>cross(a,b,c)*cross(a,b,d)<0&&cross(c,d,a)*cross(c,d,b)<0||on(a,b,c)||on(a,b,d)||on(c,d,a)||on(c,d,b);
+  const candidates=[];
+  for(let i=0;i<N;i++)for(let j=i+1;j<N;j++){
+   if(boundary.has(edgeKey(i,j)))continue;
+   const a=vertices[i],b=vertices[j],mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+   if(!inside(mid,outer)||holes.some(h=>inside(mid,h)))continue;
+   if(vertices.some((p,k)=>k!==i&&k!==j&&on(a,b,p)))continue;
+   if(edges.some(([u,v])=>u!==i&&u!==j&&v!==i&&v!==j&&intersects(a,b,vertices[u],vertices[v])))continue;
+   const dx=b[0]-a[0],dy=b[1]-a[1];candidates.push({i,j,score:dx*dx+dy*dy+(order%2?Math.abs(dx*dy)*.5:0)});
+  }
+  candidates.sort((a,b)=>a.score-b.score||((order%2)?b.i-a.i:a.i-b.i)||a.j-b.j);
+  for(const {i,j} of candidates){if(edges.some(([u,v])=>u!==i&&u!==j&&v!==i&&v!==j&&intersects(vertices[i],vertices[j],vertices[u],vertices[v])))continue;add(i,j);}
+  for(let i=0;i<N;i++){const p=vertices[i];neighbors[i].sort((a,b)=>Math.atan2(vertices[a][1]-p[1],vertices[a][0]-p[0])-Math.atan2(vertices[b][1]-p[1],vertices[b][0]-p[0]));}
+  const visited=new Set(),cells=[];
+  for(const [a,b] of edges)for(const [i,j] of [[a,b],[b,a]]){
+   if(visited.has(i+':'+j))continue;
+   let u=i,v=j,face=[];
+   do{const k=u+':'+v;if(visited.has(k)||face.length>2*N)fail('Grafo planar inválido.');visited.add(k);face.push(vertices[u]);const ns=neighbors[v],next=ns[(ns.indexOf(u)+ns.length-1)%ns.length];u=v;v=next;}while(u!==i||v!==j);
+   if(area(face)<=E)continue;
+   // The untouched hole interior is a face of the graph, not material.
+   const holeFace=holes.some(h=>face.length===h.length&&face.every(p=>h.some(q=>key(p)===key(q))));
+   if(holeFace)continue;
+   if(face.length!==3||cross(...face)<=E)fail('Triangulação de múltiplos furos incompleta.');
+   cells.push(face);
+  }
+  // Verify boundary incidence and all internal seams before merging cells.
+  const counts=new Map();
+  for(const t of cells)for(let i=0;i<3;i++){const u=vertices.indexOf(t[i]),v=vertices.indexOf(t[(i+1)%3]),k=edgeKey(u,v),r=counts.get(k)||[0,0];r[0]++;r[1]+=u<v?1:-1;counts.set(k,r);}
+  if([...boundary].some(k=>counts.get(k)?.[0]!==1)||[...counts].some(([k,[n,d]])=>boundary.has(k)?n!==1:n!==2||d!==0))fail('Costuras da triangulação de furos inválidas.');
+  return cells;
+ }
  function concaveSingle(a,b,z,opts,manualCenter){
   const poly=a.loop,mean=p=>[0,1].map(j=>p.reduce((sum,v)=>sum+v[j],0)/p.length);
   function partition(start){
    const ids=poly.map((_,i)=>(i+start)%poly.length),cells=[];
-   if(a.holes.length){
+   if(a.holes.length>1){cells.push(...multiHoleCells(poly,a.holes,start));}
+   else if(a.holes.length){
     // Triangulate the annulus without introducing or dropping boundary vertices.
     const A=ids.map(i=>poly[i]),H=a.holes[0],c=mean(H),theta=p=>Math.atan2(p[1]-c[1],p[0]-c[0]),delta=(x,y)=>Math.abs(Math.atan2(Math.sin(x-y),Math.cos(x-y)));
     const m=A.length,N=H.length,w=N+1,P=new Uint8Array((m+1)*w);
@@ -213,9 +260,9 @@ function connectorCore(){
    if(cells.length<=128){let changed=true;while(changed){changed=false;outer:for(let i=0;i<cells.length;i++)for(let j=i+1;j<cells.length;j++){const p=merge(cells[i],cells[j]);if(p){cells[i]=p;cells.splice(j,1);changed=true;break outer;}}}}
    return cells;
   }
-  const candidates=[],tries=poly.length+a.holes.reduce((n,h)=>n+h.length,0)<=130?Math.min(8,poly.length):1;
+  const candidates=[],tries=a.holes.length>1?2:poly.length+a.holes.reduce((n,h)=>n+h.length,0)<=130?Math.min(8,poly.length):1;
   for(let t=0;t<tries;t++){
-   let cells;try{cells=partition(Math.floor(t*poly.length/tries));}catch(e){if(t===tries-1&&!candidates.length)throw e;continue;}
+   let cells;try{cells=partition(a.holes.length>1?t:Math.floor(t*poly.length/tries));}catch(e){if(t===tries-1&&!candidates.length)throw e;continue;}
    for(const [i,cell] of cells.entries()){
     const points=manualCenter?[manualCenter]:[mean(cell)];
     if(!manualCenter&&cell.length===3){const w=cell.map((_,k)=>Math.hypot(...cell[(k+1)%3].slice(0,2).map((v,j)=>v-cell[(k+2)%3][j]))),sum=w.reduce((a,b)=>a+b,0);points.push([0,1].map(j=>cell.reduce((a,p,k)=>a+p[j]*w[k],0)/sum));}
