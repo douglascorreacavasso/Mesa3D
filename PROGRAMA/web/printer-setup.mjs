@@ -161,7 +161,7 @@ export function previewRecoveryEnvelope(reconstruction,{start,mesa,height,head,o
  const box=reconstruction?.limites_depositados,target=reconstruction?.primeira_deposicao_seguinte?.estado_antes?.xyz;
  if(!box||!Array.isArray(target)||![start,mesa,target].every(p=>Array.isArray(p)&&p.length===3&&p.every(v=>Number.isFinite(v)&&Math.abs(v)<=10000))||mesa.some(v=>v<=0||v>2000)||!Number.isFinite(height)||height<=0||height>2000||!Number.isFinite(margin)||margin<5||margin>100||!Number.isFinite(step)||step<.1||step>2||!Array.isArray(obstacles)||obstacles.length>32)throw Error('Parâmetros da envoltória inválidos.');
  const deposited=recoveryBox(box.min,box.max,'deposições'),h=recoveryBox(head?.min,head?.max,'cabeçote');
- if(h.min.some(v=>v>0||v< -100)||h.max.some(v=>v<0||v>100)||h.min.every((v,i)=>v===h.max[i]))throw Error('Envoltória deve incluir a ponta e ter dimensões não nulas, até 100 mm por direção.');
+ if(h.min.some(v=>v>0||v< -100)||h.max.some(v=>v<0||v>100)||h.min.some((v,i)=>v===h.max[i]))throw Error('Envoltória deve incluir a ponta e ter dimensões não nulas, até 100 mm por direção.');
  if(deposited.min.some((v,i)=>v<0||deposited.max[i]>mesa[i]))throw Error('Deposições nominais fora do volume.');
  const objects=[{id:'peça e deposições anteriores',min:[deposited.min[0],deposited.min[1],0],max:[deposited.max[0],deposited.max[1],Math.max(height,deposited.max[2])]}];
  for(const [i,o] of obstacles.entries()){
