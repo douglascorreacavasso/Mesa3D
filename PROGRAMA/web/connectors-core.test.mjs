@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {generateConnectors as generate,auditConnectorMesh,connectExistingParts} from './connectors-core.mjs';
+import {generateConnectors as generate,auditConnectorMesh,connectExistingParts,connectorSectionOutline} from './connectors-core.mjs';
 const src=readFileSync(new URL('./malha.js',import.meta.url),'utf8');
 // Exercise the production clipping routine. The connector engine discards old planar caps,
 // so the cap triangulator is deliberately stubbed; browser/Three.js integration is not tested here.
@@ -197,3 +197,41 @@ test('concave existing translated L',()=>{
  assert.ok(r.concave);assert.deepEqual(r.shift,[-40,12,-8]);assert.deepEqual(r.center.slice(0,2),[-18,12]);
 });
 for(const opts of [{count:2},{type:'mixed',count:2,profiles:[{type:'round'},{type:'square'}]},{type:'dovetail_slide'},{type:'t_slot_slide'},{offsets:[[15,15]]},{radius:30},{depth:40}])test('concave rejects '+JSON.stringify(opts),()=>assert.throws(()=>generate(lPrism(-15,0),lPrism(0,15),0,opts)));
+
+function hollowPrism(z0,z1,n=4,holeRadius=10,offset=[0,0]){
+ const ring=(r,z,shift)=>Array.from({length:n},(_,i)=>[shift[0]+r*Math.cos((i+.5)*2*Math.PI/n),shift[1]+r*Math.sin((i+.5)*2*Math.PI/n),z]);
+ const a=ring(40,z0,[0,0]),b=ring(40,z1,[0,0]),c=ring(holeRadius,z0,offset),d=ring(holeRadius,z1,offset),t=[];
+ for(let i=0;i<n;i++){const j=(i+1)%n;t.push([a[i],a[j],b[j]],[a[i],b[j],b[i]],[c[i],d[j],c[j]],[c[i],d[i],d[j]],[b[i],b[j],d[j]],[b[i],d[j],d[i]],[a[i],c[j],a[j]],[a[i],c[i],c[j]]);}
+ return new Float32Array(t.flat(2));
+}
+function assertVoid(buf,n,r,offset=[0,0]){
+ const hole=Array.from({length:n},(_,i)=>[offset[0]+r*Math.cos((i+.5)*2*Math.PI/n),offset[1]+r*Math.sin((i+.5)*2*Math.PI/n)]);
+ const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]),area=p=>Math.abs(p.reduce((sum,v,i)=>sum+v[0]*p[(i+1)%p.length][1]-v[1]*p[(i+1)%p.length][0],0))/2;
+ // Clip every horizontal face against the original hole; positive area means the opening was filled.
+ for(const t of triangles(buf))if(t.every(p=>Math.abs(p[2]-t[0][2])<1e-5)){
+  let p=t.map(v=>v.slice(0,2));
+  for(let i=0;i<n&&p.length;i++){const A=hole[i],B=hole[(i+1)%n],next=[];for(let j=0;j<p.length;j++){const u=p[j],v=p[(j+1)%p.length],x=cross(A,B,u),y=cross(A,B,v);if(x>=0)next.push(u);if((x>=0)!==(y>=0))next.push(u.map((w,k)=>w+(v[k]-w)*x/(x-y)));}p=next;}
+  if(p.length>=3)assert.ok(area(p)<1e-3);
+ }
+}
+for(const n of [4,16])for(const type of ['round','square','hex','taper'])for(const z of [10,20,30])test('hollow '+n+' '+type+' '+z,()=>{
+ const raw=cut(hollowPrism(0,40,n),z),r=generate(raw.baixo,raw.cima,z,{type,radius:2,depth:4});
+ const baseline=n*Math.sin(2*Math.PI/n)*(40**2-10**2)/2;
+ assert.equal(r.holes,1);assert.ok(r.regions>=2);
+ assert.ok(auditConnectorMesh(triangles(r.baixo))>baseline*z);assert.ok(auditConnectorMesh(triangles(r.cima))<baseline*(40-z));
+ assertVoid(r.baixo,n,10);assertVoid(r.cima,n,10);
+});
+for(const type of ['snap_release','snap_retained','snap_oneway','thread','bayonet'])test('hollow advanced '+type,()=>{
+ const r=generate(hollowPrism(-15,0),hollowPrism(0,15),0,{type,radius:4,depth:7,gap:.15,interference:.08});
+ assert.equal(r.holes,1);assertVoid(r.baixo,4,10);assertVoid(r.cima,4,10);
+});
+test('hollow manual ring position',()=>{
+ const r=generate(hollowPrism(-15,0),hollowPrism(0,15),0,{radius:2,depth:4,offsets:[[0,-18]]});assert.deepEqual(r.center.slice(0,2),[0,-18]);assertVoid(r.baixo,4,10);assertVoid(r.cima,4,10);
+});
+test('hollow offset hole',()=>{const a=hollowPrism(-15,0,4,8,[5,3]),b=hollowPrism(0,15,4,8,[5,3]);const r=generate(a,b,0,{radius:2,depth:4});assert.equal(r.holes,1);assertVoid(r.baixo,4,8,[5,3]);assertVoid(r.cima,4,8,[5,3]);});
+test('hollow existing translated',()=>{const a=hollowPrism(-15,0),b=hollowPrism(0,15);for(let i=0;i<b.length;i++)b[i]+=[40,20,8][i%3];const r=connectExistingParts(a,b,{radius:2,depth:4});assert.equal(r.holes,1);assert.deepEqual(r.shift,[-40,-20,-8]);assertVoid(r.baixo,4,10);assertVoid(r.cima,4,10);});
+for(const opts of [{count:2},{type:'mixed',count:2,profiles:[{type:'round'},{type:'square'}]},{type:'dovetail_slide'},{type:'t_slot_slide'},{offsets:[[0,0]]},{radius:50},{depth:40}])test('hollow rejects '+JSON.stringify(opts),()=>assert.throws(()=>generate(hollowPrism(-15,0),hollowPrism(0,15),0,opts)));
+test('hollow mismatched hole',()=>assert.throws(()=>generate(hollowPrism(-15,0),hollowPrism(0,15,4,11),0)));
+test('hollow missing hole',()=>assert.throws(()=>generate(hollowPrism(-15,0),prism(0,15),0)));
+test('hollow rejects external hole',()=>assert.throws(()=>generate(hollowPrism(-15,0,4,10,[60,0]),hollowPrism(0,15,4,10,[60,0]),0)));
+test('hollow outline preserves inner contour',()=>{const o=connectorSectionOutline(hollowPrism(-15,0),0);assert.equal(o.holes.length,1);assert.equal(o.holes[0].length,4);assert.ok(o.holes[0].every(p=>Math.abs(Math.hypot(...p)-10)<1e-5));});
