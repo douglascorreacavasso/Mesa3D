@@ -115,3 +115,7 @@ Suporte experimental a uma abertura interna convexa dentro de contorno externo c
 ## Incremento — múltiplos furos internos
 
 Até quatro aberturas convexas separadas em seção externa convexa, com um conector localizado. Limite de 128 vértices para múltiplos furos; 512 para um furo. 723 verificações específicas aprovadas em JavaScript; interface real, impressão e instaladores ainda não homologados. Veja o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — múltiplos encaixes em superfícies complexas
+
+Seções côncavas simples e vazadas podem receber dois ou quatro pinos axiais, iguais ou mistos, quando há regiões distintas adequadas. Limites anteriores de furos permanecem. 815 verificações específicas aprovadas em JavaScript, incluindo revisão de seis antigas rejeições de capacidade. Interface real, impressão física e instaladores ainda não homologados. Veja o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
