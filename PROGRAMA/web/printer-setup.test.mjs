@@ -9,3 +9,23 @@ test('recovery rejects invalid layer',()=>assert.throws(()=>recoveryLandmarks(sa
 test('recovery does not mutate preview',()=>{const d=sample(),s=JSON.stringify(d);recoveryLandmarks(d);assert.equal(JSON.stringify(d),s);});
 
 test('recovery refuses collinear references',()=>{const d=sample();d.ext.y0.fill(10);d.ext.y1.fill(10);assert.throws(()=>recoveryLandmarks(d));});
+
+import {recoveryContours,contourLandmarks,assessRecoveryAlignment,recoveryHeight} from './printer-setup.mjs';
+test('closed square isolated from purge and next layer',()=>{const q=recoveryContours(sample());assert.equal(q.length,1);assert.equal(q[0].area,400);assert.equal(contourLandmarks(q[0]).length,4);});
+test('separate loops require explicit choice',()=>{const d=sample();for(const [a,b] of [[[50,50],[60,50]],[[60,50],[60,60]],[[60,60],[50,60]],[[50,60],[50,50]]]){const e=d.ext;e.cam.push(0);e.tipo.push(1);e.x0.push(a[0]);e.y0.push(a[1]);e.x1.push(b[0]);e.y1.push(b[1]);}const c=recoveryContours(d);assert.equal(c.length,2);assert.equal(c[1].area,100);});
+test('open contour is refused',()=>{const d=sample();d.ext.tipo[3]=8;assert.throws(()=>recoveryContours(d));});
+test('duplicate segment is refused',()=>{const d=sample();d.ext.tipo[4]=1;d.ext.x0[4]=10;d.ext.y0[4]=10;d.ext.x1[4]=30;d.ext.y1[4]=10;assert.throws(()=>recoveryContours(d));});
+test('manual selection uses actual vertices',()=>{const c=recoveryContours(sample())[0],q=contourLandmarks(c,[0,2,3]);assert.equal(q[1].index,2);assert.deepEqual(q[1].xy,c.points[2]);});
+test('manual selection rejects repeated vertices',()=>assert.throws(()=>contourLandmarks(recoveryContours(sample())[0],[0,1,1])));
+const xy=[[10,10],[30,10],[30,30],[10,30]],near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8);
+test('alignment exact nominal',()=>{const a=assessRecoveryAlignment(xy,xy);assert.ok(a.alinhamento_nominal);near(a.residuo_max_mm,0);});
+test('alignment translation detected but not accepted as nominal',()=>{const a=assessRecoveryAlignment(xy,xy.map(([x,y])=>[x+2,y-3]));assert.ok(a.geometria_compativel);assert.equal(a.alinhamento_nominal,false);near(a.translacao_mm[0],2);near(a.translacao_mm[1],-3);});
+test('alignment rotation detected',()=>{const a=assessRecoveryAlignment(xy,xy.map(([x,y])=>[-y+80,x]));near(a.rotacao_graus,90);assert.ok(a.geometria_compativel);assert.equal(a.alinhamento_nominal,false);});
+test('alignment reflection rejected',()=>{const a=assessRecoveryAlignment(xy,xy.map(([x,y])=>[-x+80,y]));assert.equal(a.geometria_compativel,false);assert.ok(a.orientacao_indeterminada);});
+test('alignment scale rejected',()=>{const a=assessRecoveryAlignment(xy,xy.map(([x,y])=>[x*1.2,y*1.2]));assert.equal(a.geometria_compativel,false);});
+test('alignment small measured error tolerated',()=>{const a=assessRecoveryAlignment(xy,xy.map(([x,y],i)=>[x+.03*i,y-.02*i]));assert.ok(a.alinhamento_nominal);});
+test('alignment collinear measurements refused',()=>assert.throws(()=>assessRecoveryAlignment(xy,xy.map(([x,y])=>[x,0]))));
+test('height requires operator selected layer',()=>{const q=recoveryHeight([.2,.4,.6],.42,2,280);assert.ok(q.altura_compativel);assert.equal(q.proxima_camada_z,.6);assert.ok(q.espaco_z_disponivel);});
+test('height refuses mismatch and insufficient headroom',()=>{const q=recoveryHeight([.2,.4,.6],.8,2,5);assert.equal(q.altura_compativel,false);assert.equal(q.espaco_z_disponivel,false);});
+test('height final layer has no next layer',()=>assert.equal(recoveryHeight([.2,.4],.4,2,280).ha_camada_seguinte,false));
+test('height invalid nominal ordering rejected',()=>assert.throws(()=>recoveryHeight([.4,.2],.4,1,280)));
