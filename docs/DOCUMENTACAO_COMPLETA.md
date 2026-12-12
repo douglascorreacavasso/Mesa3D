@@ -2,6 +2,20 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Editor visual e prévia de conectores — décima primeira etapa experimental (12/12/2026)
+
+Em Preparar → Cortar + conectores ou Conectar duas peças existentes, a janela apresenta uma vista superior SVG do contorno real da seção, em proporções físicas X/Y, e uma prévia tridimensional das duas malhas calculadas. No modo Manual X/Y, escolha o ponto ativo, clique sobre a superfície ou arraste um dos centros numerados. As coordenadas são atualizadas em passos de 0,1 mm. Os campos numéricos continuam disponíveis. Os círculos são envoltórias indicativas, não a forma exata de todos os perfis. Verde representa o cálculo aprovado, âmbar representa uma edição ainda não validada. Alterações desabilitam Aplicar e invalidam a prévia anterior. Calcule novamente antes de confirmar.
+
+A prévia usa as geometrias indexadas reais geradas pelo motor, macho em ciano e fêmea em verde, sem alterar os objetos da mesa. Permite orbitar, ampliar, enquadrar e alterar a separação visual. A separação é exclusivamente ilustrativa, não a trajetória física de inserção. O WebGL é opcional: se indisponível, mantém-se a auditoria e o editor 2D. O contorno vem da rotina de extração da seção, não da caixa externa do objeto. As limitações anteriores de convexidade, paredes, número de conectores e compatibilidade permanecem. Trilhos integrais não são arrastáveis.
+
+**Exercício:** use o prisma 40 × 40 × 40 mm, corte a 20 mm, selecione circular e dois pinos, diâmetro 4 mm e profundidade 4 mm. Calcule automaticamente, altere para Manual e copie os centros automáticos; arraste um ponto, recalcule e examine a prévia com diferentes ângulos e separações. Aproxime os pontos até obter rejeição e confira que Aplicar permanece desabilitado. Não é ensaio físico.
+
+**Homologação parcial:** 30 novos casos de projeção proporcional, ida/volta XY, contorno real recortado, face transladada, seleção, arredondamento, transformação SVG simulada e rejeições. Reaplicados 498 anteriores: 528 aprovados, zero falhas na bateria executada. Ambiente JavaScript com assert equivalente ao Node; análise sintática do app e módulo visual. Reproduzir: `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connector-preview.test.mjs`. Eventos de navegador, renderização WebGL, fluidez de arraste, captura de tela real, impressão, tradução integral e instaladores não foram homologados nesta rodada. Não se apresenta prévia sintética como captura real.
+
+Pendências: interação validada em navegador, perfis mistos, faces arbitrárias, grupos existentes, calibração, trajetórias, internacionalização e distribuição compilada.
+
+---
+
 ## Posicionamento manual de conectores — décima etapa experimental (12/12/2026)
 
 Em Preparar → Cortar + conectores ou Conectar duas peças existentes, selecione Posicionamento → Manual X/Y. Informe um deslocamento em milímetros por conector, relativo ao centro da caixa delimitadora da face de corte, nos eixos da bancada. O resultado informa os centros calculados. Para começar com uma distribuição existente, calcule no modo Automático, mude para Manual e clique Usar posições automáticas como ponto de partida; os valores são copiados com arredondamento de 0,1 mm e precisam de nova validação.
