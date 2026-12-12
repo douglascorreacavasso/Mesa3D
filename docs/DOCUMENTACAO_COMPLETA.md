@@ -2,6 +2,28 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Planejador virtual determinístico — trigésima oitava etapa experimental (12/12/2026)
+
+O laboratório existente recebe quatro cenários adicionais em um novo modelo opcional, VirtualPlanner. O simulador anterior e a conexão física continuam inalterados. A rota existente aceita somente nomes fixos de cenários e dimensões, com exclusão mútua; não aceita comandos livres do usuário. O modelo avançado não acessa portas seriais, rede, equipamentos ou diário de produção. Os cenários são exclusivamente sintéticos.
+
+O planejador mantém fila FIFO de capacidade padrão 16 (configurável de 1 a 64 no código), coordenadas XYZ/E planejadas e executadas separadamente e relógio virtual explícito. G0/G1 aceita o movimento na fila e só o executa à medida que o relógio avança. M400 drena a fila. A representação de M114 mostra coordenadas planejadas e executadas do modelo, não pretende reproduzir todas as variantes reais de M114. G90/G91, M82/M83 e G92 E são interpretados no subconjunto suportado; limites e parâmetros inválidos são rejeitados sem alterar o destino. O modelo exige referencial XYZ e origem E definidos. A duração é simplificada, baseada em distância e velocidade sem aceleração, e limitada a 86.400 segundos virtuais por movimento.
+
+O bico e a mesa evoluem a taxas lineares fixas de 6 e 1,5 °C/s a partir de 22 °C; M109/M190 modelam espera por aquecimento, sem PID ou espera real. A extrusão a frio é recusada. A contagem de material desconta a compensação de retração e ocorre ao concluir movimentos, não modela volume depositado ou extrusão parcial durante a interrupção. A falha de alimentação injetada deixa E avançar enquanto a contagem de material permanece inalterada. A condição de falha é conhecida pelo próprio injetor, não por sensor. M112 descarta fila, invalida referencial e desliga alvos térmicos virtuais; reiniciar perde a fila, coordenadas, estados e contadores do modelo. Nenhuma função permite retomada física.
+
+**Resultados de execução local em Python:**
+| Cenário adicional | Observação |
+|---|---|
+| Fila | destino X=10 mm confirmado enquanto X executado=0; após 3 s virtuais X=3; M400 conclui X=10 |
+| Aquecimento | extrusão a frio recusada; bico 200 °C e mesa 60 °C alcançados em 55 s virtuais no cenário |
+| Fluxo | E lógico final 4 mm, material contabilizado 2 mm após falha injetada; retração compensada sem dupla contagem |
+| Reinício | fila descartada, XYZ/E desconhecidos, movimento sem referencial recusado |
+
+**Homologação parcial:** 15 novos testes Python executados localmente, mais os 13 testes do laboratório anterior reaplicados usando suas cópias locais conferidas na rodada 37, total 28 aprovados. Os hashes Git dos dois novos arquivos publicados coincidem com os arquivos testados. Os quatro cenários adicionais foram executados separadamente e passaram. Bateria JavaScript adaptada de 1.209 casos reaplicada, sem falhas finais, e sintaxe do app conferida. Os 19 testes Python do assistente inicial não foram reexecutados. Não foi executado servidor integral, endpoint HTTP, navegador, firmware real, Windows, equipamento físico ou instaladores. O modelo não reproduz aceleração, lookahead, pressão, PID, filas reais, sensores, cinemática, colisões ou protocolos de Marlin. Nenhum G-code real de usuário foi homologado nesta rodada. Reproduzir a partir de PROGRAMA com `python -m unittest -v test_virtual_planner test_recovery_lab`.
+
+Próximos passos: histórico pesquisável dos trabalhos recuperáveis, retenção e integridade do diário, testes com G-code reais permitidos, integração do planejador com o fluxo de recuperação somente virtual e homologação do servidor e interface. O motor multinúcleo de encaixes permanece pendente e não foi alterado.
+
+---
+
 ## Laboratório isolado de recuperação e evidência de dispositivo — trigésima sétima etapa experimental (12/12/2026)
 
 No assistente de recuperação, a seção Laboratório executa um cenário sintético fixo em nova instância de Virtual do programa e diário SQLite temporário. A rota local aceita somente o cenário e as dimensões; não recebe G-code do usuário, não consulta nem escreve na conexão ativa, não modifica o diário de produção e limita a execução a um cenário simultâneo. O trajeto de teste não aquece nem extruda. O laboratório registra confirmações, reabre o banco, recupera e verifica o arquivo original e compara a posição XYZ/E nominal com a reportada pelo simulador por M114. A tolerância de comparação de 0,02 mm é apenas de teste sintético, não certifica precisão física.
