@@ -2,6 +2,20 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Conectar peças existentes — nona etapa experimental (12/12/2026)
+
+Na bancada Preparar, o novo botão **Conectar duas peças existentes** abre a seleção de A (macho) e B (fêmea). Oriente antes as peças para que a face superior de A e a inferior de B sejam as superfícies de encontro horizontais. Escolha duas peças independentes, de escala 100%, sem cópias ou vínculos prévios. Clique Configurar encaixes, selecione um dos onze perfis anteriores, escolha dimensões e calcule. Para pinos circular, quadrado, hexagonal e cônico, pode selecionar 1, 2 ou 4 unidades. Aplicar nas duas peças modifica as malhas existentes sem alterar seus identificadores, nomes ou transformações na mesa. Abra Mapa de montagem para visualizar o alinhamento de referência; Ctrl+Z desfaz.
+
+O motor verifica as malhas fechadas, a orientação e área de cada tampa extrema e o contorno convexo. Alinha a face inferior de B à superior de A por translação calculada a partir da caixa da borda, exige perímetros coincidentes inclusive subdivisão, e reutiliza o gerador de conectores. A aplicação transforma as novas geometrias para as coordenadas locais de cada objeto, cria uma montagem com matrizes de referência e vínculos próprios e guarda o estado de undo antes de alterar ambas as peças. Rejeita geometrias abertas, faces inclinadas, diferentes, invertidas ou com furos. Não procura automaticamente pares de faces arbitrárias nem modifica ou une grupos de montagem preexistentes. Não detecta rotação ótima ou diferenças de tesselação. A trajetória física de inserção ainda precisa ser verificada.
+
+**Exercício:** importe ou crie dois prismas retangulares sólidos congruentes na seção, com espessura suficiente, oriente-os horizontalmente e deixe-os separados na mesa. Escolha A e B; pino circular, diâmetro automático, profundidade compatível, folga 0,25 mm; calcule e aplique. Verifique que o mapa mostra o encaixe na posição de referência, sem mover as peças na bancada. Compare com o fluxo Cortar + conectores. Não é ensaio de impressão.
+
+**Homologação parcial:** 48 novos casos (33 combinações de onze perfis e três translações, 8 combinações de múltiplos pinos, 7 rejeições), mais 397 casos anteriores reaplicados: 445 aprovados, zero falhas no conjunto executado. Ambiente JavaScript com assert equivalente ao Node; análise sintática do app; sem navegador WebGL, Three.js em execução, persistência HTTP real, fatiamento, impressão física ou instalação multiplataforma. Reproduzir: `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs`. Os testes de translação não certificam a integração gráfica ou o funcionamento de undo na interface. Os instaladores anteriores não foram recompilados.
+
+Pendências: faces arbitrárias, malhas côncavas e diferenças de tesselação, conexão a grupos existentes, posicionamento manual, mistura de perfis, prévia antes de aplicar, trajetória, calibração, tradução integral e distribuição compilada. Não é entrega final homologada.
+
+---
+
 ## Múltiplos conectores por face — oitava etapa experimental (12/12/2026)
 
 Em Preparar → Cortar + conectores, a opção **Quantidade por face** permite escolher 1, 2 ou 4 pinos circulares, quadrados, hexagonais ou cônicos. Selecione o perfil, quantidade e dimensões; Calcular e verificar apresenta o número de conectores e as dimensões propostas. Aplicar gera duas peças únicas, com todos os machos na metade inferior e todas as cavidades correspondentes na superior. Cada par possui identificação individual no mapa de montagem, com âncora e zona de proteção próprias. Desfazer/refazer e checkpoints utilizam os metadados existentes. Os outros sete modelos permanecem disponíveis individualmente; múltiplos encaixes com rotação ou trilho são rejeitados porque podem exigir trajetórias incompatíveis.
