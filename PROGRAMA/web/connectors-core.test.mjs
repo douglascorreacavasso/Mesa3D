@@ -319,3 +319,19 @@ test('inclined rejects excessive depth',()=>{const f=connectorFrame([0,0,20],30,
 test('invalid tilt',()=>assert.throws(()=>connectorFrame([0,0,0],181,0)));
 test('invalid origin',()=>assert.throws(()=>connectorFrame([0,NaN,0],0,0)));
 test('extreme plane',()=>{assert.equal(extremePlane(prism()),40);assert.equal(extremePlane(prism(),false),0);});
+
+import {suggestConnectorFaces} from './connector-plane.mjs';
+import {matchConnectorFaces} from './connectors-core.mjs';
+
+for(const [tilt,az] of [[0,0],[15,0],[30,45],[45,90],[60,30],[90,0],[90,90],[120,30],[180,0]])for(const [name,shape] of [['solid',prism],['hollow',hollowPrism],['L',lPrism],['4holes',(a,b)=>perforatedGrid(a,b,4)]])test('auto face '+name+' '+tilt+' '+az,()=>{
+ const f=connectorFrame([0,0,0],tilt,az),a=shape(-15,0),b=shape(0,15);
+ for(let i=0;i<b.length;i++)b[i]+=[34,-20,8][i%3];
+ const A=f.worldMesh(a),B=f.worldMesh(b),oldA=Array.from(A),oldB=Array.from(B);
+ const suggestions=suggestConnectorFaces(A,B,matchConnectorFaces),s=suggestions.find(s=>s.normal.reduce((sum,v,i)=>sum+v*f.n[i],0)>1-1e-8);
+ assert.ok(s);const expected=f.vectorToWorld([-34,20,-8]);assert.ok(s.shift.every((v,i)=>Math.abs(v-expected[i])<1e-3));
+ assert.deepEqual(Array.from(A),oldA);assert.deepEqual(Array.from(B),oldB);
+});
+test('auto face symmetric cube has alternatives',()=>assert.ok(suggestConnectorFaces(prism(0,40),prism(0,40),matchConnectorFaces).length>1));
+test('auto face rejects mismatched sizes',()=>{const a=prism(),b=prism();for(let i=0;i<b.length;i++)b[i]*=2;assert.equal(suggestConnectorFaces(a,b,matchConnectorFaces).length,0);});
+test('auto face invalid input',()=>assert.throws(()=>suggestConnectorFaces([],prism(),matchConnectorFaces)));
+test('auto face invalid limit',()=>assert.throws(()=>suggestConnectorFaces(prism(),prism(),matchConnectorFaces,{limit:0})));
