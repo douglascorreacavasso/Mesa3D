@@ -83,3 +83,7 @@ Cortar + conectores inclui dois protótipos anulares de clique, removível e de 
 ## Incremento — onze perfis de conectores
 
 **Cortar + conectores** inclui trava anular unidirecional, com ombro de retenção a 90° e ponta de entrada cônica, sem rampa de desmontagem. Protótipo de união destinada a permanecer montada, sem garantia de irreversibilidade física. 304 verificações automatizadas específicas aprovadas; ensaios físicos e instaladores não homologados nesta rodada. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — múltiplos conectores por face
+
+**Cortar + conectores** permite 1, 2 ou 4 pinos iguais (circular, quadrado, hexagonal ou cônico) distribuídos automaticamente numa seção convexa. Cada par aparece no mapa de montagem; as malhas são auditadas integralmente. Os 11 perfis anteriores permanecem disponíveis. 397 verificações automatizadas específicas aprovadas; navegador, impressão física e instaladores ainda não homologados. Veja o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
