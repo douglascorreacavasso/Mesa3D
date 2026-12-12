@@ -2,6 +2,14 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Reconhecimento aprimorado de faces inclinadas — vigésima primeira etapa experimental (12/12/2026)
+
+Em **Conectar duas peças existentes → Configurar encaixes → Buscar faces correspondentes**, a busca automática agora considera as normais ponderadas por área de ambas as peças. Direções opostas com áreas agrupadas semelhantes (razão de pelo menos 98%) são priorizadas antes de consumir o limite de candidatos; a comparação também considera os compartimentos vizinhos de quantização. A classificação é uma heurística: a validação exata dos contornos e da área permanece obrigatória. Isso favorece faces de encontro pequenas quando as faces laterais de segmentos com comprimentos diferentes são maiores. A seleção explícita, alternativa manual, limite de 20 mil triângulos por peça e orçamento de 12 candidatos por padrão permanecem. A busca não gira os objetos nem modifica as malhas; não é exaustiva, não reconhece faces internas arbitrárias e não corrige diferenças de subdivisão dos contornos.
+
+Sete novos casos exercitam reconhecimento com limite de dois candidatos (inclinações 0°, 22°, 45°, 90° em dois azimutes, 135° e 180°), seguido de geração e auditoria de ambas as malhas para quatro perfis básicos em cada orientação (28 gerações). Corrigido também o zero assinado na transição de inserção da baioneta, detectado durante a regressão. A bateria de 969 casos foi executada em JavaScript com assert adaptado (comparações estritas de escalares e serialização para estruturas); zero falhas após a correção. Reproduzir com `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connector-preview.test.mjs`. Não executados nesta etapa: Node nativo, navegador real, ensaio físico, colisões e instaladores. Nenhuma nova distribuição binária homologada.
+
+---
+
 ## Trajetórias nominais de montagem — vigésima etapa experimental (12/12/2026)
 
 Na prévia calculada do editor de conectores, selecione Trajetória nominal de montagem. O controle de progresso vai de 0% (posição inicial separada) a 100% (posição final de referência). Reproduzir/Pausar percorre o movimento automaticamente; o controle permite examinar posições intermediárias. A vista explodida anterior permanece disponível. O macho em ciano se move e a fêmea em verde permanece fixa, no referencial local do plano, inclusive para cortes inclinados.
