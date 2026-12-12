@@ -2,6 +2,18 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Manual visual de montagem — vigésima oitava etapa experimental (12/12/2026)
+
+No Mapa de montagem 3D, planeje uma sequência e selecione uma alternativa. O painel Manual visual de montagem permite percorrer as etapas com os botões Anterior/Próxima ou com o controle deslizante; a posição zero retorna à visão geral. As peças já instaladas ficam verdes, a atual ciano, as peças de conexão douradas e os pares com alertas vermelhos; as peças futuras ficam ocultas. A separação da peça atual usa o controle de vista explodida existente. É uma separação radial ilustrativa, não a trajetória nominal do encaixe. Os IDs das conexões, perfis e peças envolvidas aparecem no texto da etapa. Quando a triagem geométrica tiver sido executada, a alternativa selecionada recebe os resultados correspondentes; resultados de outra ordem não são utilizados.
+
+O botão **Exportar manual ilustrado (HTML)** gera um arquivo local independente com a ordem escolhida, instruções por etapa, identificadores, situação da triagem, alertas e imagens PNG incorporadas, capturadas da própria cena WebGL quando disponíveis. Não usa imagens externas ou geradas artificialmente. O arquivo pode ser aberto no navegador e impresso ou salvo como PDF por meio do diálogo de impressão. Se a captura gráfica estiver indisponível, o manual mantém o texto e sinaliza as imagens ausentes. A exportação tenta restaurar a etapa, a separação e a câmera originais. Não modifica a geometria, os vínculos ou a mesa de impressão. Os dados e o mapa JSON anteriores permanecem.
+
+**Homologação parcial:** nove novos testes de estados por etapa, visão geral, etapa final, correspondência com triagem, rejeição de resultados desatualizados, múltiplos pinos, avisos, imutabilidade, entradas inválidas e resultados inconclusivos. Bateria acumulada: 1.103 casos aprovados em JavaScript com assert adaptado, zero falhas finais. Sintaxe do aplicativo conferida sem imports. A interface WebGL real, as capturas PNG, o download HTML e a impressão/PDF pelo navegador não foram executados nesta etapa. Não foram homologados a impressão física e os instaladores. Não certifica a montagem. Reproduzir os testes com `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connector-preview.test.mjs PROGRAMA/web/connector-collision.test.mjs`.
+
+Pendências: animação nominal de cada etapa, marcadores tridimensionais dos centros de encaixe, execução da triagem em trabalhador dedicado, cache e redistribuição do orçamento, validação de navegador e distribuição compilada.
+
+---
+
 ## Triagem geométrica das sequências — vigésima sétima etapa experimental (12/12/2026)
 
 No Mapa de montagem 3D, após Planejar sequência, use **Comparar trajetórias das alternativas**. O motor reconstrói cada movimento nominal a partir dos dados persistidos nos vínculos, transforma as malhas para o referencial da operação e verifica a peça que está sendo acrescentada contra todas as peças já instaladas, não somente seu par de encaixe. A movimentação do lado fêmea é avaliada pela transformação relativa equivalente do lado oposto. Vários pinos da mesma operação podem compartilhar uma trajetória; movimentos simultâneos de operações diferentes ou referenciais divergentes são inconclusivos, sem tentativa de adivinhar a direção.
