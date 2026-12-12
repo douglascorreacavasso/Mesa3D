@@ -55,7 +55,7 @@ function connectorCore(){
   function cap(p,rev){const mid=[...c,p[0][2]];return p.map((v,i)=>rev?[mid,p[(i+1)%n],v]:[mid,v,p[(i+1)%n]]);}
   const l=[...a.ts,...annulus(a.loop,male0,false),...loft(male0,male1,false),...cap(male1,false)],h=[...b.ts,...annulus(b.loop,f0,true),...loft(f0,f1,true),...cap(f1,true)];
   const volumes=[audit(l),audit(h)];
-  return {baixo:new Float32Array(l.flat(2)),cima:new Float32Array(h.flat(2)),radius:r,depth,gap,wall,volumes};
+  return {baixo:new Float32Array(l.flat(2)),cima:new Float32Array(h.flat(2)),radius:r,depth,gap,wall,volumes,center:[...c,z]};
  }
  return {generate,audit};
 }
