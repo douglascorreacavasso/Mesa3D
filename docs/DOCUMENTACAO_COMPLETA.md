@@ -2,6 +2,18 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Verificação cruzada de grupos de montagem — vigésima quarta etapa experimental (12/12/2026)
+
+Em **Conectar peças existentes → Configurar encaixes**, após calcular e verificar, o novo botão **Verificar grupos completos** analisa todos os pares entre o grupo móvel (lado macho) e o grupo fixo (lado fêmea). O alinhamento planejado da união é convertido para o referencial local da face, inclusive inclinada. As duas malhas calculadas substituem apenas as peças selecionadas na triagem; as outras são obtidas das geometrias existentes e dos referenciais planejados de montagem. Os membros móveis compartilham a mesma translação e rotação em torno do centro do conector. Nenhuma alteração na mesa, geometria original ou mapa é realizada durante a triagem.
+
+O relatório identifica cada par por ID, posições avaliadas, primeiro possível cruzamento e primeira contenção, contatos e casos indeterminados. Não compara membros de um mesmo grupo. A análise é amostral, com 41 posições por padrão e transição da baioneta quando necessário. Limites conservadores: 32 membros, 64 pares cruzados, 20 mil triângulos por peça, 200 mil no total e orçamento global de dois milhões de operações, repartido entre os pares. Pares incompletos ou não avaliados são explicitados. A repartição é igualitária, sem reaproveitar saldo de um par; pode encerrar cedo em roscas densas. Não bloqueia a aplicação do encaixe. A visualização 3D continua mostrando somente o par selecionado; ainda não anima os demais membros. Não verifica montagem contínua, elasticidade, colisões internas do grupo ou sequência alternativa.
+
+**Homologação parcial:** onze novos casos, incluindo um conjunto de cinco peças com seis pares cruzados, obstáculo entre membros não selecionados, contenção, rotação da baioneta, exclusão de pares internos, equivalência com análise individual, orçamento compartilhado, preservação das entradas e rejeição de entradas inválidas. Reaplicada a bateria anterior: 1.011 testes aprovados em JavaScript com assert adaptado, zero falhas finais. A sintaxe do aplicativo foi conferida sem imports. O fluxo de transformação Three.js e os eventos reais da interface não foram executados; a simulação de cinco peças testa o motor com coordenadas já alinhadas. Reproduzir com `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connector-preview.test.mjs PROGRAMA/web/connector-collision.test.mjs`. Node nativo, navegador, impressão e instaladores não homologados.
+
+Pendências: planejamento de sequência por vínculos e interferências, animação de grupos, reaproveitamento do orçamento, trabalhador dedicado e certificação de intervalos.
+
+---
+
 ## Contenção volumétrica e otimização da triagem — vigésima terceira etapa experimental (12/12/2026)
 
 A ferramenta **Verificar superfícies na trajetória** passa a investigar contenção quando as superfícies não apresentam interseção e as caixas se sobrepõem. Para malhas com arestas fechadas e orientações consistentes, testa um vértice representativo de cada componente conexo nos dois sentidos, usando paridade de raios em três direções e descartando resultados ambíguos de borda. Uma peça dentro de uma cavidade vazia não deve ser confundida com matéria sólida. Malhas abertas ou resultados de raios inconclusivos são classificados como indeterminados. Não calcula volume de interseção; não investiga contenção simultânea com contatos de superfície, autointerseções ou topologia arbitrária. Não certifica montagem.
