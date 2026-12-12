@@ -2,6 +2,18 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Conectores de clique anular — terceira etapa experimental (11/12/2026)
+
+A biblioteca passa de quatro para seis perfis: além dos pinos anteriores, **Clique anular — removível** e **Clique anular — retenção reforçada**. Em Preparar → Cortar + conectores, escolha um dos perfis e configure interferência radial (0,05–0,5 mm), folga, diâmetro circunscrito e profundidade. O motor cria uma saliência anular com rampa de entrada no macho e uma garganta com cavidade anular correspondente na fêmea. O perfil reforçado tem ombro de saída mais íngreme; não é uma trava irreversível certificada. A retenção real depende de material, orientação, paredes, tolerância e deformação elástica. Não force peças rígidas. Faça amostras e ensaios não estruturais antes de usar.
+
+Validação geométrica: profundidade mínima de 5 mm, raio mínimo do pescoço de 1,5 mm, expansão radial nominal limitada a 3% por triagem experimental (não limite admissível do material), folga em todos os pontos de mudança do perfil assentado, paredes e espessura pelo guardião anterior, arestas orientadas e volume positivo. A inserção tem interferência intencional; a montagem assentada tem folga. Não há FEA, previsão de força, deformação, fadiga, teste físico nem garantia de abertura ou permanência. Os perfis são registrados no grafo e nos checkpoints. O encaixe lateral, múltiplos conectores, roscas e edição retroativa continuam pendentes.
+
+Testes: 69 casos novos (54 combinações de perfil/corte/folga/interferência, 12 rejeições, 1 comparação de ombro, 2 persistências), mais 65 anteriores: 134 verificações aprovadas em JavaScript com assert equivalente; sintaxe do app conferida. Não houve execução de navegador, teste real do fatiador ou impressão física. Reproduzir: `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs`. Instaladores antigos não foram recompilados.
+
+Referências técnicas: https://formlabs.com/blog/designing-3d-printed-snap-fit-enclosures/ ; https://www.hubs.com/knowledge-base/how-design-snap-fit-joints-3d-printing/ . A geometria foi implementada no projeto; não se declara que os parâmetros satisfaçam limites de materiais desses guias.
+
+---
+
 ## Montagem 3D — segunda etapa (11/12/2026)
 
 **Acesso:** Preparar → Cortar + conectores → botão Mapa de montagem na barra lateral. O painel apresenta as peças e pares macho/fêmea, com identificadores estáveis, sinalização de par ausente, vista tridimensional colorida, rotação/zoom, controle de vista explodida e exportação de mapa JSON. A visualização usa matrizes de referência calculadas no corte, independente das posições na mesa para imprimir; não altera a malha ou o fatiamento. O JSON é um relatório de montagem, não um modelo 3D importável.
