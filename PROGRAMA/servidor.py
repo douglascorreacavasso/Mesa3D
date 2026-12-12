@@ -30,6 +30,7 @@ import gcode_preflight
 import calibracao_labirinto
 import printer_setup
 import recovery_lab
+import virtual_planner
 from gerencia import Manager
 from continuidade_local import Continuity
 from conhecimento import Knowledge
@@ -629,7 +630,11 @@ def laboratorio_recuperacao(d):
     if not RECOVERY_LAB_LOCK.acquire(blocking=False):
         raise ValueError('Já existe um cenário de laboratório em execução.')
     try:
-        return recovery_lab.run_virtual_recovery(d.get('cenario'),d.get('mesa',[235,235,280]))
+        scenario=d.get('cenario')
+        mesa=d.get('mesa',[235,235,280])
+        if scenario in virtual_planner.PLANNER_CASES:
+            return virtual_planner.run_planner_case(scenario,mesa)
+        return recovery_lab.run_virtual_recovery(scenario,mesa)
     finally:
         RECOVERY_LAB_LOCK.release()
 
