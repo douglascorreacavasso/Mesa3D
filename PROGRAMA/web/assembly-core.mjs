@@ -190,3 +190,19 @@ export function assemblyStepState(manual,step){
  const current=step?manual.steps[step-1]:null;
  return manual.order.map(p=>({part:p,role:!current?'overview':p===current.part?'active':current.placed.includes(p)?'installed':'pending',attachment:!!current?.links.some(l=>l.other===p),obstacle:!!current?.obstacles.some(o=>o.other===p)}));
 }
+
+// Resolve the single compatible recorded operation crossing the installed/current boundary.
+export function resolveAssemblyStepMotion(group,current,placed){
+ const a=validAssembly(current);
+ if(!a||!Array.isArray(placed)||!group||!Array.isArray(group.links))throw Error('Etapa de montagem inválida.');
+ if(!placed.length)return {reason:'base'};
+ const links=group.links.filter(l=>l.ends.some(e=>e.part===a.part)&&l.ends.some(e=>placed.includes(e.part)));
+ if(!links.length||links.some(l=>!l.complete||l.trajectoryStatus!=='recorded'))return {reason:'missing-trajectory'};
+ const ends=links.map(l=>l.ends.find(e=>e.part===a.part));
+ let records;
+ try{records=ends.map(e=>transformLinkTrajectory(e.trajectory,e.type,a.matrix));}catch(e){return {reason:'invalid-frame'};}
+ const t=records[0],side=ends[0].side,same=(a,b,e)=>a.every((v,i)=>Math.abs(v-b[i])<=e);
+ const common=(a,b)=>a.joint===b.joint&&a.type===b.type&&same(a.pivot,b.pivot,1e-4)&&a.axes.every((v,i)=>same(v,b.axes[i],1e-5))&&['depth','gap','radius'].every(k=>Math.abs(a[k]-b[k])<=1e-6)&&JSON.stringify(a.slide)===JSON.stringify(b.slide)&&JSON.stringify(a.thread)===JSON.stringify(b.thread)&&JSON.stringify(a.bayonet)===JSON.stringify(b.bayonet);
+ if(ends.some(e=>e.side!==side)||records.some(q=>!common(t,q)))return {reason:'multiple-motions'};
+ return {reason:null,trajectory:t,side,links:links.map(l=>l.id)};
+}
