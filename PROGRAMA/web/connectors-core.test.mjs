@@ -66,3 +66,19 @@ test('thread helical crest changes phase over half pitch',()=>{
  function maxRadiusAt(h){let best=-1,point=null;const a=r.baixo;for(let i=0;i<a.length;i+=3){if(Math.abs(a[i+2]-(20+h))>1e-5)continue;const x=a[i]-r.center[0],y=a[i+1]-r.center[1],v=Math.hypot(x,y);if(v>best){best=v;point=[x,y];}}return point;}
  const a=maxRadiusAt(2),b=maxRadiusAt(3);assert.ok(a&&b&&a[0]*b[0]+a[1]*b[1]<0);
 });
+
+for(const z of [10,20,30])for(const depth of [6,7,8])for(const gap of [.15,.25,.35])test('bayonet z '+z+' depth '+depth+' gap '+gap,()=>{
+ const raw=cut(prism(),z),r=generate(raw.baixo,raw.cima,z,{type:'bayonet',depth,gap});
+ assert.equal(r.bayonet.lugs,2);assert.equal(r.bayonet.turnDegrees,90);assert.equal(r.bayonet.stop,false);
+ assert.ok(r.bayonet.retention>=.6&&r.bayonet.lip>=r.wall&&r.bayonet.ramp<r.bayonet.lugStart);
+ assert.ok(auditConnectorMesh(triangles(r.baixo))>1600*z);assert.ok(auditConnectorMesh(triangles(r.cima))<1600*(40-z));
+});
+for(const opts of [{depth:5},{depth:40},{radius:1},{radius:30},{radius:3,gap:1},{wall:3,depth:6},{gap:0},{gap:2}])test('bayonet rejects '+JSON.stringify(opts),()=>assert.throws(()=>generate(prism(-15,0),prism(0,15),0,{type:'bayonet',...opts})));
+test('bayonet actual mesh: opposed lugs, slots offset, chamber circular',()=>{
+ const r=generate(prism(-15,0),prism(0,15),0,{type:'bayonet',depth:8,gap:.25});
+ const v=r.bayonet;
+ const at=(buf,h,i)=>{const angle=i*Math.PI/32,ux=Math.cos(angle),uy=Math.sin(angle);let radii=[];for(let k=0;k<buf.length;k+=3){if(Math.abs(buf[k+2]-h)>1e-5)continue;const x=buf[k]-r.center[0],y=buf[k+1]-r.center[1],rad=Math.hypot(x,y);if(rad>1&&Math.abs(x*uy-y*ux)<1e-4&&x*ux+y*uy>0&&rad<r.radius+v.radialAllowance+.01)radii.push(rad);}assert.ok(radii.length);return Math.max(...radii);};
+ const maleH=v.lugEnd,slotH=v.lip,chamberH=r.depth+r.gap;
+ for(const i of [0,32]){assert.ok(at(r.baixo,maleH,i)>at(r.cima,slotH,i)+.59);assert.ok(at(r.cima,slotH,i+16)>at(r.baixo,maleH,i));}
+ for(let i=0;i<64;i++){assert.ok(Math.abs(at(r.cima,chamberH,i)-(r.radius+v.radialAllowance))<1e-4);assert.ok(at(r.cima,slotH,(i+16)%64)>at(r.baixo,maleH,i));}
+});
