@@ -331,7 +331,7 @@ const ACOES = {
   instMenos: () => { const m = S.sel3d; if (!m) return aviso('Escolha um objeto.'); const o = m.userData.obj; if (o.inst.length < 2) return aviso('Só tem uma instância.'); guardar(); const ult = o.inst.pop(); grupoObjetos.remove(ult); if (S.sel3d === ult) S.sel3d = o.inst[0]; mudouCena(); },
   dividirObjetos: () => {
     const m = S.sel3d; if (!m) return aviso('Escolha um objeto.');
-    const o=m.userData.obj, partes=MA.separar(o.geo);
+    const o=m.userData.obj;if(o.assembly)return aviso('Peça vinculada à montagem. Use Cortar para manter o mapa; divisão de componentes não está homologada.',true);const partes=MA.separar(o.geo);
     if(partes.length<2)return aviso('Este objeto é uma peça só (não tem partes soltas).');
     guardar(); const novos=[];
     for(const [i,g] of partes.entries()){
@@ -676,14 +676,14 @@ function abrirConectoresCorte() {
       const low=MA.soldar(result.baixo),high=MA.soldar(result.cima);
       for(const g of [low,high]){const i=MA.info(g);if(i.abertas||i.demais||i.partes!==1||!(i.volume>0))throw Error('A malha indexada não passou na auditoria; nada alterado.');}
       planAssemblyCut(m,z);
-      prepared={m,z,result,low,high,type:get('cxTipo').value,virar:$('#gzVirar').checked};
+      prepared={m,z,result,low,high,type:get('cxTipo').value,virar:$('#gzVirar').checked,geometry:m.geometry,matrix:m.matrixWorld.clone()};
       status.textContent='Malhas fechadas. Diâmetro circunscrito '+fmt(2*result.radius)+' mm · profundidade '+fmt(result.depth)+' mm · folga '+fmt(result.gap)+' mm. Confira o encaixe físico com uma amostra.';
       apply.disabled=false;
     }catch(e){status.textContent=e.message;}
   };
   c.querySelectorAll('input,select').forEach(el=>el.addEventListener('input',()=>{prepared=null;apply.disabled=true;status.textContent='Recalcule após alterar os parâmetros.';}));
   get('cxCheck').onclick=calculate;
-  apply.onclick=()=>{if(!prepared)return;try{if(S.sel3d!==m||!todosMeshes().includes(m))throw Error('Seleção alterada.');cortar(prepared);fecharJanela();}catch(e){status.textContent=e.message;}};
+  apply.onclick=()=>{if(!prepared)return;try{if(S.sel3d!==m||!todosMeshes().includes(m))throw Error('Seleção alterada.');m.updateMatrixWorld(true);if(m.geometry!==prepared.geometry||!m.matrixWorld.equals(prepared.matrix))throw Error('A geometria ou posição mudou; recalcule o corte.');cortar(prepared);fecharJanela();}catch(e){status.textContent=e.message;}};
   calculate();
 }
 function planAssemblyCut(m,z){
@@ -1150,10 +1150,11 @@ const EXTRAS = {
     }));
   },
   // 07/12 (pedido do doug: reparo de arquivos corrompidos): conserta a malha dos objetos da mesa ou um arquivo escolhido
-  reparoAvancado: () => openRepair({objects:S.sel3d?[S.sel3d.userData.obj]:S.objetos,window:janela,save:guardar,notify:aviso,apply:(o,r)=>{if(!S.objetos.includes(o))throw Error('Peça não está na mesa.');const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(r.positions,3));g.setIndex(r.indices);g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();o.geo=g;o.info=MA.info(g);for(const m of o.inst)m.geometry=g;mudouCena();}}),
+  reparoAvancado: () => openRepair({objects:S.sel3d?[S.sel3d.userData.obj]:S.objetos,window:janela,save:guardar,notify:aviso,apply:(o,r)=>{if(!S.objetos.includes(o))throw Error('Peça não está na mesa.');if(o.assembly)throw Error('Reparo de peça vinculada ainda não homologado; conserve o encaixe e edite o modelo original.');const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(r.positions,3));g.setIndex(r.indices);g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();o.geo=g;o.info=MA.info(g);for(const m of o.inst)m.geometry=g;mudouCena();}}),
   reparar: () => {
     const linha = (rot, a, d) => `<tr><td>${rot}</td><td>${a}</td><td><b>${d}</b></td></tr>`;
     const consertar = (o, extra = []) => {
+      if(o.assembly)return '<p>Peça vinculada à montagem: reparo ignorado para proteger os encaixes.</p>';
       const antes = o.info || MA.info(o.geo);
       const { geo, relatorio: r } = MA.reparar(o.geo);
       const depois = MA.info(geo);
