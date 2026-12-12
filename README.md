@@ -199,3 +199,7 @@ A simulação de recuperação usa envoltória assimétrica do cabeçote, até 3
 ## Incremento — laboratório de recuperação isolado
 
 Nove cenários sintéticos usam instância Virtual independente e SQLite temporário, sem tocar na conexão real: referência nominal compatível e oito falhas injetadas bloqueadas. 13 testes Python locais aprovados com trechos conferidos do simulador/diário; 1.209 testes JavaScript adaptados reaplicados. Evidência USB por instância do registro Windows não prova identidade física. Servidor integral, Windows, interface, impressora física e instaladores não homologados. Retomada física bloqueada. Consulte a [documentação consolidada](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — planejador virtual avançado
+
+Quatro cenários adicionais no laboratório: fila, aquecimento, fluxo/retração e reinício. Modelo determinístico isolado com coordenadas planejadas/executadas e relógio virtual, sem acesso físico. 15 testes Python novos e 13 reaplicados aprovados; 1.209 testes JavaScript adaptados reaplicados. Servidor integral, navegador, firmware real, arquivos reais e instaladores não homologados. Consulte a [documentação consolidada](docs/DOCUMENTACAO_COMPLETA.md).
