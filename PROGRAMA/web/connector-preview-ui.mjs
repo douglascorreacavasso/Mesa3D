@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {sectionViewport,snapPoint,nearestMarker,svgPoint} from './connector-preview.mjs';
 export function mountConnectorPreview(root,{onMove}){
- const svg=root.querySelector('#cxFace'),cv=root.querySelector('#cxMesh'),note=root.querySelector('#cxPreviewNote'),separation=root.querySelector('#cxSeparation');
+ const svg=root.querySelector('#cxFace'),cv=root.querySelector('#cxMesh'),note=root.querySelector('#cxPreviewNote'),separation=root.querySelector('#cxSeparation'),active=root.querySelector('#cxActivePoint');
  const ns='http://www.w3.org/2000/svg',node=(tag,attrs)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));return el;};
  let outline=null,view=null,markers=[],editable=false,selected=0,drag=null,radius=0,verified=false;
  let rr=null,cam=null,ctl=null,scene=null,observer=null,meshes=[],materials=[],size=1,center=new THREE.Vector3(),frameSize=1;
@@ -22,17 +22,17 @@ export function mountConnectorPreview(root,{onMove}){
   }
  }
  function setFace(data){outline=data;view=data?sectionViewport(data.points):null;paint();}
- function setMarkers(points,r,manual,ok=false){markers=points.map(p=>p?.slice()??null);radius=Number.isFinite(r)?Math.max(0,r):0;editable=manual;verified=ok;selected=Math.min(selected,Math.max(0,markers.length-1));svg.style.cursor=editable?'crosshair':'default';paint();}
+ function setMarkers(points,r,manual,ok=false){markers=points.map(p=>p?.slice()??null);radius=Number.isFinite(r)?Math.max(0,r):0;editable=manual;verified=ok;selected=Math.max(0,Math.min(Number(active.value)||0,Math.max(0,markers.length-1)));svg.style.cursor=editable?'crosshair':'default';paint();}
  function move(e){const p=snapPoint(view.toModel(svgPoint(svg,e.clientX,e.clientY)));onMove(selected,p);}
  svg.addEventListener('pointerdown',e=>{
   if(!view||!editable||!markers.length||e.button!==0)return;
   e.preventDefault();const p=svgPoint(svg,e.clientX,e.clientY),i=nearestMarker(p,markers.map(m=>m?view.toScreen(m):null),20);
-  if(i>=0)selected=i;
+  if(i>=0){selected=i;active.value=String(i);}
   drag=e.pointerId;svg.setPointerCapture(drag);move(e);
  });
  svg.addEventListener('pointermove',e=>{if(drag===e.pointerId&&editable&&view)move(e);});
  const end=e=>{if(drag===e.pointerId){drag=null;}};svg.addEventListener('pointerup',end);svg.addEventListener('pointercancel',end);svg.addEventListener('lostpointercapture',end);
- root.querySelector('#cxActivePoint').addEventListener('change',e=>{selected=Number(e.target.value);paint();});
+ active.addEventListener('change',e=>{selected=Math.max(0,Math.min(Number(e.target.value)||0,Math.max(0,markers.length-1)));paint();});
  function render(){if(rr&&scene&&cam)rr.render(scene,cam);}
  function clear(){for(const m of meshes)scene?.remove(m);for(const m of materials)m.dispose();meshes=[];materials=[];render();}
  function resize(){if(!rr)return;const w=cv.clientWidth,h=cv.clientHeight;if(w>0&&h>0){rr.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();render();}}
