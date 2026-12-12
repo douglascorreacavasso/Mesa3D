@@ -147,3 +147,7 @@ Na prévia calculada, **Verificar superfícies na trajetória** avalia posiçõe
 ## Incremento — contenção volumétrica e otimização da triagem
 
 A verificação amostral identifica contenção sem interseção de superfícies em malhas fechadas, distingue cavidades e informa casos indeterminados. Hierarquia dupla otimiza a triagem: no cenário de rosca densa com orçamento de dois milhões de operações, 30 de 41 posições concluídas contra 22 anteriormente. 1.000 testes aprovados em JavaScript adaptado. Não é certificação de colisões contínuas; navegador e instaladores não homologados. Veja o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — verificação de grupos completos
+
+Ao conectar peças existentes, **Verificar grupos completos** analisa todos os pares entre o grupo móvel e o fixo, reportando interferências e análises incompletas por ID, sem modificar a mesa. Até 32 peças e 64 pares cruzados; 1.011 testes aprovados em JavaScript adaptado. Prévia visual ainda limitada ao par selecionado; integração real, impressão e instaladores não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
