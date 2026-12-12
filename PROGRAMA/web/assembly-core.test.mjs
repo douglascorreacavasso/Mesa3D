@@ -19,3 +19,5 @@ for(const z of [-5,-1,0,1,5,5.05])test('protected plane '+z,()=>assert.throws(()
 for(const change of [{matrix:matrix.map(()=>0)},{matrix:[1,2]},{matrix:matrix.map((x,i)=>i===15?2:x)},{version:2},{group:'<bad>'},{links:[link('J1','male'),link('J1','female')]},{links:[{...link('J1','male'),radius:-1}]},{links:[{...link('J1','male'),anchor:[NaN,0,0]}]}])test('invalid metadata '+JSON.stringify(change),()=>assert.throws(()=>validAssembly({...part('P1').assembly,...change})));
 
 for(const type of ['snap_release','snap_retained'])test('persist snap '+type,()=>{const p=part('P1',[link('J1','male',type)]),q=part('P2',[link('J1','female',type)]);assert.equal(assemblyReport([p,q])[0].links[0].complete,true);assert.deepEqual(validAssembly(JSON.parse(JSON.stringify(p.assembly))),p.assembly);});
+
+for(const type of ['dovetail_slide','t_slot_slide'])test('persist rail '+type,()=>{const p=part('P1',[link('J1','male',type)]),q=part('P2',[link('J1','female',type)]);assert.equal(assemblyReport([p,q])[0].links[0].complete,true);assert.deepEqual(validAssembly(JSON.parse(JSON.stringify(p.assembly))),p.assembly);});
