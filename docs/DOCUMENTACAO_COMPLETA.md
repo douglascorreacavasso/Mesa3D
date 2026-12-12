@@ -2,6 +2,20 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Seções côncavas simples — décima terceira etapa experimental (12/12/2026)
+
+O motor passa a aceitar seções côncavas simples, como uma peça em L, para um conector localizado por face. Funciona tanto em Cortar + conectores como em Conectar duas peças existentes, mantendo as restrições anteriores de alinhamento e correspondência das bordas. No editor, o contorno mostra a reentrância real; escolha posicionamento automático ou manual. São aceitos os nove perfis localizados, quando as dimensões e espessura permitem. Trilhos continuam restritos a prismas retangulares; múltiplos conectores e composição mista em seções côncavas são rejeitados nesta etapa.
+
+O algoritmo extrai um único contorno fechado, rejeita autointerseções em seções côncavas, triangula preservando a borda e tenta reunir triângulos em regiões convexas. Avalia até oito ordens de triangulação em seções menores e até 32 candidatos, priorizando a margem disponível. Insere o conector em uma região segura e recompõe as demais tampas sem preencher o vazio da concavidade. A auditoria final verifica arestas orientadas e volume das peças. Limite experimental: 512 vértices no contorno côncavo; acima de 128 triângulos a fusão de células é omitida. O método conservador pode rejeitar pontos válidos geometricamente caso as regiões candidatas sejam inadequadas. Não suporta furos, múltiplos contornos ou faces arbitrariamente inclinadas; não equivale a um motor booleano universal.
+
+**Exercício:** seção em L com vértices em milímetros (-30,-30), (30,-30), (30,-5), (-5,-5), (-5,30), (-30,30), extrudada 40 mm. Corte a 20 mm, selecione pino circular, diâmetro 4 mm, profundidade 4 mm. Teste posição automática e manual (-18,12) ou (12,-18). O ponto (15,15) está fora do material e deve ser rejeitado. Confira a prévia e o mapa. Nenhuma prova de resistência física é implicada.
+
+**Homologação parcial:** na primeira tentativa de partição, quatro das 36 configurações exploratórias foram rejeitadas; após ampliar as ordens de triangulação, todas as 36 passaram. Bateria final: 49 novos casos (36 combinações de perfis básicos, alturas e posições, 5 perfis avançados, 1 par existente transladado, 7 rejeições); 579 casos anteriores reaplicados: 628 aprovados, zero falhas na bateria final executada. Ambiente JavaScript com assert equivalente ao Node; análise sintática do aplicativo e módulo visual. Reproduzir: `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connector-preview.test.mjs`. Não testados nesta rodada: navegador real, renderização WebGL, integração real com Three.js, fatiamento, desempenho em grandes malhas, impressão, resistência, instaladores e traduções completas. Não é homologação final.
+
+Pendências: múltiplos conectores em seções côncavas, furos e contornos múltiplos, faces inclinadas, ligação entre grupos existentes, trajetórias de montagem, calibração, internacionalização e distribuição compilada.
+
+---
+
 ## Composição mista de conectores — décima segunda etapa experimental (12/12/2026)
 
 Em Preparar → Cortar + conectores ou Conectar duas peças existentes, selecione **Composição mista — pinos axiais**. Escolha dois ou quatro conectores e configure individualmente o perfil circular, quadrado, hexagonal ou cônico, diâmetro circunscrito e profundidade (zero = proposta automática). Folga e parede mínima são comuns. Use distribuição automática ou coordenadas manuais, inclusive o editor de face por clique e arraste. Calcule e verifique antes de aplicar; o resultado lista as medidas individuais e a prévia usa as malhas geradas. Cada conexão conserva seu tipo real e a própria envoltória de proteção no mapa.
