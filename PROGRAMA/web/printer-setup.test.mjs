@@ -68,3 +68,5 @@ test('identity matching original',()=>{const d='a'.repeat(64);assert.equal(recov
 test('identity mismatch explicit',()=>assert.equal(recoveryIdentity('a'.repeat(64),'b'.repeat(64)).correspondencia_diario,'divergente'));
 test('identity no journal explicit',()=>assert.equal(recoveryIdentity('a'.repeat(64)).correspondencia_diario,'sem-registro'));
 test('identity rejects malformed digest',()=>assert.throws(()=>recoveryIdentity('abc')));
+
+test('head envelope requires positive dimensions in every axis',()=>assert.throws(()=>env({head:{min:[0,0,0],max:[0,3,4]}})));
