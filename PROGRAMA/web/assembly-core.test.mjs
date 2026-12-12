@@ -183,3 +183,21 @@ test('manual keeps multiple pin identifiers',()=>{const g=sequenceGraph(['A','B'
 test('manual warning records and source immutability',()=>{const g=chainGraph();g.parts[0].copies=2;g.links.push({id:'missing',ends:[{part:'A'}],complete:false});const a=planAssemblySequence(g).alternatives[0],before=JSON.stringify({g,a}),m=assemblyManual(g,a);assert.deepEqual(m.copyWarnings,['A']);assert.deepEqual(m.incomplete,['missing']);assert.equal(JSON.stringify({g,a}),before);});
 test('manual invalid order and step rejected',()=>{const g=chainGraph(),a=planAssemblySequence(g).alternatives[0];assert.throws(()=>assemblyManual(g,{...a,order:['A','A','C','D','E']}));const m=assemblyManual(g,a);for(const i of [-1,6,1.5])assert.throws(()=>assemblyStepState(m,i));});
 test('manual screening uncertainty survives',()=>{const g=chainGraph(),a=planAssemblySequence(g).alternatives[0],q={order:a.order,steps:a.steps.map(s=>({part:s.part,status:'inconclusive',reason:'budget',pairs:[{other:'A',complete:false}]}))},m=assemblyManual(g,a,q);assert.equal(m.steps[1].reason,'budget');assert.equal(m.steps[1].obstacles[0].incomplete,true);});
+
+import {resolveAssemblyStepMotion} from './assembly-core.mjs';
+import {assemblyMotionPose} from './connector-motion.mjs';
+const applyPose=(m,p)=>[0,1,2].map(i=>m[i]*p[0]+m[4+i]*p[1]+m[8+i]*p[2]+m[12+i]);
+const closePose=(a,b)=>assert.ok(a.every((v,i)=>Math.abs(v-b[i])<1e-8));
+for(const type of ['round','square','hex','taper','snap_release','snap_retained','snap_oneway','dovetail_slide','t_slot_slide','thread','bayonet','mixed'])test('assembly motion inverse '+type,()=>{
+ const r={...nominal(type),motionAxes:[[0,0,-1],[0,1,0],[1,0,0]]},item=type==='mixed'?{type:'round',radius:2,depth:4}:r,t=makeLinkTrajectory(r,item,'J1',matrix),p=[14,-6,18];
+ for(const progress of [0,.25,.7,.9,1]){
+  const a=assemblyMotionPose(t,'male',progress),b=assemblyMotionPose(t,'female',progress);closePose(applyPose(b.matrix,applyPose(a.matrix,p)),p);
+  assert.equal(a.phase,b.phase);
+  if(progress===1)assert.deepEqual(a.matrix,matrix);
+ }
+});
+test('inclined axial pose follows recorded normal',()=>{const r={...nominal(),motionAxes:[[0,0,-1],[0,1,0],[1,0,0]]},t=makeLinkTrajectory(r,r,'J1',matrix);closePose(applyPose(assemblyMotionPose(t,'male',0).matrix,t.pivot),[-10,4,5]);});
+test('resolution with valid recorded links',()=>{const r=nominal(),q=makeLinkTrajectory(r,r,'J1',matrix),a=part('A',[{...link('J1','male'),trajectory:q}]),b=part('B',[{...link('J1','female'),trajectory:q}]),g=assemblyReport([a,b])[0];assert.equal(resolveAssemblyStepMotion(g,a.assembly,['B']).side,'male');assert.equal(resolveAssemblyStepMotion(g,b.assembly,['A']).side,'female');assert.equal(resolveAssemblyStepMotion(g,a.assembly,[]).reason,'base');});
+test('resolution legacy fallback',()=>{const a=part('A',[link('J1','male')]),b=part('B',[link('J1','female')]);assert.equal(resolveAssemblyStepMotion(assemblyReport([a,b])[0],a.assembly,['B']).reason,'missing-trajectory');});
+test('resolution rejects multiple distinct joint motions',()=>{const r=nominal(),a=part('A',[]),b=part('B',[]);for(const j of ['J1','J2'])for(const [p,side] of [[a,'male'],[b,'female']])p.assembly.links.push({...link(j,side),trajectory:makeLinkTrajectory(r,r,j,matrix)});assert.equal(resolveAssemblyStepMotion(assemblyReport([a,b])[0],a.assembly,['B']).reason,'multiple-motions');});
+test('pose invalid progress and side',()=>{const r=nominal(),t=makeLinkTrajectory(r,r,'J1',matrix);assert.throws(()=>assemblyMotionPose(t,'other',0));assert.throws(()=>assemblyMotionPose(t,'male',1.2));});
