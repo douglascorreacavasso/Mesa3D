@@ -335,3 +335,34 @@ test('auto face symmetric cube has alternatives',()=>assert.ok(suggestConnectorF
 test('auto face rejects mismatched sizes',()=>{const a=prism(),b=prism();for(let i=0;i<b.length;i++)b[i]*=2;assert.equal(suggestConnectorFaces(a,b,matchConnectorFaces).length,0);});
 test('auto face invalid input',()=>assert.throws(()=>suggestConnectorFaces([],prism(),matchConnectorFaces)));
 test('auto face invalid limit',()=>assert.throws(()=>suggestConnectorFaces(prism(),prism(),matchConnectorFaces,{limit:0})));
+
+import {connectorMotion} from './connector-motion.mjs';
+
+const motionProfiles=['round','square','hex','taper','snap_release','snap_retained','snap_oneway','dovetail_slide','t_slot_slide','thread','bayonet'];
+for(const type of motionProfiles)test('motion generated '+type,()=>{
+ const r=generate(prism(-20,0),prism(0,20),0,{type,radius:5,depth:8,gap:.15,interference:.08});
+ const before=Array.from(r.baixo),end=connectorMotion(r,1),start=connectorMotion(r,0);
+ assert.deepEqual(end.translation,[0,0,0]);assert.equal(end.angle,0);assert.ok(Math.hypot(...start.offset)>r.depth||type.endsWith('_slide'));
+ for(let i=0;i<=100;i++){const p=connectorMotion(r,i/100);assert.ok([...p.translation,...p.offset,p.angle].every(Number.isFinite));}
+ assert.deepEqual(Array.from(r.baixo),before);assert.ok(start.warning.length>0);
+});
+for(const type of ['dovetail_slide','t_slot_slide'])for(const axis of ['x','y'])test('motion rail '+type+' '+axis,()=>{
+ const r=generate(prism(-20,0),prism(0,20),0,{type,axis,radius:5,depth:8,gap:.15});
+ const q=connectorMotion(r,.5),j=axis==='x'?0:1;assert.equal(q.offset[j],-(r.slide.length+5)/2);assert.equal(q.offset[1-j],0);assert.equal(q.offset[2],0);assert.equal(q.angle,0);
+});
+for(const pitch of [2,3,4])test('motion screw pitch '+pitch,()=>{
+ const r=generate(prism(-20,0),prism(0,20),0,{type:'thread',radius:5,depth:8,gap:.15,pitch,offsets:[[3,-4]]});
+ const q=connectorMotion(r,.6);assert.ok(Math.abs(q.angle-2*Math.PI*q.offset[2]/pitch)<1e-8);
+ const [x,y]=r.center,co=Math.cos(q.angle),si=Math.sin(q.angle);assert.ok(Math.abs(co*x-si*y+q.translation[0]-x)<1e-8);assert.ok(Math.abs(si*x+co*y+q.translation[1]-y)<1e-8);
+});
+test('motion bayonet stages',()=>{
+ const r=generate(prism(-20,0),prism(0,20),0,{type:'bayonet',radius:5,depth:8,gap:.15});
+ const a=connectorMotion(r,0),b=connectorMotion(r,.7),c=connectorMotion(r,.85);
+ assert.equal(a.angle,Math.PI/2);assert.equal(b.angle,Math.PI/2);assert.equal(b.offset[2],0);assert.ok(Math.abs(c.angle-Math.PI/4)<1e-8);assert.equal(c.offset[2],0);
+});
+for(const count of [2,4])test('motion mixed axial '+count,()=>{
+ const r=generate(prism(-20,0,true),prism(0,20,true),0,{type:'mixed',count,profiles:['round','square','hex','taper'].slice(0,count).map((type,i)=>({type,radius:2,depth:3+i}))});
+ const q=connectorMotion(r,0);assert.equal(q.offset[2],-(r.depth+5));assert.equal(q.angle,0);
+});
+for(const progress of [-1,1.1,NaN,Infinity])test('motion rejects progress '+progress,()=>assert.throws(()=>connectorMotion({type:'round',center:[0,0,0],depth:4,gap:.25},progress)));
+for(const change of [{type:'bad'},{depth:0},{gap:0},{center:[0,0]},{type:'thread'},{type:'bayonet'},{type:'t_slot_slide'}])test('motion rejects data '+JSON.stringify(change),()=>assert.throws(()=>connectorMotion({type:'round',center:[0,0,0],depth:4,gap:.25,...change},.5)));
