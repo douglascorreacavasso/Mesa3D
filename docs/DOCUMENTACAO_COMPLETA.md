@@ -2,6 +2,18 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Incremento experimental — conectores de montagem (11/12/2026)
+
+**Acesso:** Preparar → selecione o modelo → Cortar → conserve as duas partes → **Cortar + conectores**. Escolha pino circular, quadrado, hexagonal ou cônico guiado, ajuste diâmetro circunscrito/profundidade (0 = proposta automática), folga por face e parede mínima. Calcule e verifique. Só depois de passar na auditoria, aplique. O par é marcado Jn-A (macho inferior) e Jn-B (fêmea superior). Ctrl+Z desfaz o corte e retorna ao original. O corte comum permanece disponível.
+
+O motor recria as tampas no plano XY com triangulação de anel, acrescenta o pino ao sólido inferior e cria a cavidade no superior. Não são meros objetos sobrepostos: as faces fazem parte das malhas enviadas ao fatiador existente. A auditoria verifica arestas incidentes, orientação, volume positivo, seção convexa e margem conservadora contra faces próximas; não é uma certificação de ausência de toda autointerseção nem resistência mecânica. A folga inicial de 0,25 mm por face é ajustável, não uma garantia dimensional. Ajuste orientação, suportes e parâmetros; faça uma amostra com o material e máquina antes de imprimir objetos completos.
+
+Limites desta entrega: um conector centrado por corte horizontal; seção simples convexa sem furos, até 200 mil faces por metade e 4096 vértices de contorno; cortes sucessivos são manuais; não existe ainda grafo persistente de montagem, edição posterior de faces já separadas, clique removível/permanente, encaixe deslizante lateral, múltiplos conectores por face, nem simulação de flexão. Não utilizar como união estrutural ou de segurança sem ensaio físico. O motor do fatiador e as restrições de exportação experimental anteriores não foram alterados.
+
+Validação: 24 combinações de perfis/folga/subdivisão, 12 cortes de prismas com a rotina real de recorte (tampas antigas omitidas no teste) e 4 rejeições; executados no ambiente JavaScript desta revisão. Regressão reproduzível: `node --test PROGRAMA/web/connectors-core.test.mjs`. A interface foi verificada por análise sintática; não foi aberta em navegador nem homologada em impressora. Os binários e instaladores publicados anteriormente não foram recompilados.
+
+---
+
 ## Alterações da 3.2C.2
 
 A janela WebView2 é a tentativa padrão no Windows. Se falhar, o programa pergunta antes de iniciar Edge em modo aplicativo, com perfil exclusivo, extensões e sincronização desativadas. O atalho navegador é uma escolha explícita. Nenhuma extensão pessoal é removida. A trava Windows evita duas instâncias do host nativo iniciadas pelo mesmo usuário; o Edge alternativo tem gerenciamento próprio. Para diagnóstico, consulte `%LOCALAPPDATA%/Mesa3D/mesa3d-desktop.log` e `mesa3d-inicializacao.log`. Não se confirmou a origem exata da página AdBlock observada.
