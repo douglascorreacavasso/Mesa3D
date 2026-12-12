@@ -11,6 +11,7 @@ import * as CF from './config.js';
 import * as RI from './regioes-ui.js';
 import {fitFactor,nextIndex,zoomDistance,referenceFactor,scaleAssembly} from './manip-core.mjs';
 import {openRepair} from './mesh-repair-ui.mjs';
+import {generateConnectors} from './connectors-core.mjs';
 
 const SIM_MARK = "; MESA3D_SIMULACAO_NAO_IMPRIMIR";
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -443,7 +444,7 @@ const PAINEIS = {
       <div class="linha">Altura <input type="range" id="gzCorteZ" min="0.2" max="${fmt(alt, 2).replace(',', '.')}" step="0.1" value="${fmt(alt / 2, 2).replace(',', '.')}"><input type="number" id="gzCorteN" step="0.1" value="${(alt / 2).toFixed(2)}"> mm</div>
       <label class="chk"><input type="checkbox" id="gzCima" checked> manter a parte de cima</label><br><label class="chk"><input type="checkbox" id="gzBaixo" checked> manter a parte de baixo</label><br>
       <label class="chk"><input type="checkbox" id="gzVirar" checked> virar a parte de cima (o corte deita na mesa)</label>
-      <div class="linha"><button class="bt-pequeno" id="gzCortar" style="border-color:var(--laranja)">Cortar</button></div>`;
+      <div class="linha"><button class="bt-pequeno" id="gzCortar" style="border-color:var(--laranja)">Cortar</button><button class="bt-pequeno" id="gzConectores" style="border-color:#38ff9c">Cortar + conectores</button></div><p>Encaixes macho/fêmea experimentais: conserve as duas partes e escolha o modelo antes de confirmar o corte.</p>`;
   },
   medir: () => `<h5>Medir e a régua</h5><p>Clique em dois pontos (na peça ou na mesa). A régua mostra a distância e quanto anda em X, Y e Z.</p><div id="gzMedida"><p>Primeiro ponto: clique.</p></div>
       <p>Tem a peça de verdade na mão? Meça com a régua de verdade o mesmo trecho e escreva aqui: a peça fica exatamente desse tamanho.</p>
@@ -470,7 +471,8 @@ function ligarPainel() {
     const r = $('#gzCorteZ'), n = $('#gzCorteN');
     r.oninput = () => { n.value = (+r.value).toFixed(2); planoCorte(); };
     n.onchange = () => { r.value = n.value; planoCorte(); };
-    $('#gzCortar').onclick = cortar;
+    $('#gzCortar').onclick = () => cortar();
+    $('#gzConectores').onclick = abrirConectoresCorte;
     planoCorte();
   }
   if (g === 'medir') $('#gzAplicaReal').onclick = aplicarMedidaReal;
@@ -598,28 +600,70 @@ function planoCorte() {
   planoMostrado.position.set(c.x, c.y, +inp.value);
   grupoGizmo.add(planoMostrado); pedir();
 }
-function cortar() {
+function abrirConectoresCorte() {
+  const m=S.sel3d;
+  if(!m)return aviso('Escolha o objeto para cortar.',true);
+  if(!$('#gzCima').checked||!$('#gzBaixo').checked)return aviso('Conserve as duas partes para gerar um par de conectores.',true);
+  const z=+$('#gzCorteN').value,b=caixaMundo(m);
+  if(!(z>b.min.z+.05&&z<b.max.z-.05))return aviso('Escolha uma altura dentro da peça.',true);
+  const c=janela('Conectores macho e fêmea — experimental',`
+    <p>O corte cria uma parte inferior A (macho) e uma superior B (fêmea), com o mesmo eixo e medidas correspondentes. Pode repetir em outras seções.</p>
+    <label>Modelo <select id="cxTipo"><option value="round">Pino circular</option><option value="square">Pino quadrado antirrotação</option><option value="hex">Pino hexagonal antirrotação</option><option value="taper">Pino cônico guiado</option></select></label><br>
+    <label>Diâmetro circunscrito (mm; 0 = automático) <input id="cxDiam" type="number" min="0" max="1000" value="0" step=".1"></label><br>
+    <label>Profundidade (mm; 0 = automática) <input id="cxProf" type="number" min="0" max="1000" value="0" step=".1"></label><br>
+    <label>Folga por face (mm) <input id="cxFolga" type="number" min=".05" max="1" value=".25" step=".05"></label><br>
+    <label>Parede mínima de projeto (mm) <input id="cxParede" type="number" min="1" max="100" value="1.6" step=".1"></label>
+    <p class="nota">Somente seções convexas, fechadas, sem furos, nesta versão. A folga é inicial e deve ser calibrada com o material e a impressora. Não há trava de clique ou garantia de resistência. Revise a orientação e suportes antes de imprimir.</p>
+    <p id="cxResult" role="status"></p><div class="botoes"><button id="cxCheck">Calcular e verificar</button><button id="cxApply" class="principal" disabled>Aplicar corte com encaixes</button></div>`);
+  const get=id=>c.querySelector('#'+id),status=get('cxResult'),apply=get('cxApply');
+  let prepared=null;
+  const calculate=()=>{
+    prepared=null;apply.disabled=true;
+    try{
+      if(S.sel3d!==m||!todosMeshes().includes(m))throw Error('Seleção alterada; abra a ferramenta novamente.');
+      const values=['cxDiam','cxProf','cxFolga','cxParede'].map(id=>{const el=get(id);if(el.value.trim()===''||!el.checkValidity())throw Error('Revise os valores do conector.');return Number(el.value);});
+      const [diam,depth,gap,wall]=values;
+      const tri=MA.triangulosNoMundo(m), raw=MA.cortarZ(tri,z);
+      const result=generateConnectors(raw.baixo,raw.cima,z,{type:get('cxTipo').value,radius:diam/2,depth,gap,wall});
+      const low=MA.soldar(result.baixo),high=MA.soldar(result.cima);
+      for(const g of [low,high]){const i=MA.info(g);if(i.abertas||i.demais||i.partes!==1||!(i.volume>0))throw Error('A malha indexada não passou na auditoria; nada alterado.');}
+      prepared={m,z,result,low,high,virar:$('#gzVirar').checked};
+      status.textContent='Malhas fechadas. Diâmetro circunscrito '+fmt(2*result.radius)+' mm · profundidade '+fmt(result.depth)+' mm · folga '+fmt(result.gap)+' mm. Confira o encaixe físico com uma amostra.';
+      apply.disabled=false;
+    }catch(e){status.textContent=e.message;}
+  };
+  c.querySelectorAll('input,select').forEach(el=>el.addEventListener('input',()=>{prepared=null;apply.disabled=true;status.textContent='Recalcule após alterar os parâmetros.';}));
+  get('cxCheck').onclick=calculate;
+  apply.onclick=()=>{if(!prepared)return;try{if(S.sel3d!==m||!todosMeshes().includes(m))throw Error('Seleção alterada.');cortar(prepared);fecharJanela();}catch(e){status.textContent=e.message;}};
+  calculate();
+}
+function cortar(conector=null) {
   const m = S.sel3d; if (!m) return aviso('Escolha o objeto para cortar.');
-  const z = +$('#gzCorteN').value, b = caixaMundo(m);
+  const z = conector?conector.z:+$('#gzCorteN').value, b = caixaMundo(m);
   if (!(z > b.min.z + 0.05 && z < b.max.z - 0.05)) return aviso('A altura do corte tem de ficar dentro da peça.', true);
-  const tri = MA.triangulosNoMundo(m), r = MA.cortarZ(tri, z);
+  const r = conector?conector.result:MA.cortarZ(MA.triangulosNoMundo(m), z);
+  const o = m.userData.obj, novos = [], pair='J'+S.proxId;
   guardar();
-  const o = m.userData.obj, novos = [];
-  const fazer = (arr, nome, virar) => {
+  const fazer = (arr, nome, virar, verified=null) => {
     if (!arr.length) return;
-    const g = MA.soldar(arr); g.computeBoundingBox(); const c = new THREE.Vector3(); g.boundingBox.getCenter(c);
+    const g = verified||MA.soldar(arr); g.computeBoundingBox(); const c = new THREE.Vector3(); g.boundingBox.getCenter(c);
     const nr = adicionarObjeto(g, nome, c);
     nr.m.position.copy(c);
     if (virar) nr.m.rotation.x = Math.PI;
     assentar(nr.m); novos.push(nr.m);
   };
-  if ($('#gzCima').checked) fazer(r.cima, o.nome + ' (cima)', $('#gzVirar').checked);
-  if ($('#gzBaixo').checked) fazer(r.baixo, o.nome + ' (baixo)', false);
+  if (conector) {
+    fazer(r.baixo,o.nome+' · '+pair+'-A macho',false,conector.low);
+    fazer(r.cima,o.nome+' · '+pair+'-B fêmea',conector.virar,conector.high);
+  } else {
+    if ($('#gzCima').checked) fazer(r.cima, o.nome + ' (cima)', $('#gzVirar').checked);
+    if ($('#gzBaixo').checked) fazer(r.baixo, o.nome + ' (baixo)', false);
+  }
   if (o.inst.length > 1) { o.inst = o.inst.filter(x => x !== m); grupoObjetos.remove(m); } else removerObjeto(o);
   S.sel3d = null;
   arranjar(false);
   escolherGizmo('cortar');
-  aviso(`Cortado em ${fmt(z, 2)} mm: ${novos.length} objeto(s) novo(s).`);
+  aviso(conector?'Par '+pair+' criado com geometria real. Revise orientação e folga; Ctrl+Z desfaz.':`Cortado em ${fmt(z, 2)} mm: ${novos.length} objeto(s) novo(s).`);
 }
 
 // medir e régua
@@ -1301,7 +1345,7 @@ function registrarTour() {
     { alvo: '#blocoPerfis', titulo: '1. Os perfis da sua BLU-3', texto: 'Já vêm escolhidos os perfis do PrusaSlicer que foram testados na sua impressora (extrusora direta, 0,20 mm QUALITY, PLA). Suportes, preenchimento e aba mudam aqui mesmo.', antes: prep },
     { alvo: '#barraTopo', titulo: '2. Ponha a peça na mesa', texto: 'O primeiro botão (Adicionar) abre STL, OBJ ou 3MF. Também dá para arrastar o arquivo para a mesa. Ao lado: deletar, arranjar, copiar e colar, instâncias, dividir em objetos, desfazer.', antes: prep },
     { alvo: '#btExtras', titulo: 'Ou use uma peça de teste', texto: 'Em “Extras da BLU-3” > “Peças de teste” estão as 8 peças da pasta de testes da sua impressora, um clique cada.', antes: prep },
-    { alvo: '#barraGizmos', titulo: '3. Ajuste a peça', texto: 'Mover, escala, rotacionar, colocar em uma face (deita a face clicada na mesa), cortar numa altura, e a régua: mede dois pontos e deixa a peça do tamanho da peça de verdade.', antes: prep },
+    { alvo: '#barraGizmos', titulo: '3. Ajuste a peça', texto: 'Mover, escala, rotacionar, colocar em uma face (deita a face clicada na mesa), cortar numa altura (ou gerar encaixes macho/fêmea experimentais com Cortar + conectores), e a régua: mede dois pontos e deixa a peça do tamanho da peça de verdade.', antes: prep },
     { alvo: '#blocoObjetos', titulo: 'Lista de objetos', texto: 'Cada peça da mesa. Clique para escolher, duas vezes para renomear. Peça fora da mesa fica vermelha.', antes: prep },
     { alvo: '#btFatiar', titulo: '4. Fatiar agora', texto: 'Fatia com o nosso fatiador e abre a Visualização sozinho.', antes: prep },
     { alvo: '#legenda', titulo: '5. Visualização', texto: 'A legenda mostra cada tipo de linha com o tempo e a porcentagem (clique num tipo para esconder). Troque “Tipo de recurso” por altura, velocidade, ventoinha, temperatura...', antes: () => trocarAba('visualizar'), semAlvo: 'A legenda aparece depois de fatiar.' },
