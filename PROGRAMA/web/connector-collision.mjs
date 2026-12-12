@@ -1,5 +1,6 @@
 // Sampled rigid surface-intersection screening, not continuous collision detection.
 import {connectorMotion} from './connector-motion.mjs';
+import {assemblyReport,validAssembly,transformLinkTrajectory} from './assembly-core.mjs';
 const sub=(a,b)=>a.map((v,i)=>v-b[i]),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const box=ps=>{const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];for(const p of ps)for(let i=0;i<3;i++){lo[i]=Math.min(lo[i],p[i]);hi[i]=Math.max(hi[i],p[i]);}return {lo,hi};};
@@ -132,4 +133,74 @@ export function screenAssemblyGroups(result,moving,fixed,{samples=41,tolerance=1
  }
  const findings=pairs.flatMap(p=>[['crossing',p.firstCrossing],['containment',p.firstContainment]].filter(([,t])=>t!==null).map(([type,progress])=>({moving:p.moving,fixed:p.fixed,type,progress}))).sort((a,b)=>a.progress-b.progress);
  return {pairs,findings,checks,complete:pairs.every(p=>p.complete),completed:pairs.filter(p=>p.complete).length,requested:count,indeterminate:pairs.some(p=>p.skipped||p.indeterminate>0)};
+}
+
+// Geometry screening for existing structural alternatives, using saved local trajectory records.
+// For female-moving insertion, apply the male motion to the obstacle instead (relative equivalence).
+export function screenAssemblySequences(rows,alternatives,{samples=21,budget=2000000,tolerance=1e-4}={}){
+ if(!Array.isArray(rows)||!rows.length||rows.length>32||!Array.isArray(alternatives)||!alternatives.length||alternatives.length>10||!Number.isInteger(samples)||samples<2||samples>201||!Number.isInteger(budget)||budget<1||budget>2000000||!Number.isFinite(tolerance)||tolerance<1e-7||tolerance>.01)throw Error('Configuração de análise da sequência inválida.');
+ const groups=assemblyReport(rows),byId=new Map();let total=0;
+ if(groups.length!==1||groups[0].parts.length!==rows.length)throw Error('Selecione um único grupo de montagem.');
+ for(const p of rows){
+  const a=validAssembly(p.assembly),buf=p.mesh;
+  if(byId.has(a.part)||!buf||!buf.length||buf.length%9||buf.length>180000||!buf.every(Number.isFinite))throw Error('Peça duplicada ou malha inválida: '+a.part);
+  total+=buf.length/9;
+  byId.set(a.part,{a,buf,eligible:p.eligible!==false&&(p.copies??1)===1});
+ }
+ if(total>200000)throw Error('Máximo de 200 mil triângulos na sequência.');
+ const group=groups[0],count=rows.length;
+ for(const a of alternatives)if(!Array.isArray(a.order)||a.order.length!==count||new Set(a.order).size!==count||a.order.some(p=>!byId.has(p)))throw Error('Ordem de montagem inválida.');
+ const comparisons=alternatives.length*count*(count-1)/2,quota=comparisons?Math.floor(budget/comparisons):budget;
+ const same=(a,b,e)=>a.every((v,i)=>Math.abs(v-b[i])<=e);
+ const common=(a,b)=>a.joint===b.joint&&a.type===b.type&&same(a.pivot,b.pivot,1e-4)&&a.axes.every((v,i)=>same(v,b.axes[i],1e-5))&&['depth','gap','radius'].every(k=>Math.abs(a[k]-b[k])<=1e-6)&&JSON.stringify(a.slide)===JSON.stringify(b.slide)&&JSON.stringify(a.thread)===JSON.stringify(b.thread)&&JSON.stringify(a.bayonet)===JSON.stringify(b.bayonet);
+ function inFrame(p,t){
+  const m=p.a.matrix,buf=p.buf,out=new Float64Array(buf.length);
+  for(let i=0;i<buf.length;i+=3){const x=buf[i],y=buf[i+1],z=buf[i+2],v=[0,1,2].map(j=>m[j]*x+m[4+j]*y+m[8+j]*z+m[12+j]-t.pivot[j]);out.set(t.axes.map(a=>dot(a,v)),i);}
+  return out;
+ }
+ let checks=0;
+ const reports=alternatives.map((a,index)=>{
+  const placed=[],steps=[];
+  for(const part of a.order){
+   const current=byId.get(part),links=group.links.filter(l=>l.ends.some(e=>e.part===part)&&l.ends.some(e=>placed.includes(e.part))),step={part,status:'base',reason:null,pairs:[],checks:0};
+   if(placed.length){
+    step.status='inconclusive';
+    const ends=links.map(l=>l.ends.find(e=>e.part===part));
+    if(!current.eligible||placed.some(p=>!byId.get(p).eligible))step.reason='copies-or-scale';
+    else if(!links.length||links.some(l=>!l.complete||l.trajectoryStatus!=='recorded'))step.reason='missing-trajectory';
+    else if(!quota)step.reason='budget';
+    else {
+     let records;
+     try{records=ends.map(e=>transformLinkTrajectory(e.trajectory,e.type,current.a.matrix));}
+     catch(e){step.reason='invalid-frame';}
+     if(records){
+      const t=records[0],side=ends[0].side;
+      if(ends.some(e=>e.side!==side)||records.some(q=>!common(t,q)))step.reason='multiple-motions';
+      else {
+       const active=inFrame(current,t),motion={...t,center:[0,0,0]};
+       for(const other of placed){
+        const fixed=inFrame(byId.get(other),t),q=screenAssemblyPath({...motion,baixo:side==='male'?active:fixed,cima:side==='male'?fixed:active},{samples,tolerance,budget:quota});
+        const intended=links.some(l=>l.ends.some(e=>e.part===other));
+        const earlyContact=q.frames.some(f=>f.status==='contact'&&(f.progress<1||!intended));
+        checks+=q.checks;step.checks+=q.checks;
+        step.pairs.push({other,intended,complete:q.complete,positions:q.frames.length,requested:q.requested,firstCrossing:q.firstCrossing,firstContainment:q.firstContainment,earlyContact,indeterminate:q.indeterminate});
+       }
+       const pairs=step.pairs;
+       if(pairs.some(p=>p.firstCrossing!==null||p.firstContainment!==null)){step.status='interference';step.reason='sampled-interference';}
+       else if(pairs.some(p=>!p.complete||p.indeterminate)){step.reason='incomplete-screening';}
+       else if(t.type.startsWith('snap_')||pairs.some(p=>p.earlyContact)){step.status='review';step.reason='contact-or-elasticity';}
+       else{step.status='sampled-clear';step.reason=null;}
+       step.joint=t.joint;step.side=side;
+      }
+     }
+    }
+   }
+   steps.push(step);placed.push(part);
+  }
+  const counts={interference:0,inconclusive:0,review:0,'sampled-clear':0};
+  for(const s of steps)if(s.status!=='base')counts[s.status]++;
+  return {index,order:a.order.slice(),steps,counts,geometricValidated:false};
+ });
+ const ranking=reports.slice().sort((a,b)=>a.counts.interference-b.counts.interference||a.counts.inconclusive-b.counts.inconclusive||a.counts.review-b.counts.review||a.index-b.index).map(p=>p.index);
+ return {reports,ranking,checks,samples,quota,geometricValidated:false};
 }
