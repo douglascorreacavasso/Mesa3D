@@ -139,3 +139,7 @@ Prévia cinemática dos onze modelos e perfis mistos, com reprodução, pausa e 
 ## Incremento — reconhecimento aprimorado de faces inclinadas
 
 A busca prioriza direções opostas com áreas semelhantes nas duas peças, favorecendo faces menores correspondentes. Seleção explícita e modo manual preservados. Sete novos cenários com 28 gerações de encaixes básicos; 969 casos aprovados em JavaScript adaptado. Corrigido zero assinado na trajetória da baioneta. Navegador, impressão e instaladores ainda não homologados. Veja o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — triagem de superfícies durante a montagem
+
+Na prévia calculada, **Verificar superfícies na trajetória** avalia posições amostradas das duas malhas e informa possíveis cruzamentos e contatos, inclusive análise incompleta por limite de processamento. Não é detecção contínua nem prova de ausência de colisão. 994 casos aprovados em JavaScript adaptado, incluindo 25 novos testes. Roscas podem exceder o orçamento; navegador, impressão e instaladores não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
