@@ -1,6 +1,7 @@
 """Guarded Cartesian Marlin setup and durable host acknowledgments; no automatic resume."""
 import hashlib, json, math, re, sqlite3, time, uuid
 from pathlib import Path
+from contextlib import contextmanager
 
 def checked_dimensions(value):
     if not isinstance(value, (list,tuple)) or len(value)!=3 or any(isinstance(x,bool) or not isinstance(x,(int,float)) or not math.isfinite(x) or not 20<=x<=2000 for x in value):
@@ -15,7 +16,7 @@ def ack(conn, cmd, timeout=8):
 
 def setup_action(conn, data):
     state=conn.situacao()
-    if not state.get("conectado") or state.get("imprimindo"):
+    if not state.get("conectado") or state.get("imprimindo") or (getattr(conn,"trab",None) and conn.trab.is_alive()):
         raise ValueError("Conecte uma impressora ociosa; não execute testes durante impressão.")
     if data.get("porta") != state.get("info",{}).get("porta"):
         raise ValueError("A conexão mudou; confirme novamente.")
@@ -69,10 +70,14 @@ class PrintJournal:
         Path(self.path).parent.mkdir(parents=True,exist_ok=True)
         with self.db() as db:
             db.execute("CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, created REAL, updated REAL, name TEXT, printer TEXT, sha256 TEXT, gcode TEXT, total INTEGER, acked INTEGER, status TEXT)")
+    @contextmanager
     def db(self):
         db=sqlite3.connect(self.path,timeout=5)
-        db.execute("PRAGMA synchronous=FULL")
-        return db
+        try:
+            db.execute("PRAGMA synchronous=FULL")
+            with db: yield db
+        finally:
+            db.close()
     def start(self,text,name,printer,total):
         if not isinstance(text,str) or not text or len(text)>20_000_000:raise ValueError("Arquivo excede limite de diário de recuperação (20 milhões de caracteres).")
         ident=uuid.uuid4().hex;now=time.time()
@@ -85,7 +90,7 @@ class PrintJournal:
             db.execute("UPDATE jobs SET acked=MAX(acked,MIN(?,total)),status=?,updated=? WHERE id=?",(acked,status,time.time(),ident))
     def latest(self):
         with self.db() as db:
-            row=db.execute("SELECT id,name,printer,sha256,total,acked,status,updated FROM jobs WHERE status!='sent' ORDER BY created DESC LIMIT 1").fetchone()
+            row=db.execute("SELECT id,name,printer,sha256,total,acked,status,updated FROM jobs ORDER BY created DESC LIMIT 1").fetchone()
         if not row:return {"checkpoint":None}
         ident,name,printer,digest,total,acked,status,updated=row
         return {"checkpoint":{"id":ident,"nome":name,"impressora":json.loads(printer),"sha256":digest,"total":total,"confirmadas":acked,"estado":status,"atualizado":updated,"posicao_fisica_confirmada":False}}
