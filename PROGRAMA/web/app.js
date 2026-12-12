@@ -12,6 +12,7 @@ import * as RI from './regioes-ui.js';
 import {fitFactor,nextIndex,zoomDistance,referenceFactor,scaleAssembly} from './manip-core.mjs';
 import {openRepair} from './mesh-repair-ui.mjs';
 import {generateConnectors,connectExistingParts,connectorSectionOutline,matchConnectorFaces} from './connectors-core.mjs';
+import {screenAssemblyPath} from './connector-collision.mjs';
 import {mountConnectorPreview} from './connector-preview-ui.mjs';
 import {connectorFrame,extremePlane,suggestConnectorFaces} from './connector-plane.mjs';
 import {validAssembly,classifyLink,assemblyReport,planGroupJoin,protectJoinFace} from './assembly-core.mjs';
@@ -728,16 +729,17 @@ function abrirConectoresCorte(mode=null) {
     <p class="nota">No modo Manual X/Y, clique na face ou arraste um centro. Círculos mostram a envoltória aproximada; a validação final é feita pelo motor. Verde: cálculo válido. Âmbar: pontos ainda não verificados.</p>
     <svg id="cxFace" viewBox="0 0 480 260" aria-label="Contorno real da face e centros dos conectores" style="width:100%;max-height:260px;display:block;background:#0b2030;touch-action:none;border:1px solid #285469;border-radius:8px"></svg>
     <h4>Prévia 3D antes de aplicar</h4><div style="height:240px;min-width:0;background:#0b2030"><canvas id="cxMesh" aria-label="Prévia das duas malhas calculadas" style="width:100%;height:100%;display:block"></canvas></div>
-    <label>Visualização <select id="cxMotionMode" disabled><option value="explode">Vista explodida</option><option value="path">Trajetória nominal de montagem</option></select></label><br><label>Separação / progresso <input id="cxSeparation" type="range" min="0" max="100" step="1" value="60" title="Na trajetória, 0 = início e 100 = posição final; na vista explodida, separação visual"></label> <button type="button" id="cxMotionPlay" disabled>Reproduzir trajetória</button> <button type="button" id="cxFitPreview">Enquadrar</button><p id="cxMotionStatus" class="nota" role="status"></p><p id="cxPreviewNote" class="nota" role="status"></p>
+    <label>Visualização <select id="cxMotionMode" disabled><option value="explode">Vista explodida</option><option value="path">Trajetória nominal de montagem</option></select></label><br><label>Separação / progresso <input id="cxSeparation" type="range" min="0" max="100" step="1" value="60" title="Na trajetória, 0 = início e 100 = posição final; na vista explodida, separação visual"></label> <button type="button" id="cxMotionPlay" disabled>Reproduzir trajetória</button> <button type="button" id="cxFitPreview">Enquadrar</button><p id="cxMotionStatus" class="nota" role="status"></p><p id="cxPreviewNote" class="nota" role="status"></p><button type="button" id="cxCollision" disabled>Verificar superfícies na trajetória</button><p id="cxCollisionStatus" class="nota" role="status"></p>
     <p id="cxResult" role="status"></p><div class="botoes"><button id="cxCheck">Calcular e verificar</button><button id="cxApply" class="principal" disabled>${pair?'Aplicar nas duas peças':'Aplicar corte com encaixes'}</button></div>`,()=>preview?.dispose());
   const get=id=>c.querySelector('#'+id),status=get('cxResult'),apply=get('cxApply');
-  let prepared=null,lastAuto=null,lastRadius=0,lastRadii=[];
+  let prepared=null,lastAuto=null,lastRadius=0,lastRadii=[],collisionResult=null;
+  function resetCollision(){collisionResult=null;get('cxCollision').disabled=true;get('cxCollisionStatus').textContent='';}
   const getManualPoints=()=>Array.from({length:Number(get('cxCount').value)},(_,i)=>{const els=['X','Y'].map(axis=>get('cx'+axis+i));return els.every(e=>e.value.trim()&&e.checkValidity())?els.map(e=>Number(e.value)):null;});
   function refreshMarkers(){const manual=get('cxPlacement').value==='manual',type=get('cxTipo').value,count=Number(get('cxCount').value),auto=lastAuto?.type===type&&lastAuto?.count===count?lastAuto.points:[];const points=type.endsWith('_slide')?[]:manual?getManualPoints():auto;const radius=type==='mixed'?Array.from({length:count},(_,i)=>Number(get('cxMixDiam'+i).value)/2||lastRadii[i]||0):Number(get('cxDiam').value)/2||lastRadius;preview?.setMarkers(points,radius,manual&&!type.endsWith('_slide'),false);}
-  function invalidatePreview(message='Recalcule após alterar os parâmetros.'){prepared=null;apply.disabled=true;status.textContent=message;preview?.invalidate();refreshMarkers();}
+  function invalidatePreview(message='Recalcule após alterar os parâmetros.'){prepared=null;apply.disabled=true;resetCollision();status.textContent=message;preview?.invalidate();refreshMarkers();}
   preview=mountConnectorPreview(c,{onMove:(i,p)=>{if(get('cxPlacement').value!=='manual'||i>=Number(get('cxCount').value))return;get('cxActivePoint').value=String(i);get('cxX'+i).value=String(p[0]);get('cxY'+i).value=String(p[1]);invalidatePreview('Posição alterada. Calcule e verifique antes de aplicar.');}});
   const calculate=()=>{
-    prepared=null;apply.disabled=true;preview.invalidate();refreshMarkers();
+    prepared=null;apply.disabled=true;resetCollision();preview.invalidate();refreshMarkers();
     try{
       if(pair)existingMeshesOK(pair);else if(S.sel3d!==m||!todosMeshes().includes(m))throw Error('Seleção alterada; abra a ferramenta novamente.');
       const values=['cxDiam','cxProf','cxFolga','cxParede'].map(id=>{const el=get(id);if(el.value.trim()===''||!el.checkValidity())throw Error('Revise os valores do conector.');return Number(el.value);});
@@ -774,7 +776,7 @@ function abrirConectoresCorte(mode=null) {
       if(result.concave)status.textContent+=' · Seção côncava: '+result.regions+' regiões convexas; '+(result.count??1)+' conector(es) em regiões verificadas.';
       lastRadius=result.radius;lastRadii=(result.connectors??[result]).map(t=>t.radius);const points=result.origin?(result.connectors??[result]).map(t=>t.center.slice(0,2).map((v,j)=>v-result.origin[j])):[];
       if(inclined)status.textContent+=' · Plano local: inclinação '+fmt(tilt)+'°, azimute '+fmt(azimuth)+'°.'+(!pair?' Inversão automática da metade B desativada; ajuste a orientação de impressão após aplicar.':'');
-      preview.setMarkers(points,lastRadii,manual,true);preview.showMeshes(previewLow,previewHigh,result);apply.disabled=false;
+      preview.setMarkers(points,lastRadii,manual,true);preview.showMeshes(previewLow,previewHigh,result);collisionResult=result;get('cxCollision').disabled=false;apply.disabled=false;
     }catch(e){prepared=null;apply.disabled=true;preview.invalidate();refreshMarkers();status.textContent=e.message;}
   };
   c.querySelectorAll('input,select').forEach(el=>{if(!['cxSeparation','cxActivePoint','cxMotionMode'].includes(el.id))el.addEventListener('input',()=>invalidatePreview());});
@@ -784,6 +786,7 @@ function abrirConectoresCorte(mode=null) {
     get('cxDetectFaces').onclick=()=>{invalidatePreview('Escolha uma face sugerida ou mantenha os ângulos manuais.');select.replaceChildren();select.disabled=true;candidates=[];try{existingMeshesOK(pair);candidates=suggestConnectorFaces(MA.triangulosNoMundo(pair.low),MA.triangulosNoMundo(pair.high),matchConnectorFaces);const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent=candidates.length?'Selecione a face desejada':'Nenhuma face compatível encontrada';select.append(placeholder);for(const [i,f] of candidates.entries()){const opt=document.createElement('option');opt.value=String(i);opt.textContent='Incl. '+fmt(f.tilt)+'° · az. '+fmt(f.azimuth)+'° · '+fmt(f.area,1)+' mm² · '+f.holes+' furo(s)';select.append(opt);}select.disabled=!candidates.length;notice.textContent=candidates.length?candidates.length+' sugestão(ões). Confira a orientação correta; faces simétricas podem ter várias correspondências.':'Não encontrada correspondência nas direções avaliadas. Ajuste a normal manualmente.';}catch(e){notice.textContent=e.message;}};
     select.addEventListener('change',()=>{if(select.value==='')return;const f=candidates[Number(select.value)];if(!f)return;get('cxTilt').value=String(f.tilt);get('cxAzimuth').value=String(f.azimuth);invalidatePreview('Normal sugerida selecionada. Calcule e confira a prévia.');calculate();});
   }
+  get('cxCollision').onclick=()=>{if(!collisionResult)return;const notice=get('cxCollisionStatus');try{const q=screenAssemblyPath(collisionResult);notice.textContent=(q.complete?'Triagem concluída: ':'Triagem incompleta (limite de processamento): ')+q.frames.length+'/'+q.requested+' posições. '+(q.firstCrossing===null?'Nenhum cruzamento transversal detectado nas posições avaliadas.':'Possível cruzamento transversal a partir de '+fmt(q.firstCrossing*100,1)+'%.')+' '+q.contacts+' posições com possível contato; '+q.clear+' sem interseção de superfície detectada. Não verifica contenção, intervalos entre amostras, outros membros ou deformação. Não certifica montagem.';}catch(e){notice.textContent=e.message;}};
   get('cxCheck').onclick=calculate;
   apply.onclick=()=>{if(!prepared)return;try{if(pair){aplicarConectoresEntre(pair,prepared);fecharJanela();return;}if(S.sel3d!==m||!todosMeshes().includes(m))throw Error('Seleção alterada.');m.updateMatrixWorld(true);if(m.geometry!==prepared.geometry||!m.matrixWorld.equals(prepared.matrix))throw Error('A geometria ou posição mudou; recalcule o corte.');cortar(prepared);fecharJanela();}catch(e){status.textContent=e.message;}};
   calculate();
