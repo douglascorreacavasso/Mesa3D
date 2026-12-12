@@ -23,3 +23,5 @@ for(const type of ['snap_release','snap_retained'])test('persist snap '+type,()=
 for(const type of ['dovetail_slide','t_slot_slide'])test('persist rail '+type,()=>{const p=part('P1',[link('J1','male',type)]),q=part('P2',[link('J1','female',type)]);assert.equal(assemblyReport([p,q])[0].links[0].complete,true);assert.deepEqual(validAssembly(JSON.parse(JSON.stringify(p.assembly))),p.assembly);});
 
 test('persist thread profile',()=>{const p=part('P1',[link('J1','male','thread')]),q=part('P2',[link('J1','female','thread')]);assert.equal(assemblyReport([p,q])[0].links[0].complete,true);assert.deepEqual(validAssembly(JSON.parse(JSON.stringify(p.assembly))),p.assembly);});
+
+test('persist bayonet profile',()=>{const p=part('P1',[link('J1','male','bayonet')]),q=part('P2',[link('J1','female','bayonet')]);assert.equal(assemblyReport([p,q])[0].links[0].complete,true);assert.deepEqual(validAssembly(JSON.parse(JSON.stringify(p.assembly))),p.assembly);});
