@@ -2,6 +2,20 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## União de grupos de montagem — décima nona etapa experimental (12/12/2026)
+
+Em Conectar duas peças existentes, selecione duas peças independentes, uma peça e um grupo, ou duas peças de grupos diferentes. A lista identifica o grupo atual de cada objeto. Oriente as faces correspondentes, escolha os encaixes, calcule e confirme. O sistema preserva os identificadores das partes e os vínculos anteriores; transfere rigidamente os referenciais dos membros para um grupo comum. Quando A pertence a um grupo, seu referencial é mantido; caso contrário, mantém-se o referencial de B se B já pertencer a um grupo. Nenhuma posição de impressão é alterada. Apenas as duas geometrias selecionadas recebem novos encaixes; as demais peças conservam sua geometria e suas posições relativas dentro do grupo. O mapa de montagem passa a apresentar a estrutura unificada.
+
+O planejamento verifica matrizes rígidas, identificadores em conflito, limite de 128 vínculos por peça, cópias e escala 100% em todos os membros. Rejeita a interseção do plano com zonas protegidas de encaixes existentes e, na integração do aplicativo, sobreposição entre envoltórias de proteção antigas e novas. A alteração é planejada antes da confirmação, recalculada ao aplicar e precedida pelo registro de desfazer. Não fecha ciclos dentro do mesmo grupo. Não certifica colisões entre corpos completos de grupos diferentes, acessibilidade da trajetória nem resistência física.
+
+**Exercício:** use cinco segmentos independentes com faces compatíveis e comprimento suficiente para separar os encaixes e suas zonas protegidas. Conecte A–B, C–D, depois B–C e D–E. Confira os cinco membros e os quatro pares no mapa de montagem. A posição de impressão deve permanecer inalterada. Tente conectar duas peças do mesmo grupo ou invadir uma zona protegida: a operação deve ser rejeitada. A cadeia de cinco peças foi testada no planejamento de metadados, não na interface gráfica com cinco malhas completas.
+
+**Homologação parcial:** 31 novos testes: 16 combinações de referenciais e origem dos grupos, 1 vizinho com rotação relativa preservada, 1 cadeia de cinco peças, 7 rejeições e 6 verificações de zonas protegidas. Reaplicados 899 anteriores: 930 aprovados, zero falhas na bateria final executada. Ambiente JavaScript com assert equivalente ao Node; sintaxe do aplicativo conferida. Reproduzir com `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connector-preview.test.mjs`. Não testados nesta etapa: execução do DOM/Three.js, união completa de malhas na interface, undo/redo real, colisões de grupos, montagem física, fatiamento, impressão e instaladores. Não constitui homologação final.
+
+Pendências: simulação de trajetórias, colisões entre corpos, calibração, validação gráfica, internacionalização e distribuição compilada.
+
+---
+
 ## Reconhecimento de faces correspondentes — décima oitava etapa experimental (12/12/2026)
 
 Em Conectar duas peças existentes → Configurar encaixes, use Buscar faces correspondentes. O motor agrupa as normais dos triângulos de A, pondera a direção por área e avalia até 12 direções candidatas (limite de 20 mil triângulos por peça no reconhecimento). Para cada direção, verifica a correspondência das faces extremas opostas, incluindo as arestas dos contornos e a área líquida com furos. A lista mostra inclinação, azimute, área e quantidade de furos. A escolha permanece explícita, pois peças simétricas podem apresentar várias correspondências. Selecionar uma sugestão preenche os ângulos e calcula a prévia; somente Aplicar modifica as peças. O modo manual permanece disponível. A procura não gira as peças, não identifica faces internas ou arbitrárias e não resolve diferenças de tesselação. A geração e auditoria do encaixe continuam obrigatórias.
