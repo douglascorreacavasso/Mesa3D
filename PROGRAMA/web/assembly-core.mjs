@@ -68,3 +68,54 @@ export function planGroupJoin(parts,aId,bId,refA,refB,newGroup,newLinks){
 export function protectJoinFace(links,toWorld,planePoint,normal){
  for(const l of links){const p=toWorld(l.anchor),d=p.reduce((s,v,i)=>s+(v-planePoint[i])*normal[i],0);classifyLink(d,l.radius,0);}
 }
+
+// Structural sequence only: existing link records do not describe a complete rigid insertion path.
+export function planAssemblySequence(group,{base=null,before=[],maxAlternatives=3,budget=20000}={}){
+ if(!group||!Array.isArray(group.parts)||!group.parts.length||group.parts.length>32||!Array.isArray(group.links)||group.links.length>2048)throw Error('Planejador: montagem inválida ou acima de 32 peças/2048 vínculos.');
+ if(!Number.isInteger(maxAlternatives)||maxAlternatives<1||maxAlternatives>10||!Number.isInteger(budget)||budget<1||budget>100000)throw Error('Limites de planejamento inválidos.');
+ const nodes=group.parts.map(p=>p.id),known=new Set(nodes);
+ if(nodes.some(p=>!id(p))||known.size!==nodes.length||base!==null&&!known.has(base))throw Error('Identificador de peça ou base inválido.');
+ const adjacency=new Map(nodes.map(p=>[p,new Map()])),required=new Map(nodes.map(p=>[p,new Set()])),incomplete=[],linkIds=new Set();
+ for(const l of group.links){
+  if(!l||!id(l.id)||linkIds.has(l.id)||!Array.isArray(l.ends)||l.ends.some(e=>!e||!known.has(e.part)))throw Error('Vínculo inválido no mapa.');
+  linkIds.add(l.id);const [a,b]=l.ends;
+  if(!l.complete||l.ends.length!==2||a.part===b.part||a.side===b.side||!['male','female'].includes(a.side)||!['male','female'].includes(b.side)||a.type!==b.type){incomplete.push(l.id);continue;}
+  for(const [x,y] of [[a,b],[b,a]]){const row=adjacency.get(x.part);if(!row.has(y.part))row.set(y.part,[]);row.get(y.part).push({id:l.id,type:x.type,side:x.side,otherSide:y.side});}
+ }
+ if(!Array.isArray(before)||before.length>256)throw Error('Máximo de 256 precedências.');
+ for(const pair of before){if(!Array.isArray(pair)||pair.length!==2||pair[0]===pair[1]||!pair.every(p=>known.has(p)))throw Error('Precedência inválida: use dois IDs diferentes do grupo.');required.get(pair[1]).add(pair[0]);}
+ const components=[],remaining=new Set(nodes);
+ while(remaining.size){const start=remaining.values().next().value,stack=[start],component=[];remaining.delete(start);while(stack.length){const p=stack.pop();component.push(p);for(const q of adjacency.get(p).keys())if(remaining.delete(q))stack.push(q);}components.push(component.sort());}
+ const copyWarnings=group.parts.filter(p=>p.copies!==1&&p.copies!==undefined).map(p=>p.id);
+ const edgeCount=[...adjacency.values()].reduce((s,m)=>s+m.size,0)/2;
+ const out={status:'ok',alternatives:[],components,incomplete,copyWarnings,hasCycle:edgeCount>nodes.length-components.length,visited:0,limited:false,geometricValidated:false};
+ const sorted=nodes.slice().sort((a,b)=>adjacency.get(b).size-adjacency.get(a).size||a.localeCompare(b));
+ // Detect precedence cycles even if no graph-connected sequence is found.
+ const available=new Set(),pending=new Set(nodes);
+ while(pending.size){const ready=[...pending].filter(p=>[...required.get(p)].every(q=>available.has(q)));if(!ready.length){out.status='precedence-cycle';return out;}for(const p of ready){pending.delete(p);available.add(p);}}
+ if(components.length!==1){out.status='disconnected';return out;}
+ if(base!==null&&required.get(base).size){out.status='base-conflict';return out;}
+ const taken=new Set(),order=[],dead=new Set(),index=new Map(nodes.map((p,i)=>[p,i]));
+ const makeSteps=seq=>{
+  const placed=new Set();
+  return seq.map((p,i)=>{
+   const attachedTo=[...adjacency.get(p)].filter(([q])=>placed.has(q)).map(([q,links])=>({part:q,links:links.map(l=>({...l}))}));
+   placed.add(p);
+   return {number:i+1,part:p,attachedTo,multipleNeighbors:attachedTo.length>1,requiresReview:attachedTo.length>1||attachedTo.some(q=>q.links.some(l=>!['round','square','hex','taper'].includes(l.type)))};
+  });
+ };
+ function search(mask){
+  if(out.alternatives.length>=maxAlternatives||out.limited)return;
+  if(out.visited>=budget){out.limited=true;return;}out.visited++;
+  if(order.length===nodes.length){out.alternatives.push({order:order.slice(),steps:makeSteps(order)});return;}
+  if(dead.has(mask))return;
+  const ready=sorted.filter(p=>!taken.has(p)&&(!order.length?(base===null||p===base):[...adjacency.get(p).keys()].some(q=>taken.has(q)))&&[...required.get(p)].every(q=>taken.has(q)));
+  ready.sort((a,b)=>[...adjacency.get(b).keys()].filter(q=>taken.has(q)).length-[...adjacency.get(a).keys()].filter(q=>taken.has(q)).length||adjacency.get(b).size-adjacency.get(a).size||a.localeCompare(b));
+  const n=out.alternatives.length;
+  for(const p of ready){taken.add(p);order.push(p);search(mask|(1n<<BigInt(index.get(p))));order.pop();taken.delete(p);if(out.alternatives.length>=maxAlternatives||out.limited)break;}
+  if(!out.limited&&out.alternatives.length===n)dead.add(mask);
+ }
+ search(0n);
+ if(!out.alternatives.length)out.status=out.limited?'budget-exhausted':'no-connected-order';
+ return out;
+}
