@@ -2,6 +2,28 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Reaproveitamento de cálculos e orçamento adaptativo — trigésima primeira etapa experimental (12/12/2026)
+
+A comparação de sequências mantém um cache temporário de resultados completos por par orientado macho/fêmea, referencial exato e parâmetros de movimento. Como todas as alternativas utilizam as mesmas malhas de entrada, análises equivalentes podem ser reutilizadas, inclusive na inversão do lado móvel. A classificação de contato final é recalculada de acordo com os vínculos pretendidos de cada etapa. Resultados incompletos nunca são reutilizados; não há cache entre tarefas ou sessões. As malhas transformadas para cada referencial também são reaproveitadas em um cache LRU limitado a 24 MiB de buffers, não de memória total do processo.
+
+O orçamento global de operações permanece limitado a dois milhões por padrão nas triagens de grupos e sequências. A quota de cada par é recalculada pelo saldo dividido pelas comparações restantes; pares baratos, etapas não avaliáveis e resultados recuperados deixam saldo para verificações posteriores. Pares sem saldo ficam explicitamente incompletos. A distribuição ainda segue a ordem de processamento, não retorna aos primeiros pares incompletos e não garante uma distribuição ótima. A tela de comparação informa operações realmente executadas, pares e referenciais reaproveitados. O algoritmo geométrico, tolerâncias, quantidade de amostras e ressalvas de segurança permanecem.
+
+**Comparativos executados no ambiente JavaScript adaptado:**
+
+| Cenário | Antes | Depois | Resultado |
+|---|---:|---:|---|
+| Duas ordens distintas de três peças, com obstáculo | 654 operações | 474 operações | 27,5% menos operações; dois pares reaproveitados; mesma classificação relativa |
+| Mesma ordem de três peças repetida (controle de cache) | 390 operações | 195 operações | 50% menos operações; três pares reaproveitados |
+| Grupo com obstáculo distante e rosca gerada (13.326 + 13.454 triângulos), 21 amostras e orçamento global de 2 milhões | 15/21 posições da rosca com quota fixa de 1 milhão | 18/21 com redistribuição | 20% mais posições concluídas; ainda incompleto |
+
+No cenário de rosca, o par distante consumiu 21 operações. O total subiu de 1.000.021 para 2.000.000 operações, aproveitando o saldo antes ocioso. Não significa redução de tempo; a execução avaliou mais posições dentro do mesmo teto global. A redução de operações nos outros exemplos não equivale necessariamente à redução de tempo de parede ou de RAM total. Não se alterou a geometria da rosca.
+
+**Homologação parcial:** oito casos novos, incluindo reaproveitamento, direção relativa inversa, separação de referenciais, proibição de reutilização de resultados incompletos, isolamento entre tarefas, limite do cache de buffers, redistribuição e controle do orçamento. Total de 1.137 casos aprovados em JavaScript adaptado, zero falhas finais. Sintaxe do aplicativo conferida sem imports. Reproduzir com `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connector-preview.test.mjs PROGRAMA/web/connector-collision.test.mjs`. Comparativos são de operações e posições, não de tempo real. Navegador, Web Worker real, RAM total, impressão e instaladores não homologados. Paralelismo entre vários núcleos dentro da mesma tarefa permanece pendente.
+
+Pendências: distribuição por custo estimado e retomada de pares incompletos, cache das árvores BVH, teste real de memória e tempo, paralelismo limitado e homologação de distribuição. Não certifica colisões contínuas nem montagem física.
+
+---
+
 ## Triagem de colisões em trabalhador dedicado — trigésima etapa experimental (12/12/2026)
 
 As três operações de triagem (par individual, grupos completos e alternativas de sequência) agora são despachadas para um Web Worker de módulo, separado da thread da interface, reutilizando o motor geométrico existente. As malhas são copiadas pelo mecanismo de mensagens, sem transferir a propriedade dos buffers originais. O cálculo de preparação das malhas na interface continua síncrono; a geração de conectores não foi transferida nesta rodada. Não há fallback silencioso para executar a triagem pesada na interface quando o trabalhador não estiver disponível.
