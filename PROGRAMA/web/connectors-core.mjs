@@ -219,6 +219,34 @@ function connectorCore(){
   const volumes=[audit(l),audit(h)];
   return {baixo:new Float32Array(l.flat(2)),cima:new Float32Array(h.flat(2)),radius:r,depth,gap,wall,volumes,center:[...c,z],type,snap:snapInfo,thread:threadInfo,bayonet:bayonetInfo,maleProfile:thread||bayonet?null:mp,femaleProfile:thread||bayonet?null:fp,...(thread||bayonet?{protectionRadius:Math.hypot(r+(threadInfo||bayonetInfo).radialAllowance+wall,depth+gap+wall)}:{})};
  }
- return {generate,audit};
+ // Pair two independent closed meshes at their horizontal extreme faces.
+ // Return geometry in a shared reference frame, without changing the originals.
+ function existingPair(low,high,opts={}){
+  function inspect(buf,top){
+   if(!buf.length||buf.length%9||buf.length>1800000)fail('Peça inválida ou acima de 200 mil faces.');
+   let min=Infinity,max=-Infinity;const ts=[];
+   for(let i=0;i<buf.length;i+=9){
+    const t=[0,3,6].map(j=>Array.from(buf.slice(i+j,i+j+3)));
+    for(const p of t){if(p.some(v=>!Number.isFinite(v)))fail('Coordenada inválida.');min=Math.min(min,p[2]);max=Math.max(max,p[2]);}
+    ts.push(t);
+   }
+   if(max-min<.1)fail('Peça sem espessura suficiente.');
+   audit(ts);
+   const z=top?max:min,part=sides(buf,z);
+   let faceArea=0;
+   for(const t of ts)if(t.every(p=>Math.abs(p[2]-z)<E)){
+    const a=cross(...t)/2;if(top?a<=0:a>=0)fail('Face de encontro invertida ou degenerada.');faceArea+=Math.abs(a);
+   }
+   if(Math.abs(faceArea-area(part.loop))>1e-5*Math.max(1,area(part.loop)))fail('Face de encontro deve ser plana, inteira e sem furos.');
+   const center=[0,1].map(j=>(Math.min(...part.loop.map(p=>p[j]))+Math.max(...part.loop.map(p=>p[j])))/2);
+   return {z,center};
+  }
+  const a=inspect(low,true),b=inspect(high,false);
+  const shift=[a.center[0]-b.center[0],a.center[1]-b.center[1],a.z-b.z];
+  const aligned=new Float64Array(high.length);for(let i=0;i<high.length;i++)aligned[i]=high[i]+shift[i%3];
+  const result=generate(low,aligned,a.z,opts);
+  return {...result,shift,plane:a.z,existing:true};
+ }
+ return {generate,audit,existingPair};
 }
-export const {generate:generateConnectors,audit:auditConnectorMesh}=connectorCore();
+export const {generate:generateConnectors,audit:auditConnectorMesh,existingPair:connectExistingParts}=connectorCore();
