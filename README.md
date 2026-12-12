@@ -131,3 +131,7 @@ Sugestões de faces extremas correspondentes em peças existentes, com seleção
 ## Incremento — união de grupos de montagem
 
 Conecte peças independentes ou membros de grupos distintos, mantendo os vínculos anteriores e os referenciais relativos de cada grupo. A posição de impressão permanece inalterada. Fechamento de ciclos e colisões completas não são certificados. 930 verificações específicas aprovadas em JavaScript; navegador, impressão e instaladores ainda não homologados. Veja o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — trajetórias nominais de montagem
+
+Prévia cinemática dos onze modelos e perfis mistos, com reprodução, pausa e controle de progresso. Não certifica colisões nem deformação. 962 verificações específicas aprovadas em JavaScript; navegador, impressão e instaladores ainda não homologados. Veja o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
