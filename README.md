@@ -191,3 +191,7 @@ Impressora pela USB oferece inventário passivo, identificação e testes superv
 ## Incremento — reconstrução modal de recuperação
 
 A avaliação de recuperação reconstrói o estado nominal de um subconjunto linear Marlin e apresenta aproximação virtual acima da caixa das deposições anteriores. Não gera G-code de retomada nem movimenta a impressora. 1.191 casos JavaScript aprovados em ambiente adaptado; navegador, servidor, impressora física/virtual e instaladores não homologados. Consulte a [documentação consolidada](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — recuperação com obstáculos e identidade
+
+A simulação de recuperação usa envoltória assimétrica do cabeçote, até 32 obstáculos cadastrados, triagem contínua por caixas e navegação virtual de até 2 mm por passo. O relatório usa SHA-256 do original via Web Crypto. 1.209 casos JavaScript aprovados em ambiente adaptado; cálculo nativo do hash, navegador, servidor, impressora virtual/física e instaladores não homologados. Nenhum movimento físico ou G-code de retomada. Consulte a [documentação consolidada](docs/DOCUMENTACAO_COMPLETA.md).
