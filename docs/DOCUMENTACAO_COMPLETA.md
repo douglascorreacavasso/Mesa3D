@@ -2,6 +2,16 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Reconhecimento de faces correspondentes — décima oitava etapa experimental (12/12/2026)
+
+Em Conectar duas peças existentes → Configurar encaixes, use Buscar faces correspondentes. O motor agrupa as normais dos triângulos de A, pondera a direção por área e avalia até 12 direções candidatas (limite de 20 mil triângulos por peça no reconhecimento). Para cada direção, verifica a correspondência das faces extremas opostas, incluindo as arestas dos contornos e a área líquida com furos. A lista mostra inclinação, azimute, área e quantidade de furos. A escolha permanece explícita, pois peças simétricas podem apresentar várias correspondências. Selecionar uma sugestão preenche os ângulos e calcula a prévia; somente Aplicar modifica as peças. O modo manual permanece disponível. A procura não gira as peças, não identifica faces internas ou arbitrárias e não resolve diferenças de tesselação. A geração e auditoria do encaixe continuam obrigatórias.
+
+**Homologação parcial:** três configurações exploratórias de placas com quatro furos inclinadas foram inicialmente rejeitadas. A normal média ponderada por área e a tolerância dimensional de convexidade corrigiram essas rejeições sem alterar as paredes mínimas de projeto. 40 novos casos (36 combinações de quatro geometrias e nove orientações, com translação e preservação das entradas; quatro casos de alternativas, incompatibilidade e parâmetros inválidos). Reaplicados os 859 testes anteriores: 899 aprovados, zero falhas na bateria final executada em JavaScript com assert equivalente ao Node. Sintaxe do aplicativo conferida. Reproduzir com `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connector-preview.test.mjs`. Os casos de reconhecimento verificam a direção e translação sugeridas, não certificam a geração de conectores em todas as sugestões. Interface real, WebGL, fatiamento, impressão e instaladores não homologados.
+
+Pendências: ligação entre grupos existentes, simulação de trajetórias, calibração, internacionalização e distribuição compilada.
+
+---
+
 ## Planos inclinados — décima sétima etapa experimental (12/12/2026)
 
 A interface já contém os campos de inclinação e azimute da normal do plano. Nesta etapa foi verificada essa implementação existente e corrigido o motor: tolerância de convexidade proporcional às arestas e teste de interseção real entre cada triângulo candidato e a caixa de proteção, em vez de rejeitar todo triângulo cuja caixa delimitadora se sobreponha. A parede mínima e a profundidade continuam protegidas. A primeira bateria exploratória apresentou 16 rejeições em 32 combinações; após as correções, as 32 passaram com posicionamento manual central.
