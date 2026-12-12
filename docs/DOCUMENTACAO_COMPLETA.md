@@ -2,6 +2,20 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Composição mista de conectores — décima segunda etapa experimental (12/12/2026)
+
+Em Preparar → Cortar + conectores ou Conectar duas peças existentes, selecione **Composição mista — pinos axiais**. Escolha dois ou quatro conectores e configure individualmente o perfil circular, quadrado, hexagonal ou cônico, diâmetro circunscrito e profundidade (zero = proposta automática). Folga e parede mínima são comuns. Use distribuição automática ou coordenadas manuais, inclusive o editor de face por clique e arraste. Calcule e verifique antes de aplicar; o resultado lista as medidas individuais e a prévia usa as malhas geradas. Cada conexão conserva seu tipo real e a própria envoltória de proteção no mapa.
+
+O motor avalia partições convexas e associa os perfis às regiões distintas, testando até 4! atribuições por orientação e priorizando margem mínima após reservar os raios das fêmeas e a parede. As dimensões explícitas são preservadas ou rejeitadas. As automáticas são calculadas por região. A geometria final é auditada como duas peças completas, com costuras internas verificadas. A estratégia é conservadora e não garante encontrar todas as distribuições possíveis. Somente perfis de inserção axial básicos são combinados; não mistura roscas, baionetas, cliques nem trilhos, pois a montagem simultânea exigiria validação específica. Não se certifica encaixe físico simultâneo.
+
+**Exercício:** prisma 40 × 40 × 40 mm, corte a 20 mm, composição mista com quatro pinos. Escolha circular, quadrado, hexagonal e cônico; diâmetros respectivos de 3,0 / 3,2 / 3,4 / 3,6 mm e profundidades de 2,0 / 2,5 / 3,0 / 3,5 mm; folga 0,25 mm; parede 1,6 mm. Teste a distribuição automática e a manual nos centros (-10,-10), (10,-10), (10,10), (-10,10). Calcule, confira a lista e a prévia; aplique e abra o mapa. Compare a geometria com quatro pinos iguais. Ctrl+Z desfaz. Não é teste físico de resistência.
+
+**Homologação parcial:** 51 novos casos (36 combinações de quantidade, altura, posicionamento e folga; 2 casos de dimensões automáticas; 1 conexão existente transladada; 11 rejeições; 1 persistência dos tipos individuais). Reaplicados os 528 anteriores: 579 aprovados, zero falhas na bateria executada. Ambiente JavaScript com assert equivalente ao Node; análise sintática do aplicativo e módulo visual. Reproduzir: `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connector-preview.test.mjs`. Não testados: navegador real, eventos DOM, WebGL, fatiamento, impressão, montagem física, desempenho em malhas grandes e instaladores multiplataforma. A distribuição compilada anterior permanece sem este incremento.
+
+Pendências: faces arbitrárias, compatibilidade com seções complexas, conexão de grupos existentes, trajetórias, calibração, tradução integral, testes de interface e distribuição compilada. Não é homologação final.
+
+---
+
 ## Editor visual e prévia de conectores — décima primeira etapa experimental (12/12/2026)
 
 Em Preparar → Cortar + conectores ou Conectar duas peças existentes, a janela apresenta uma vista superior SVG do contorno real da seção, em proporções físicas X/Y, e uma prévia tridimensional das duas malhas calculadas. No modo Manual X/Y, escolha o ponto ativo, clique sobre a superfície ou arraste um dos centros numerados. As coordenadas são atualizadas em passos de 0,1 mm. Os campos numéricos continuam disponíveis. Os círculos são envoltórias indicativas, não a forma exata de todos os perfis. Verde representa o cálculo aprovado, âmbar representa uma edição ainda não validada. Alterações desabilitam Aplicar e invalidam a prévia anterior. Calcule novamente antes de confirmar.
