@@ -6,6 +6,7 @@ Por quê: o .venv não tem o pyserial e baixar pacote precisa do OK do doug. Est
 Usado pela Impressora 3D (achar e conversar com a impressora) e pelo OS - Olha Sonar (Arduino do radar).
 """
 import ctypes
+import hashlib
 import re
 import time
 import winreg
@@ -57,6 +58,7 @@ IMPRESSORA_PROVAVEL = {"2C99", "1D50", "0483", "1EAF", "16D0", "27B1", "1FC9", "
 def listar_portas():
     """[{porta, nome, vid, pid, fabricante, provavel}] lidos do registro do Windows (sem abrir nenhuma porta)."""
     portas = {}
+    instancias = {}
     try:
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DEVICEMAP\SERIALCOMM") as k:
             i = 0
@@ -103,8 +105,14 @@ def listar_portas():
                     amigo = ""
                 vid, pid = (m.group(1), m.group(2)) if m else ("", "")
                 p = portas[nome_porta]
+                # Registry instance is OS evidence, not a hardware serial or proof of identity.
+                digest = hashlib.sha256('\\'.join((raiz, disp, inst)).casefold().encode('utf-8')).hexdigest()
+                instancias.setdefault(nome_porta, set()).add(digest)
                 p.update(nome=amigo, vid=vid, pid=pid, fabricante=USB_CONHECIDOS.get(vid, p["fabricante"]),
                          provavel="impressora" if vid in IMPRESSORA_PROVAVEL else ("arduino" if vid in ("2341", "2A03") else ""))
+    for porta, ids in instancias.items():
+        if len(ids) == 1:
+            portas[porta]['instancia_usb_sha256'] = next(iter(ids))
     return sorted(portas.values(), key=lambda p: int(re.sub(r"\D", "", p["porta"]) or 0))
 
 
