@@ -228,6 +228,7 @@ class Conexao:
         self.trab = None
         self.job_text = ""
         self.job_test = None
+        self.journal = None
         self.estado = dict(imprimindo=False, pausado=False, linha=0, total=0, arquivo="", inicio=0, bico="", cama="", z=0.0, camada=0)
         self.trava = threading.Lock()
         self._parar = False
@@ -299,11 +300,16 @@ class Conexao:
         self.job_text, self.job_test = texto, teste
         linhas = [l.split(";")[0].strip() for l in texto.splitlines()]
         linhas = [l for l in linhas if l]
+        job_id=self.journal.start(texto,nome,dict(self.info),len(linhas)) if self.journal and not isinstance(self.porta,Virtual) else None
         self.estado.update(imprimindo=True, pausado=False, linha=0, total=len(linhas), arquivo=nome, inicio=time.time(), camada=0, z=0.0, pausa_confirmada=False, erro_envio="")
-        self.trab = threading.Thread(target=self._enviar, args=(linhas,), daemon=True)
+        self.trab = threading.Thread(target=self._enviar, args=(linhas,job_id), daemon=True)
         self.trab.start()
 
-    def _enviar(self, linhas):
+    def _enviar(self, linhas, job_id=None):
+        def checkpoint(n,status='sending'):
+            if job_id:
+                try:self.journal.progress(job_id,n,status)
+                except Exception as e:self._log('diário de recuperação: '+str(e))
         rapido = isinstance(self.porta, Virtual)
         for i, l in enumerate(linhas):
             while self.estado["pausado"] and self.estado["imprimindo"]:
@@ -327,8 +333,10 @@ class Conexao:
                 self._log("parou: %s" % e)
                 break
             self.estado["linha"] = i + 1
+            if (i+1)%25==0:checkpoint(i+1)
             if rapido:
                 time.sleep(0.004)
+        checkpoint(self.estado['linha'],'sent' if self.estado['linha']==len(linhas) else 'interrupted')
         self.estado.update(imprimindo=False, pausado=False, pausa_confirmada=False)
         self._log("fim do envio (%d de %d linhas)" % (self.estado["linha"], self.estado["total"]))
 
