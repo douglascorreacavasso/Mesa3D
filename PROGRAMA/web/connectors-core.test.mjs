@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {generateConnectors as generate,auditConnectorMesh} from './connectors-core.mjs';
+import {generateConnectors as generate,auditConnectorMesh,connectExistingParts} from './connectors-core.mjs';
 const src=readFileSync(new URL('./malha.js',import.meta.url),'utf8');
 // Exercise the production clipping routine. The connector engine discards old planar caps,
 // so the cap triangulator is deliberately stubbed; browser/Three.js integration is not tested here.
@@ -112,3 +112,21 @@ for(const opts of [{count:0},{count:3},{count:5},{count:2,type:'thread'},{count:
 test('multi explicit single preserves old mesh',()=>{
  const a=generate(prism(-15,0),prism(0,15),0,{type:'hex'}),b=generate(prism(-15,0),prism(0,15),0,{type:'hex',count:1});assert.deepEqual(Array.from(a.baixo),Array.from(b.baixo));assert.deepEqual(Array.from(a.cima),Array.from(b.cima));
 });
+
+for(const type of ['round','square','hex','taper','snap_release','snap_retained','snap_oneway','dovetail_slide','t_slot_slide','thread','bayonet'])for(const delta of [[0,0,0],[30,-18,8],[-42,60,-10]])test('existing '+type+' '+delta,()=>{
+ const a=prism(-15,0),b=prism(0,15);for(let i=0;i<b.length;i++)b[i]+=delta[i%3];
+ const before=Array.from(b),r=connectExistingParts(a,b,{type,depth:7});
+ assert.ok(r.existing);assert.equal(r.plane,0);assert.ok(r.shift.every((x,i)=>Math.abs(x+delta[i])<1e-6));assert.deepEqual(Array.from(b),before);
+ assert.ok(auditConnectorMesh(triangles(r.baixo))>24000);assert.ok(auditConnectorMesh(triangles(r.cima))<24000);
+});
+for(const type of ['round','square','hex','taper'])for(const count of [2,4])test('existing multi '+type+' '+count,()=>{
+ const a=prism(-15,0,true),b=prism(0,15,true);for(let i=0;i<b.length;i++)b[i]+=[57,23,12][i%3];
+ const r=connectExistingParts(a,b,{type,count});assert.equal(r.connectors.length,count);auditConnectorMesh(triangles(r.baixo));auditConnectorMesh(triangles(r.cima));
+});
+test('existing rejects unequal faces',()=>{const a=prism(-15,0),b=prism(0,15);for(let i=0;i<b.length;i+=3)b[i]*=.8;assert.throws(()=>connectExistingParts(a,b));});
+test('existing rejects mismatched subdivision',()=>assert.throws(()=>connectExistingParts(prism(-15,0),prism(0,15,true))));
+test('existing rejects open mesh',()=>assert.throws(()=>connectExistingParts(prism(-15,0).slice(9),prism(0,15))));
+test('existing rejects invalid coordinates',()=>{const b=prism(0,15);b[0]=NaN;assert.throws(()=>connectExistingParts(prism(-15,0),b));});
+test('existing rejects angled face',()=>{const b=prism(0,15);for(let i=0;i<b.length;i+=3)b[i+2]+=b[i]*.1;assert.throws(()=>connectExistingParts(prism(-15,0),b));});
+test('existing rejects reversed winding',()=>{const b=prism(0,15);for(let i=0;i<b.length;i+=9)for(let k=0;k<3;k++){const x=b[i+3+k];b[i+3+k]=b[i+6+k];b[i+6+k]=x;}assert.throws(()=>connectExistingParts(prism(-15,0),b));});
+test('existing rejects unsupported multiple thread',()=>assert.throws(()=>connectExistingParts(prism(-15,0),prism(0,15),{type:'thread',count:2})));
