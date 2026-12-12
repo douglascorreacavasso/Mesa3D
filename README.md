@@ -167,3 +167,7 @@ No mapa de montagem, **Comparar trajetórias das alternativas** usa a memória d
 ## Incremento — manual visual de montagem
 
 No mapa, percorra as etapas da sequência escolhida, com destaque das peças e conexões, vista explodida ilustrativa e alertas de triagem. Exporte um manual HTML imprimível com imagens da cena quando disponíveis. 1.103 casos aprovados em JavaScript adaptado. Captura real, exportação pelo navegador, impressão e instaladores não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — animação nominal por etapa
+
+No mapa de montagem, etapas com memória compatível podem reproduzir a trajetória nominal da peça atual, com progresso, pausa, velocidade e marcadores de conexão. A vista explodida continua disponível; alertas representam a triagem anterior, não colisões em tempo real. 1.120 casos aprovados em JavaScript adaptado. WebGL real, impressão e instaladores não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
