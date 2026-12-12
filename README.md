@@ -159,3 +159,7 @@ No mapa de montagem, escolha a base e precedências opcionais para obter até tr
 ## Incremento — memória geométrica de encaixes
 
 Novos vínculos guardam pivô, eixos locais, dimensões e parâmetros de movimento nominal, preservados nas uniões e recortes compatíveis. O mapa distingue registros consistentes, incompletos e legados. 1.079 testes aprovados em JavaScript adaptado. A sequência ainda não recebe validação geométrica automática; navegador, impressão e instaladores não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — triagem geométrica das sequências
+
+No mapa de montagem, **Comparar trajetórias das alternativas** usa a memória dos encaixes para verificar cada nova peça contra todas as já instaladas. Ordena as alternativas para revisão, identifica interferências e etapas inconclusivas e exporta os resultados. 1.094 casos distintos aprovados em JavaScript adaptado (bateria de 1.090 e quatro testes adicionais na suíte de colisões). Não certifica montagem física ou colisões contínuas. Navegador e instaladores não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
