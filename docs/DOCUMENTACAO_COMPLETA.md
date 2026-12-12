@@ -2,6 +2,18 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Triagem de colisões em trabalhador dedicado — trigésima etapa experimental (12/12/2026)
+
+As três operações de triagem (par individual, grupos completos e alternativas de sequência) agora são despachadas para um Web Worker de módulo, separado da thread da interface, reutilizando o motor geométrico existente. As malhas são copiadas pelo mecanismo de mensagens, sem transferir a propriedade dos buffers originais. O cálculo de preparação das malhas na interface continua síncrono; a geração de conectores não foi transferida nesta rodada. Não há fallback silencioso para executar a triagem pesada na interface quando o trabalhador não estiver disponível.
+
+O progresso representa posições concluídas na análise individual, pares processados na análise de grupos e etapas processadas na comparação de sequências. Um par/etapa processado pode ter resultado incompleto ou indeterminado; a barra não representa certificação geométrica nem estimativa de tempo. Os botões de triagem ficam desabilitados enquanto a tarefa correspondente está ativa. Cancelar encerra o trabalhador e descarta resultados pendentes; recalcular, mudar parâmetros, trocar grupo/restrições ou fechar/substituir o diálogo invalida a tarefa. Eventos atrasados são ignorados. Uma nova análise cancelada não publica resultados parciais; resultados anteriormente concluídos para a mesma sequência podem permanecer no mapa. Erros de inicialização e comunicação são apresentados na interface. Não altera a mesa de impressão.
+
+**Homologação parcial:** nove casos adicionais de despacho equivalente, progresso real, orçamento incompleto, operação desconhecida, resposta do trabalhador simulado, cancelamento, evento tardio, erro e falha de inicialização. Bateria total de 1.129 casos aprovados em JavaScript adaptado, incluindo testes assíncronos aguardados, sem falhas finais. Sintaxe do aplicativo conferida com imports removidos e import.meta substituído no ambiente de teste. Reproduzir em Node com `node --test PROGRAMA/web/connectors-core.test.mjs PROGRAMA/web/assembly-core.test.mjs PROGRAMA/web/connector-preview.test.mjs PROGRAMA/web/connector-collision.test.mjs`. O protocolo do cliente foi testado com trabalhador simulado; criação de Web Worker no navegador/WebView, responsividade real, empacotamento do novo módulo, impressão e instaladores não homologados. Não há medição real de ganho de velocidade nem execução simultânea em múltiplos núcleos dentro de uma análise.
+
+Pendências: cache de pares e referenciais, redistribuição de orçamento, benchmarks com roscas e montagens densas, redução de cópias de malhas, testes reais no navegador e distribuição. Limites de amostragem e ausência de certificação física permanecem.
+
+---
+
 ## Animação nominal por etapa — vigésima nona etapa experimental (12/12/2026)
 
 No Mapa de montagem 3D, planeje a sequência e escolha uma etapa com memória geométrica compatível. Em Movimento, selecione Trajetória nominal. O progresso manual e os controles Reproduzir/Pausar permitem acompanhar inserção axial, deslizamento, giro helicoidal e baioneta. Velocidades relativas de 0,5×, 1× e 2× sobre uma duração nominal de quatro segundos. A transformação rígida é calculada no referencial de montagem, inclusive para planos inclinados; quando a peça nova é fêmea, aplica-se a inversa da transformação relativa macho. As peças instaladas permanecem fixas, as futuras ocultas. Os pontos de conexão são esferas indicativas sobre as âncoras da peça atual, acompanhando a transformação; podem ser ocultados. A vista explodida permanece disponível. A troca de etapa ou fechamento interrompe a reprodução.
