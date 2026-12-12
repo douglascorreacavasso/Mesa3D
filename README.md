@@ -171,3 +171,7 @@ No mapa, percorra as etapas da sequência escolhida, com destaque das peças e c
 ## Incremento — animação nominal por etapa
 
 No mapa de montagem, etapas com memória compatível podem reproduzir a trajetória nominal da peça atual, com progresso, pausa, velocidade e marcadores de conexão. A vista explodida continua disponível; alertas representam a triagem anterior, não colisões em tempo real. 1.120 casos aprovados em JavaScript adaptado. WebGL real, impressão e instaladores não homologados. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — triagem fora da thread da interface
+
+As três triagens de colisão usam um Web Worker de módulo, com progresso por posições, pares ou etapas e cancelamento. 1.129 casos aprovados em JavaScript adaptado, incluindo trabalhador simulado. Web Worker real, responsividade, empacotamento e instaladores não homologados; cache e redistribuição do orçamento permanecem pendentes. Consulte o [manual consolidado](docs/DOCUMENTACAO_COMPLETA.md).
