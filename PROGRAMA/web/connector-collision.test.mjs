@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {screenAssemblyPath,screenAssemblyGroups} from './connector-collision.mjs';
+import {screenAssemblyPath,screenAssemblyGroups,screenAssemblySequences} from './connector-collision.mjs';
 import {generateConnectors} from './connectors-core.mjs';
 function cube(x,y,z,w=2,h=2,d=2){
  const p=[[x,y,z],[x+w,y,z],[x+w,y+h,z],[x,y+h,z],[x,y,z+d],[x+w,y,z+d],[x+w,y+h,z+d],[x,y+h,z+d]];
@@ -71,3 +71,34 @@ test('group input buffers unchanged',()=>{
  screenAssemblyGroups(path(a.mesh,b.mesh),[a],[b],{samples:4});assert.deepEqual(Array.from(a.mesh),before);
 });
 for(const [name,left,right] of [['duplicate',[member('A',cube(0,0,0))],[member('A',cube(2,0,0))]],['empty',[],[member('B',cube(2,0,0))]],['bad mesh',[member('A',[])],[member('B',cube(2,0,0))]],['too many pairs',Array.from({length:9},(_,i)=>member('A'+i,cube(0,0,0))),Array.from({length:8},(_,i)=>member('B'+i,cube(0,0,0)))]])test('group rejects '+name,()=>assert.throws(()=>screenAssemblyGroups(path(cube(0,0,0),cube(0,0,0)),left,right)));
+
+import {makeLinkTrajectory,assemblyReport,planAssemblySequence} from './assembly-core.mjs';
+const seqMatrix=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
+function seqRows(obstacle=false){
+ const a={id:'A',mesh:cube(0,0,0)},b={id:'B',mesh:cube(0,0,-2)},c={id:'C',mesh:cube(.6,.7,obstacle?-5:20)};
+ const rows=[a,b,c].map(p=>({...p,name:p.id,copies:1,assembly:{version:1,group:'G',part:p.id,matrix:seqMatrix.slice(),links:[]}}));
+ function add(x,y,j,axes=[[1,0,0],[0,1,0],[0,0,1]]){
+  const t={type:'round',center:[0,0,0],motionAxes:axes,depth:2,gap:.25,radius:1,wall:1.6};
+  for(const [p,side] of [[x,'male'],[y,'female']])rows.find(r=>r.id===p).assembly.links.push({id:j,side,type:'round',anchor:[0,0,0],radius:3,trajectory:makeLinkTrajectory(t,t,j,seqMatrix)});
+ }
+ add('B','A','J1');add('C','A','J2',[[0,0,-1],[0,1,0],[1,0,0]]);
+ return rows;
+}
+const evaluate=(rows,orders,options={})=>screenAssemblySequences(rows,orders.map(order=>({order})),{samples:15,...options});
+test('sequence geometry alternative detects installed obstacle',()=>{
+ const q=evaluate(seqRows(true),[['A','C','B'],['A','B','C']]);
+ assert.equal(q.reports[0].steps[2].status,'interference');
+ assert.ok(q.reports[0].steps[2].pairs.some(p=>p.other==='C'&&p.firstCrossing!==null));
+ assert.equal(q.reports[1].steps[1].status,'sampled-clear');
+ assert.deepEqual(q.ranking,[1,0]);
+});
+test('sequence geometry clear male insertion',()=>{const q=evaluate(seqRows(),[['A','B','C']]);assert.equal(q.reports[0].steps[1].status,'sampled-clear');});
+test('sequence geometry female movement inverse relative pose',()=>{const q=evaluate(seqRows(),[['B','A','C']]);assert.equal(q.reports[0].steps[1].side,'female');assert.equal(q.reports[0].steps[1].status,'sampled-clear');});
+test('sequence geometry legacy is inconclusive',()=>{const rows=seqRows();delete rows[0].assembly.links[0].trajectory;const q=evaluate(rows,[['A','B','C']]);assert.equal(q.reports[0].steps[1].reason,'missing-trajectory');});
+test('sequence geometry scale or copies inconclusive',()=>{const rows=seqRows();rows[1].eligible=false;const q=evaluate(rows,[['A','B','C']]);assert.equal(q.reports[0].steps[1].reason,'copies-or-scale');});
+test('sequence geometry budget shared',()=>{const q=evaluate(seqRows(),[['A','B','C'],['A','C','B']],{budget:1});assert.equal(q.checks,0);assert.equal(q.reports[0].steps[1].reason,'budget');assert.ok(!q.geometricValidated);});
+test('sequence geometry multiple different joints rejected',()=>{const rows=seqRows(),l=rows[0].assembly.links[0],m=rows[1].assembly.links[0];for(const [p,x] of [[rows[0],l],[rows[1],m]])p.assembly.links.push({...x,id:'J3',trajectory:{...x.trajectory,joint:'J3'}});const q=evaluate(rows,[['A','B','C']]);assert.equal(q.reports[0].steps[1].reason,'multiple-motions');});
+test('sequence geometry multiple pins same joint supported',()=>{const rows=seqRows();for(const p of rows.slice(0,2)){const x=p.assembly.links[0];p.assembly.links.push({...x,id:'J3',trajectory:{...x.trajectory,pinRadius:.8}});}const q=evaluate(rows,[['A','B','C']]);assert.equal(q.reports[0].steps[1].status,'sampled-clear');});
+test('sequence geometry planner output compatible',()=>{const rows=seqRows(),p=planAssemblySequence(assemblyReport(rows)[0],{base:'A'}),q=screenAssemblySequences(rows,p.alternatives,{samples:3});assert.equal(q.reports.length,p.alternatives.length);assert.ok(q.checks<=2000000);});
+test('sequence geometry no mutation',()=>{const rows=seqRows(),before=JSON.stringify(rows);evaluate(rows,[['A','B','C']]);assert.equal(JSON.stringify(rows),before);});
+test('sequence geometry invalid order',()=>assert.throws(()=>evaluate(seqRows(),[['A','A','C']])));
