@@ -71,13 +71,25 @@ function transformBox(b,co,si,d){
  const p=[co*c[0]-si*c[1]+d[0],si*c[0]+co*c[1]+d[1],c[2]+d[2]],q=[Math.abs(co)*h[0]+Math.abs(si)*h[1],Math.abs(si)*h[0]+Math.abs(co)*h[1],h[2]];
  return {lo:p.map((v,i)=>v-q[i]),hi:p.map((v,i)=>v+q[i])};
 }
-export function screenAssemblyPath(result,{samples=41,tolerance=1e-4,budget=600000,onProgress}={}){
+// Per-task LRU bounded by triangle count, not measured JS heap size.
+function preparedMeshes(limit=60000){
+ const cache=new Map();let triangles=0,hits=0,builds=0;
+ return {get(buf){if(cache.has(buf)){const v=cache.get(buf);cache.delete(buf);cache.set(buf,v);hits++;return v;}
+  const a=mesh(buf),v={tree:tree(a.map(tri)),points:shellPoints(a),count:a.length};builds++;
+  while(cache.size&&triangles+v.count>limit){const k=cache.keys().next().value;triangles-=cache.get(k).count;cache.delete(k);}
+  if(v.count<=limit){cache.set(buf,v);triangles+=v.count;}return v;},
+  stats(){return {bvhHits:hits,bvhBuilds:builds,bvhCachedTriangles:triangles};}};
+}
+export function screenAssemblyPath(result,options={}){
+ return screenPath(result,options,preparedMeshes());
+}
+function screenPath(result,{samples=41,tolerance=1e-4,budget=600000,onProgress}={},prepared,previous=null){
  if(!Number.isInteger(samples)||samples<2||samples>201||!Number.isFinite(tolerance)||tolerance<1e-7||tolerance>.01||!Number.isInteger(budget)||budget<1||budget>2000000)throw Error('Configuração de triagem inválida.');
- const a=mesh(result.baixo),b=mesh(result.cima),moving=tree(a.map(tri)),fixed=tree(b.map(tri)),ap=shellPoints(a),bp=shellPoints(b),frames=[];
+ const a=prepared.get(result.baixo),b=prepared.get(result.cima),moving=a.tree,fixed=b.tree,ap=a.points,bp=b.points,frames=previous?previous.frames.slice():[];
  const progress=[...new Set([...Array.from({length:samples},(_,i)=>i/(samples-1)),...(result.type==='bayonet'?[.7]:[])])].sort((a,b)=>a-b);
  let checks=0;const stop={};function tick(){if(checks>=budget)throw stop;checks++;}
- onProgress?.({done:0,total:progress.length,unit:'positions'});
- for(const t of progress){
+ onProgress?.({done:frames.length,total:progress.length,unit:'positions'});
+ for(const t of progress.slice(frames.length)){
   const pose=connectorMotion(result,t),co=Math.cos(pose.angle),si=Math.sin(pose.angle),d=pose.translation;
   const forward=([x,y,z])=>[co*x-si*y+d[0],si*x+co*y+d[1],z+d[2]];
   const inverse=([x,y,z])=>[co*(x-d[0])+si*(y-d[1]),-si*(x-d[0])+co*(y-d[1]),z-d[2]];
@@ -125,17 +137,25 @@ export function screenAssemblyGroups(result,moving,fixed,{samples=41,tolerance=1
   total+=b.length/9;
  }
  if(total>200000)throw Error('Triagem de grupos: máximo de 200 mil triângulos no total.');
- const count=moving.length*fixed.length,pairs=[];
- let checks=0,index=0;
+ const count=moving.length*fixed.length,pairs=[],pending=[],prepared=preparedMeshes();
+ let checks=0,index=0,resumedPairs=0,resumedPositions=0;
  onProgress?.({done:0,total:count,unit:'pairs'});
  for(const a of moving)for(const b of fixed){
   const quota=Math.ceil((budget-checks)/(count-index++));
   if(!quota){pairs.push({moving:a.id,fixed:b.id,skipped:true,complete:false,firstCrossing:null,firstContainment:null});onProgress?.({done:pairs.length,total:count,unit:'pairs'});continue;}
-  const q=screenAssemblyPath({...result,baixo:a.mesh,cima:b.mesh},{samples,tolerance,budget:quota});
-  checks+=q.checks;pairs.push({moving:a.id,fixed:b.id,...q});onProgress?.({done:pairs.length,total:count,unit:'pairs'});
+  const input={...result,baixo:a.mesh,cima:b.mesh},q=screenPath(input,{samples,tolerance,budget:quota},prepared);
+  checks+=q.checks;pairs.push({moving:a.id,fixed:b.id,...q});if(!q.complete)pending.push({index:pairs.length-1,input});onProgress?.({done:pairs.length,total:count,unit:'pairs'});
+ }
+ // Use only unused budget. Interrupted position restarts; prior checks remain charged.
+ for(let i=0;i<pending.length&&checks<budget;i++){
+  const p=pending[i],old=pairs[p.index],quota=Math.ceil((budget-checks)/(pending.length-i));
+  if(!quota)break;
+  const q=screenPath(p.input,{samples,tolerance,budget:quota},prepared,old);
+  checks+=q.checks;resumedPairs++;resumedPositions+=q.frames.length-old.frames.length;
+  pairs[p.index]={moving:old.moving,fixed:old.fixed,...q,checks:old.checks+q.checks};
  }
  const findings=pairs.flatMap(p=>[['crossing',p.firstCrossing],['containment',p.firstContainment]].filter(([,t])=>t!==null).map(([type,progress])=>({moving:p.moving,fixed:p.fixed,type,progress}))).sort((a,b)=>a.progress-b.progress);
- return {pairs,findings,checks,complete:pairs.every(p=>p.complete),completed:pairs.filter(p=>p.complete).length,requested:count,indeterminate:pairs.some(p=>p.skipped||p.indeterminate>0)};
+ return {pairs,findings,checks,complete:pairs.every(p=>p.complete),completed:pairs.filter(p=>p.complete).length,requested:count,indeterminate:pairs.some(p=>p.skipped||p.indeterminate>0),resumedPairs,resumedPositions,...prepared.stats()};
 }
 
 // Geometry screening for existing structural alternatives, using saved local trajectory records.
@@ -154,7 +174,7 @@ export function screenAssemblySequences(rows,alternatives,{samples=21,budget=200
  const group=groups[0],count=rows.length;
  for(const a of alternatives)if(!Array.isArray(a.order)||a.order.length!==count||new Set(a.order).size!==count||a.order.some(p=>!byId.has(p)))throw Error('Ordem de montagem inválida.');
  const comparisons=alternatives.length*count*(count-1)/2,quota=comparisons?Math.floor(budget/comparisons):budget;
- const cache=new Map();let cacheHits=0,computedPairs=0,remaining=comparisons,frameHits=0,frameBytes=0;
+ const cache=new Map(),prepared=preparedMeshes(),retry=new Map();let cacheHits=0,computedPairs=0,remaining=comparisons,frameHits=0,frameBytes=0,resumedPairs=0,resumedPositions=0;
  // Per-task bounded LRU. Exact frame keys; no rounding or cross-session reuse.
  const framesCache=new Map(),frameLimit=24*1024*1024;
  const frameKey=t=>JSON.stringify([t.pivot,t.axes]);
@@ -193,7 +213,10 @@ export function screenAssemblySequences(rows,alternatives,{samples=21,budget=200
         let q=cache.get(key),reused=!!q;
         if(reused)cacheHits++;
         else if(available>0){
-         q=screenAssemblyPath({...motion,baixo:inFrame(byId.get(male),t),cima:inFrame(byId.get(female),t)},{samples,tolerance,budget:available});
+         const prior=retry.get(key),input={...motion,baixo:inFrame(byId.get(male),t),cima:inFrame(byId.get(female),t)};
+         q=screenPath(input,{samples,tolerance,budget:available},prepared,prior);
+         if(prior){resumedPairs++;resumedPositions+=q.frames.length-prior.frames.length;}
+         if(q.complete)retry.delete(key);else retry.set(key,{frames:q.frames});
          checks+=q.checks;step.checks+=q.checks;computedPairs++;
          // Never reuse incomplete analyses; a later occurrence may receive a larger quota.
          if(q.complete)cache.set(key,{complete:true,positions:q.frames.length,requested:q.requested,firstCrossing:q.firstCrossing,firstContainment:q.firstContainment,indeterminate:q.indeterminate,early:q.frames.some(f=>f.status==='contact'&&f.progress<1),final:q.frames.some(f=>f.status==='contact'&&f.progress===1)});
@@ -221,5 +244,5 @@ export function screenAssemblySequences(rows,alternatives,{samples=21,budget=200
   return {index,order:a.order.slice(),steps,counts,geometricValidated:false};
  });
  const ranking=reports.slice().sort((a,b)=>a.counts.interference-b.counts.interference||a.counts.inconclusive-b.counts.inconclusive||a.counts.review-b.counts.review||a.index-b.index).map(p=>p.index);
- return {reports,ranking,checks,samples,quota,cacheHits,computedPairs,frameHits,frameCacheBytes:frameBytes,geometricValidated:false};
+ return {reports,ranking,checks,samples,quota,cacheHits,computedPairs,frameHits,frameCacheBytes:frameBytes,resumedPairs,resumedPositions,...prepared.stats(),geometricValidated:false};
 }
