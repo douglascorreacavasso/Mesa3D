@@ -2,6 +2,16 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Integração da biblioteca PARA_IMPRESSORA — 13/12/2026
+
+Inventário do material adicionado no commit ddadcf36cc06697e114647d3d5c822934fb16342: 40 arquivos (6 3MF, 5 STL, 29 G-code), 37 conteúdos distintos por hash de blob Git, 80.296.192 bytes únicos. Três cópias exatas de um mesmo STL foram agrupadas no catálogo; todos os caminhos originais continuam preservados. Arquivos com mesmo tamanho, mas hash diferente, não foram tratados como duplicatas. O catálogo registra formato, tamanho, origem, variantes, identidade Git e estado de análise.
+
+A entrada **Extras → Peças de teste da BLU-3 → Biblioteca importada — PARA_IMPRESSORA** permite pesquisar e filtrar o material. O tubo 3MF foi classificado como candidato a modelo 3D para abertura pelo importador existente, sem homologação geométrica. Os 29 G-code podem ser carregados no visualizador com marcador de simulação acrescentado apenas à cópia em memória, bloqueando exportação e envio físico pelo fluxo existente. Sete amostras técnicas únicas (2 STL e 5 3MF com nomes associados a testes) permanecem no inventário sem abertura automática; não se presume que sejam sólidos válidos. Os originais continuam no GitHub. A rota local serve somente itens catalogados habilitados, verificando tamanho e hash de blob antes de disponibilizar os bytes. A demonstração web apresenta o catálogo, mas não carrega os arquivos.
+
+Seis G-code do material importado foram lidos pelo visualizador real em JavaScript adaptado: linhas (99 camadas/2115 deposições), colmeia (99/1808), concêntrico (99/2391), cubo BLU-3 (101/2538), modelo colmeia de 07/12 (99/1833) e amostra giroide (99/25423). Valores do visualizador, não contagem certificada de camadas físicas. A inspeção textual encontrou variantes de homing parcial e desligamento de motores; nenhum arquivo foi aprovado para envio físico. O conector não permitiu ler os binários STL/3MF nem validar a geometria; não foram testados integralmente todos os G-code. A distribuição Windows/Linux/macOS foi preparada para incluir cada conteúdo único uma vez ao reconstruir os pacotes, sem duplicar os arquivos na árvore do Git; os instaladores já publicados não foram reconstruídos. Verificação de cobertura e hashes dos 40 caminhos no catálogo sem divergências e 1.223 testes JavaScript adaptados aprovados. Servidor integral, navegador, download real, abertura do tubo e impressora física não homologados nesta rodada.
+
+---
+
 ## Revisão de escopo e primeiros passos — 13/12/2026
 
 A auditoria do repositório confirmou que os quatro modelos universais, o gerador dedicado do labirinto, a pré-checagem, a integração PrusaSlicer e os testes HTTP de impressão virtual já existiam. A entrega v3.3B registrou 312 comandos do labirinto enviados à impressora virtual. Os G-codes de cubo e engrenagem também já estão em SIMULACAO. Não duplicar essas funções. Nesta revisão, a leitura do G-code existente do cubo pela recuperação nova foi recusada na linha 6066 (G28 X0, homing parcial não suportado); isso é uma limitação específica do avaliador de recuperação, não ausência do G-code ou de testes de envio anteriores.
