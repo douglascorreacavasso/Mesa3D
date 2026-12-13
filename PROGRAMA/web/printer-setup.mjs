@@ -66,7 +66,7 @@ export function recoveryHeight(zs,height,confirmedLayer,mesaZ,{tolerance=.1,clea
 
 // Read-only reconstruction for a deliberately narrow linear, single-tool Marlin subset.
 // Never emit executable recovery G-code. All positions are commanded, not measured.
-export function reconstructRecovery(text,confirmedZ,mesa){
+export function reconstructRecovery(text,confirmedZ,mesa,{onMove}={}){
  if(typeof text!=='string'||!text.trim()||text.length>20000000||!Number.isFinite(confirmedZ)||confirmedZ<=0||!Array.isArray(mesa)||mesa.length!==3||mesa.some(v=>!Number.isFinite(v)||v<=0))throw Error('Arquivo, camada ou volume inválido.');
  const allowed={G0:'XYZEF',G1:'XYZEF',G21:'',G28:'',G90:'',G91:'',G92:'E',M82:'',M83:'',M104:'S',M109:'SR',M140:'S',M190:'SR',M106:'S',M107:'',M400:'',M105:'',M84:'',M220:'S',M221:'S',M204:'SPTR',G4:'PS',M73:'PR'};
  let s={xyz:[null,null,null],e:null,relativeXYZ:false,relativeE:null,feed:null,nozzle:null,bed:null,fan:null,speedFactor:null,flowFactor:null,acceleration:{},homed:false,motorsDisabled:false};
@@ -110,7 +110,8 @@ export function reconstructRecovery(text,confirmedZ,mesa){
    }
    const xy=Math.hypot(s.xyz[0]-before.xyz[0],s.xyz[1]-before.xyz[1]),dz=Math.abs(s.xyz[2]-before.xyz[2]),debtBefore=retractDebt;
    if(de<0)retractDebt+=-de;else if(de>0)retractDebt=Math.max(0,retractDebt-de);
-   if(de>1e-8&&xy>1e-7){
+   const depositing=de>1e-8&&xy>1e-7;
+   if(depositing){
     if(!s.homed||s.motorsDisabled||!inBounds(before.xyz)||dz>1e-6||s.xyz[2]<=0||debtBefore>1e-7)err(i+1,'Deposição não planar, retração não compensada ou referencial indefinido.');
     const z=s.xyz[2];if(previousZ!==null&&z<previousZ-1e-6)err(i+1,'Deposição fora de ordem de camadas (ex.: impressão sequencial).');
     previousZ=z;depositCount++;
@@ -119,6 +120,7 @@ export function reconstructRecovery(text,confirmedZ,mesa){
      confirmedCount++;if(Math.abs(z-confirmedZ)<=1e-6)last={linha:i+1,comando:commands,estado:clone()};
     }else if(!next){next={linha:i+1,comando:commands,estado_antes:before,estado_depois:clone(),z,retracao_pendente_mm:debtBefore};}
    }
+   if(onMove)onMove({line:i+1,from:before.xyz.slice(),to:s.xyz.slice(),eBefore:before.e,eAfter:s.e,feed:s.feed,de,depositing});
   }
  }
  if(!last||!next||!confirmedCount)throw Error('Limite de camada não encontrado ou sem deposição seguinte.');
@@ -200,4 +202,58 @@ export async function recoveryDigest(text){
  if(!globalThis.crypto?.subtle||typeof TextEncoder==='undefined')throw Error('SHA-256 indisponível neste ambiente. Use o servidor local ou navegador seguro.');
  const buffer=await globalThis.crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
  return Array.from(new Uint8Array(buffer),v=>v.toString(16).padStart(2,'0')).join('');
+}
+
+
+// Independent read-only suffix replay. No executable recovery commands.
+export function compareRecoveryContinuation(text,confirmedZ,mesa,{maxMoves=100000,interruptAfter=null}={}){
+ if(!Number.isInteger(maxMoves)||maxMoves<1||maxMoves>100000||interruptAfter!==null&&(!Number.isInteger(interruptAfter)||interruptAfter<0||interruptAfter>maxMoves))throw Error('Limite da comparação inválido.');
+ const suffix=[],layers=new Map();let found=false,previous=0;
+ const state=reconstructRecovery(text,confirmedZ,mesa,{onMove:m=>{
+  if(m.depositing){const z=m.to[2],key=z.toFixed(6);let row=layers.get(key);if(!row){if(layers.size>=20000)throw Error('Limite de camadas da comparação.');row={z,depositos_anteriores:0,depositos_restantes:0,comprimento_restante_mm:0};layers.set(key,row);}
+   if(z<=confirmedZ+1e-6){row.depositos_anteriores++;previous++;}else{row.depositos_restantes++;row.comprimento_restante_mm+=Math.hypot(...m.to.map((v,i)=>v-m.from[i]));found=true;}
+  }
+  if(found){if(suffix.length>=maxMoves)throw Error('Limite de movimentos da continuação virtual; arquivo não avaliado integralmente.');suffix.push(m);}
+ }});
+ const boundary=state.primeira_deposicao_seguinte,initial=boundary.estado_antes;
+ let xyz=initial.xyz.slice(),e=initial.e,relative=initial.relativeXYZ,relativeE=initial.relativeE,feed=initial.feed,homed=initial.homed&&!initial.motorsDisabled;
+ let matched=0,depositMatched=0,firstIssue=null,paused=null,lowMoves=0,travel=0,material=0;
+ const alerts=[],near=(a,b)=>a===b||Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=1e-7,same=(a,b)=>a.every((v,i)=>near(v,b[i]));
+ const snapshot=()=>({xyz:xyz.slice(),e,relativeXYZ:relative,relativeE,feed});
+ const fail=(line,reason)=>{if(!firstIssue)firstIssue={linha:line,motivo:reason};};
+ const lines=text.split(/\r?\n/);
+ if(interruptAfter!==null&&interruptAfter>suffix.length)throw Error('Interrupção além do número de movimentos restantes.');
+ for(let i=boundary.linha-1;i<lines.length;i++){
+  if(interruptAfter!==null&&matched===interruptAfter){paused={apos_movimentos:matched,proxima_linha:i+1,estado_nominal:snapshot(),posicao_fisica_confirmada:false};break;}
+  const raw=lines[i].split(';',1)[0].trim().toUpperCase();if(!raw)continue;
+  const m=/^([GM]\d+)(.*)$/.exec(raw);if(!m){fail(i+1,'sintaxe não reconhecida');break;}
+  const cmd=m[1],args={};let tail=m[2].trim();
+  while(tail){const token=/^([A-Z])\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))/.exec(tail);if(!token){fail(i+1,'parâmetro não reconhecido');break;}args[token[1]]=Number(token[2]);tail=tail.slice(token[0].length).trim();}
+  if(firstIssue)break;
+  if(cmd==='G28'){fail(i+1,'homing na parte restante: não reproduzido');break;}
+  if(cmd==='M84'){homed=false;continue;}
+  if(cmd==='G90'||cmd==='G91'){relative=cmd==='G91';relativeE=null;continue;}
+  if(cmd==='M82'||cmd==='M83'){relativeE=cmd==='M83';continue;}
+  if(cmd==='G92'){e=args.E;continue;}
+  if(cmd!=='G0'&&cmd!=='G1')continue;
+  const ref=suffix[matched],before=xyz.slice(),beforeE=e;
+  if(!ref||ref.line!==i+1||!same(before,ref.from)||!near(beforeE,ref.eBefore)){fail(i+1,'estado anterior divergente');break;}
+  if(Object.hasOwn(args,'F'))feed=args.F;
+  for(let k=0;k<3;k++){const axis='XYZ'[k];if(Object.hasOwn(args,axis))xyz[k]=relative?xyz[k]+args[axis]:args[axis];}
+  if(Object.hasOwn(args,'E'))e=(relativeE??relative)?e+args.E:args.E;
+  if(!homed||!same(xyz,ref.to)||!near(e,ref.eAfter)||!near(feed,ref.feed)){fail(i+1,'posição, extrusão, velocidade ou referencial divergente');break;}
+  const delta=e===null||beforeE===null?0:e-beforeE,dist=Math.hypot(...xyz.map((v,k)=>v-before[k]));
+  const deposition=delta>1e-8&&Math.hypot(xyz[0]-before[0],xyz[1]-before[1])>1e-7;
+  if(deposition!==ref.depositing||!near(delta,ref.de)){fail(i+1,'classificação ou extrusão divergente');break;}
+  if(deposition&&xyz[2]<=confirmedZ+1e-6){fail(i+1,'deposição repetida em camada declarada concluída');break;}
+  if(dist>1e-7&&Math.min(before[2],xyz[2])<=confirmedZ+1e-6)lowMoves++;
+  if(deposition){depositMatched++;material+=delta;}else travel+=dist;
+  matched++;
+ }
+ if(!paused&&!firstIssue&&interruptAfter!==null&&matched===interruptAfter)paused={apos_movimentos:matched,proxima_linha:null,estado_nominal:snapshot(),posicao_fisica_confirmada:false};
+ if(firstIssue)alerts.push(firstIssue.motivo);
+ if(lowMoves)alerts.push(lowMoves+' movimento(s) nominal(is) com Z até a altura da camada concluída; requer análise de interferência.');
+ if(!paused&&matched!==suffix.length&&!firstIssue){fail(lines.length,'trajetória incompleta');alerts.push(firstIssue.motivo);}
+ const complete=!paused&&!firstIssue&&matched===suffix.length;
+ return {camada_z:confirmedZ,linha_inicio:boundary.linha,depositos_ja_declarados:previous,movimentos_restantes:suffix.length,movimentos_comparados:matched,depositos_comparados:depositMatched,extrusao_nominal_depositos_mm:material,deslocamentos_sem_deposicao_mm:travel,camadas:[...layers.values()],movimentos_z_baixo:lowMoves,primeira_divergencia:firstIssue,interrupcao_virtual:paused,comparacao_completa:complete,trajetoria_nominal_correspondente:complete,alertas:alerts,retomada_autorizada:false,aviso:'Reexecução matemática independente de XYZ/E e velocidade do mesmo arquivo, iniciada em estado hipotético. Não reproduz firmware, aquecimento, fluxo físico, colisões, movimentos de aproximação ou comandos de retomada. Não certifica impressão.'};
 }
