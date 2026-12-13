@@ -233,5 +233,15 @@
 <script>window.MESA3D_READY=false;window.addEventListener('DOMContentLoaded',()=>{const show=()=>{if(window.MESA3D_READY)return;const e=document.getElementById('falha3d');e.hidden=false;e.textContent='Bancada 3D não inicializou. Verifique WebGL e os arquivos do programa. Recarregue a página ou consulte o console (F12).';};setTimeout(show,10000);window.addEventListener('unhandledrejection',event=>{if(!window.MESA3D_READY)show();});});</script><script type="module" src="app.js"></script>
 <script src="tour.js"></script>
 <script src="continuidade.js" defer></script>
-<script>if(window.MESA_PREVIEW)document.getElementById("installLocal").onclick=()=>{if(window.parent!==window)window.parent.document.getElementById("download").click();else location.href="../../index.html"};</script></body>
+<script>if(window.MESA_PREVIEW)document.getElementById("installLocal").onclick=()=>{if(window.parent!==window)window.parent.document.getElementById("download").click();else location.href="../../index.html"};</script><script id="aviso-so-no-computador">/* programa local: fora do proprio PC, manda para o aviso */
+(function(){
+  try{
+    var h = location.hostname;
+    if (!h || h === '127.0.0.1' || h === 'localhost' || h === '[::1]' || h === '::1') return;
+    if (!/^https?:$/.test(location.protocol)) return;
+    location.replace('aviso-so-no-computador.html');
+  }catch(e){}
+})();
+</script>
+</body>
 </html>
