@@ -70,3 +70,20 @@ test('identity no journal explicit',()=>assert.equal(recoveryIdentity('a'.repeat
 test('identity rejects malformed digest',()=>assert.throws(()=>recoveryIdentity('abc')));
 
 test('head envelope requires positive dimensions in every axis',()=>assert.throws(()=>env({head:{min:[0,0,0],max:[0,3,4]}})));
+
+import {compareRecoveryContinuation} from './printer-setup.mjs';
+const continuation=(text=sampleGC,options={})=>compareRecoveryContinuation(text,.2,volume,options);
+test('continuation compares remaining nominal deposition only',()=>{const q=continuation();assert.ok(q.comparacao_completa);assert.equal(q.depositos_ja_declarados,2);assert.equal(q.depositos_comparados,1);assert.equal(q.movimentos_restantes,1);assert.equal(q.linha_inicio,16);assert.equal(q.extrusao_nominal_depositos_mm,1);assert.equal(q.retomada_autorizada,false);});
+test('continuation groups previous and remaining layers',()=>{const q=continuation();assert.equal(q.camadas.length,2);assert.equal(q.camadas[0].depositos_anteriores,2);assert.equal(q.camadas[1].depositos_restantes,1);assert.equal(q.camadas[1].comprimento_restante_mm,10);});
+test('continuation compares relative XYZ after boundary',()=>{const q=continuation(sampleGC.replace('M104 S0','G91\nM82\nG1 Y10 E4\nG90\nM104 S0'));assert.ok(q.comparacao_completa);assert.equal(q.depositos_comparados,2);});
+test('continuation compares relative E after boundary',()=>{const q=continuation(sampleGC.replace('M104 S0','M83\nG1 Y10 E1\nM104 S0'));assert.ok(q.comparacao_completa);assert.equal(q.extrusao_nominal_depositos_mm,2);});
+test('continuation recognizes E origin reset',()=>{const q=continuation(sampleGC.replace('M104 S0','G92 E0\nG1 Y10 E1\nM104 S0'));assert.ok(q.comparacao_completa);assert.equal(q.extrusao_nominal_depositos_mm,2);});
+test('continuation flags low travel',()=>{const q=continuation(sampleGC.replace('M104 S0','G1 Z0.2\nG1 X35\nM104 S0'));assert.ok(q.comparacao_completa);assert.equal(q.movimentos_z_baixo,2);assert.ok(q.alertas.length);});
+test('continuation blocks later homing',()=>{const q=continuation(sampleGC.replace('M104 S0','G28\nM104 S0'));assert.equal(q.comparacao_completa,false);assert.ok(q.primeira_divergencia.motivo.includes('homing'));});
+test('continuation interruption zero',()=>{const q=continuation(sampleGC,{interruptAfter:0});assert.equal(q.movimentos_comparados,0);assert.equal(q.comparacao_completa,false);assert.equal(q.interrupcao_virtual.posicao_fisica_confirmada,false);});
+test('continuation interruption after first motion',()=>{const q=continuation(sampleGC.replace('M104 S0','G1 Y30 E4\nM104 S0'),{interruptAfter:1});assert.equal(q.movimentos_comparados,1);assert.equal(q.interrupcao_virtual.estado_nominal.e,3);assert.equal(q.comparacao_completa,false);});
+test('continuation rejects move limit',()=>assert.throws(()=>continuation(sampleGC.replace('M104 S0','G1 Y30 E4\nM104 S0'),{maxMoves:1})));
+test('continuation rejects invalid interruption',()=>assert.throws(()=>continuation(sampleGC,{interruptAfter:-1})));
+test('continuation rejects repeated lower deposition',()=>assert.throws(()=>continuation(sampleGC.replace('M104 S0','G1 Z0.2\nG1 X35 E4\nM104 S0'))));
+test('continuation rejects unsupported source',()=>assert.throws(()=>continuation(sampleGC.replace('M104 S0','G2 X20 Y30\nM104 S0'))));
+test('continuation rejects interruption beyond suffix',()=>assert.throws(()=>continuation(sampleGC,{interruptAfter:2})));
