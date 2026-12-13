@@ -1,5 +1,5 @@
 from pathlib import Path
-import io,zipfile,hashlib,re,struct
+import io,zipfile,hashlib,re,struct,json
 R=Path(__file__).resolve().parents[1];b=(R/'Mesa3D.exe').read_bytes();assert b== (R/'downloads/Mesa3D-Setup-Windows-x64.exe').read_bytes();assert b[:2]==b'MZ';print('PASS executável raiz é instalador PE')
 # Go embed stores the whole ZIP contiguously. Use local header to find candidate start, central directory for end.
 found=False
@@ -21,6 +21,16 @@ for m in re.finditer(b'PK\x05\x06',b):
    assert z.read('PROGRAMA/web/sensores-ui.js')==(R/'PROGRAMA/web/sensores-ui.js').read_bytes()
    assert z.read('PROGRAMA/web/app.js')==(R/'PROGRAMA/web/app.js').read_bytes()
    assert z.read('PROGRAMA/web/preview.js')==(R/'PROGRAMA/web/preview.js').read_bytes()
+   manifest=R/'PROGRAMA/web/biblioteca-importada.json'
+   if manifest.is_file():
+    assert z.read('PROGRAMA/web/biblioteca-importada.json')==manifest.read_bytes()
+    catalog=json.loads(manifest.read_text(encoding='utf8'))
+    expected={'PARA_IMPRESSORA/'+item['nome'] for item in catalog['itens']}
+    assert {n for n in z.namelist() if n.startswith('PARA_IMPRESSORA/') and not n.endswith('/')}==expected
+    for item in catalog['itens']:
+     data=z.read('PARA_IMPRESSORA/'+item['nome'])
+     assert len(data)==item['bytes'] and hashlib.sha1(('blob %d'%len(data)).encode('ascii')+bytes(1)+data).hexdigest()==item['git_blob']
+    print('PASS biblioteca incorporada sem duplicatas e com hashes corretos')
    assert not any('/DADOS/' in n or '/SAIDA/' in n for n in z.namelist())
    found=True;break
  except zipfile.BadZipFile:continue
