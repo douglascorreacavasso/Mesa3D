@@ -1663,14 +1663,14 @@ async function painelImpressora() {
   const atualizar = async () => {
     try {
       const s = await api('/api/situacao');if(closed)return;state=s;
-      c.querySelector('#ipEstado').innerHTML = s.conectado ? `Conectada: <b>${s.info.porta}</b> ${s.info.firmware || ''} · bico ${s.bico || '?'} °C · mesa ${s.cama || '?'} °C${s.imprimindo ? ` · imprimindo ${s.arquivo}: linha ${s.linha} de ${s.total}${s.pausado ? ' (PAUSADA)' : ''}${s.falta_s ? ' · falta ~' + GC.hms(s.falta_s) : ''}` : ''}` : 'Nenhuma impressora conectada.';
+      c.querySelector('#ipEstado').textContent = s.conectado ? `Conectada: ${s.info.porta} ${s.info.firmware || ''} · bico ${s.bico || '?'} °C · mesa ${s.cama || '?'} °C${s.imprimindo ? ` · imprimindo ${s.arquivo}: linha ${s.linha} de ${s.total}${s.pausado ? ' (PAUSADA)' : ''}${s.falta_s ? ' · falta ~' + GC.hms(s.falta_s) : ''}` : ''}` : 'Nenhuma impressora conectada.';
       c.querySelector('#ipLog').textContent = (s.log || []).join('\n'); c.querySelector('#ipLog').scrollTop = 1e9;
     } catch (_) {}
   };
   const faz = f => async () => { try { await f(); } catch (e) { aviso(e.message, true); } atualizar(); };
   c.querySelector('#ipProcurar').onclick = faz(() => portas(true));
   c.querySelector('#ipConectar').onclick = faz(async()=>{const port=el('ipPorta').value;if(port!=='VIRTUAL'&&!profile.checked)throw Error('Confirme o perfil e as dimensões reais da impressora.');await api('/api/conectar',{porta:port,baud:+el('ipBaud').value,mesa:MESA});flowTested=false;el('ipHomed').checked=false;el('ipFree').checked=false;});
-  const setup=async(action,extra={})=>{if(actionBusy||closed)return;actionBusy=true;try{const s=await api('/api/situacao');const q=await api('/api/assistente/acao',{acao:action,porta:s.info?.porta,mesa:MESA,cartesiana:profile.checked,confirmado:profile.checked,...extra});if(!closed){el('ipGuide').textContent=(q.simulacao?'SIMULAÇÃO — ':'')+(q.resposta||[]).join(' | ');if(action==='extrusao')flowTested=true;}}catch(e){if(!closed)el('ipGuide').textContent=e.message;}finally{actionBusy=false;}};
+  const setup=async(action,extra={})=>{if(actionBusy||closed)return;actionBusy=true;const port=el('ipPorta').value,verified=profile.checked,mesa=MESA.slice();try{const s=await api('/api/situacao');if(closed||port!==el('ipPorta').value||verified!==profile.checked||mesa.join(',')!==MESA.join(','))throw Error('Seleção alterada. Confirme novamente.');if(!s.conectado||s.info?.porta!==port)throw Error('Conecte a porta selecionada antes de iniciar o teste.');const q=await api('/api/assistente/acao',{acao:action,porta:port,mesa,cartesiana:verified,confirmado:verified,...extra});if(!closed){el('ipGuide').textContent=(q.simulacao?'SIMULAÇÃO — ':'')+(q.resposta||[]).join(' | ');if(action==='extrusao')flowTested=port===el('ipPorta').value;}}catch(e){if(!closed)el('ipGuide').textContent=e.message;}finally{actionBusy=false;}};
   el('ipIdentify').onclick=()=>setup('identificar');c.querySelectorAll('[data-axis]').forEach(b=>b.onclick=()=>{if(el('ipHomed').checked&&confirm('Confirma área livre e teste de 2 mm? Acompanhe a máquina.'))setup('movimento',{eixo:b.dataset.axis,homing_confirmado:true});});
   el('ipExtrude').onclick=()=>{flowTested=false;if(el('ipFree').checked&&confirm('Confirma bico livre, material compatível e teste supervisionado de 2 mm de alimentação?'))setup('extrusao',{bico_livre:true});};
   el('ipFlowYes').onclick=()=>{el('ipGuide').textContent=flowTested?'Fluxo observado pelo operador. Desligue o aquecimento pelo painel se não for imprimir. Abra os testes iniciais ou prepare o seu arquivo.':'Execute primeiro o teste de alimentação.';};
@@ -1691,6 +1691,7 @@ async function painelImpressora() {
     painelImpressora();
   };
   await portas(false).catch(() => {});
+  if(closed)return;
   atualizar(); clearInterval(vigiaImp); vigiaImp = setInterval(()=>{if(!closed){atualizar();portas(false).catch(()=>{});}}, 2000);
 }
 
@@ -1701,16 +1702,17 @@ function registrarTour() {
   const prep = () => trocarAba('preparar');
   Tour.registrar({ nome: 'principal', titulo: 'Passo a passo da Impressora 3D', passos: [
     { alvo: '#abas', titulo: 'As abas, iguais às do PrusaSlicer', texto: 'Preparar (pôr as peças na mesa), Visualização (ver o que saiu do fatiador, camada por camada) e as três páginas de configuração: impressão, filamento e impressora.', antes: prep },
-    { alvo: '#blocoPerfis', titulo: '1. Os perfis da sua BLU-3', texto: 'Já vêm escolhidos os perfis do PrusaSlicer que foram testados na sua impressora (extrusora direta, 0,20 mm QUALITY, PLA). Suportes, preenchimento e aba mudam aqui mesmo.', antes: prep },
+    { alvo: '#blocoPerfis', titulo: '1. Os perfis da sua BLU-3', texto: 'Os perfis iniciais da BLU-3 são referências (extrusora direta, 0,20 mm QUALITY, PLA). Confirme as dimensões, a origem, o material e o equipamento antes de usar.', antes: prep },
     { alvo: '#barraTopo', titulo: '2. Ponha a peça na mesa', texto: 'O primeiro botão (Adicionar) abre STL, OBJ ou 3MF. Também dá para arrastar o arquivo para a mesa. Ao lado: deletar, arranjar, copiar e colar, instâncias, dividir em objetos, desfazer.', antes: prep },
-    { alvo: '#btExtras', titulo: 'Ou use uma peça de teste', texto: 'Em “Extras da BLU-3” > “Peças de teste” estão as 8 peças da pasta de testes da sua impressora, um clique cada.', antes: prep },
+    { alvo: '#btUniversal', titulo: 'Ou use uma peça de teste', texto: 'Testes universais oferece labirinto, rolamento, pirâmide e cúpula. O labirinto tem G-code dedicado candidato; os demais exigem fatiamento ou arquivo revisado.', antes: prep },
     { alvo: '#barraGizmos', titulo: '3. Ajuste a peça', texto: 'Mover, escala, rotacionar, colocar em uma face (deita a face clicada na mesa), cortar numa altura (ou gerar encaixes macho/fêmea experimentais com Cortar + conectores), e a régua: mede dois pontos e deixa a peça do tamanho da peça de verdade.', antes: prep },
     { alvo: '#blocoObjetos', titulo: 'Lista de objetos', texto: 'Cada peça da mesa. Clique para escolher, duas vezes para renomear. Peça fora da mesa fica vermelha.', antes: prep },
-    { alvo: '#btFatiar', titulo: '4. Fatiar agora', texto: 'Fatia com o nosso fatiador e abre a Visualização sozinho.', antes: prep },
+    { alvo: '#btFatiar', titulo: '4. Fatiar agora', texto: 'Gera a visualização com o motor selecionado. Prévia experimental não é arquivo para impressão física; use G-code revisado e faça a pré-checagem.', antes: prep },
     { alvo: '#legenda', titulo: '5. Visualização', texto: 'A legenda mostra cada tipo de linha com o tempo e a porcentagem (clique num tipo para esconder). Troque “Tipo de recurso” por altura, velocidade, ventoinha, temperatura...', antes: () => trocarAba('visualizar'), semAlvo: 'A legenda aparece depois de fatiar.' },
     { alvo: '#reguaCamadas', titulo: 'Camada por camada', texto: 'A régua da direita escolhe as camadas (setas ↑↓); a de baixo anda o bico dentro da camada (setas ←→).', antes: () => trocarAba('visualizar'), semAlvo: 'A régua aparece depois de fatiar.' },
-    { alvo: '#blocoBotoes', titulo: '6. Mandar para a impressora', texto: 'Exportar G-code baixa o arquivo; Cartão SD grava direto no cartão; Enviar para a impressora manda pela USB.', antes: () => trocarAba('visualizar') },
-    { alvo: '#btExtras', titulo: 'Extras só desta impressora', texto: 'Nivelar a mesa, impressora pela USB, conferir o G-code (refaz a peça a partir do G-code), comparar com o PrusaSlicer de verdade, continuar de onde parou e peça densa ou para lixar.', antes: prep },
+    { alvo: '#blocoBotoes', titulo: '6. Mandar para a impressora', texto: 'Antes do envio USB, abra Enviar para a impressora: detecte e conecte a porta correta, confirme o perfil, consulte os sensores, faça homing e elevação pelo painel físico, teste os eixos e alimentação. Consulte Primeira conexão no Manual.', antes: () => trocarAba('visualizar') },
+    { alvo: '#btUniversal', titulo: 'Teste e diagnóstico', texto: 'Escolha o modelo, prepare e pré-cheque o G-code. Acompanhe a primeira camada. Se ocorrer falha, pause o envio e escolha o sintoma para análise. O diagnóstico não confirma fluxo físico sem sua observação.', antes: prep },
+    { alvo: '#btExtras', titulo: 'Extras só desta impressora', texto: 'Nivelar a mesa, impressora pela USB, conferir o G-code (refaz a peça a partir do G-code), comparar com o PrusaSlicer de verdade, avaliação virtual de recuperação (sem retomada física automática) e peça densa ou para lixar.', antes: prep },
     { alvo: '#modos', titulo: 'Simples, Avançado, Especialista', texto: 'Quantas opções aparecem nas configurações, como no PrusaSlicer. A bolinha de cor de cada opção diz em que modo ela aparece.', antes: prep },
   ] });
 }
