@@ -2,6 +2,14 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Revisão da biblioteca importada — 13/12/2026
+
+Concluída a leitura dos 23 G-codes ainda não avaliados pelo visualizador existente, totalizando os 29 arquivos da biblioteca (seis avaliados na rodada anterior). A leitura em JavaScript adaptado retornou entre 99 e 574 camadas, inclusive o cubo maior (266) e os quatro arquivos de corpo (574 cada); contagens do visualizador, não confirmação física. Os resultados foram gravados no catálogo por hash Git do arquivo, sem alterar os originais. Conferência final: 40 caminhos originais, 37 conteúdos únicos, todos correspondentes ao catálogo em tamanho e hash de blob informado pela árvore Git.
+
+O empacotamento comum aos três sistemas agora verifica também o hash de blob dos arquivos originais, além do tamanho, e rejeita links simbólicos. O teste de pacote Windows existente foi ampliado para comparar o conteúdo incorporado com o catálogo, inclusive ausência de cópias extras. Oito testes Python locais com dados sintéticos passaram (leitura, empacotamento, modificação de mesmo tamanho, ausência, inventário bloqueado, caminho inválido, link simbólico e tamanho divergente); as duas funções usadas foram copiadas e conferidas por comprimento e checksum FNV-1a com o código publicado. Não foi executado o teste do instalador completo, nem reconstruídos os instaladores. O acesso direto ao GitHub pelo ambiente local falhou por resolução DNS. Os oito conteúdos únicos STL/3MF continuam sem validação geométrica, pois o conector não oferece acesso binário nesta sessão. Não foram homologados a abertura no navegador, o servidor HTTP integral, a impressão física ou a qualidade das peças. Os G-codes continuam exclusivamente para visualização no fluxo da biblioteca. Nenhum novo motor ou recurso de impressão foi criado.
+
+---
+
 ## Integração da biblioteca PARA_IMPRESSORA — 13/12/2026
 
 Inventário do material adicionado no commit ddadcf36cc06697e114647d3d5c822934fb16342: 40 arquivos (6 3MF, 5 STL, 29 G-code), 37 conteúdos distintos por hash de blob Git, 80.296.192 bytes únicos. Três cópias exatas de um mesmo STL foram agrupadas no catálogo; todos os caminhos originais continuam preservados. Arquivos com mesmo tamanho, mas hash diferente, não foram tratados como duplicatas. O catálogo registra formato, tamanho, origem, variantes, identidade Git e estado de análise.
