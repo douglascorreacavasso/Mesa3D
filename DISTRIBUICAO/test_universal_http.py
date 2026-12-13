@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory() as d:
   for m in cat:
    b=get('/testes-universais/'+m['arquivo']);assert b==(R/'PROGRAMA/web/testes-universais'/m['arquivo']).read_bytes();print('PASS STL',m['id'])
   assert b'btReferenceScale' in get('/') and b'btUniversal' in get('/');print('PASS controles servidos')
-  assert len(json.loads(get('/api/teste/sintomas')))==15;print('PASS sintomas')
+  symptoms={x['id'] for x in json.loads(get('/api/teste/sintomas'))};assert {'sem_extrusao','bico_alto','sem_movimento','canto_sem_extrusao','alto_sem_extrusao','fluxo_interrompido','canto_volta_centro'}<=symptoms;print('PASS sintomas essenciais')
   call('/api/teste/iniciar',{'modelo':'labirinto','gcode':G,'confirmado':False},400);print('PASS exige confirmação')
   call('/api/conectar',{'porta':'VIRTUAL','baud':115200,'mesa':[235,235,280]});print('PASS conexão virtual')
   call('/api/teste/iniciar',{'modelo':'labirinto','gcode':'; MESA3D_SIMULACAO_NAO_IMPRIMIR\n'+G,'confirmado':True},400);print('PASS bloqueio experimental')
