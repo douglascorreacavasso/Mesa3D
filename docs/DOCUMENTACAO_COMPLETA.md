@@ -2,6 +2,18 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Comparação da continuação nominal — quadragésima primeira etapa experimental (12/12/2026)
+
+O assistente permite comparar a trajetória restante de um G-code carregado, depois da avaliação de referências e da aproximação virtual sem alertas da envoltória declarada. A função compareRecoveryContinuation usa o reconstrutor existente para registrar os movimentos originais a partir da primeira deposição da camada seguinte. Uma segunda passagem interpreta separadamente XYZ/E, modo absoluto/relativo, G92 E e velocidade nominal a partir do estado hipotético imediatamente anterior à primeira deposição restante. Compara origem, destino, E, incremento de extrusão e velocidade de cada movimento. Não produz G-code de retomada nem reexecuta a aproximação física. Não é uma simulação independente do firmware: as duas passagens compartilham o arquivo e o estado inicial reconstruído.
+
+O relatório agrega por camada as deposições anteriores declaradas concluídas, deposições restantes e extensão nominal dos trechos restantes. Informa movimentos comparados, extrusão nominal das deposições, deslocamentos sem deposição, primeira divergência e movimentos com Z até a altura confirmada. Estes últimos geram alerta, mesmo se as duas trajetórias coincidirem. Deposição em camada anterior e comandos incompatíveis são recusados pelo reconstrutor; homing posterior ao limite interrompe a comparação. Limites: 100 mil movimentos restantes e 20 mil camadas na comparação, além dos limites do reconstrutor. O operador pode simular uma interrupção após N movimentos, inclusive zero, com registro do estado nominal; não representa perda física de posição nem autoriza nova retomada. O relatório é incorporado ao JSON existente. Alterações na avaliação ou no arquivo invalidam a comparação, e o SHA-256 é conferido antes de executar.
+
+**Homologação parcial:** 14 novos testes JavaScript sintéticos e 1.209 anteriores reaplicados em ambiente adaptado, total de 1.223 aprovados, zero falhas finais. A primeira execução revelou erro de nome do campo de alertas, corrigido antes de publicar o código. Sintaxe de app.js verificada sem imports. Não foram testados arquivos reais de usuário, execução no navegador, Web Crypto nativo, servidor integral, planejador Python, impressão física ou instaladores. Não foram reexecutados testes Python nesta rodada. A comparação não valida colisões da continuação, aquecimento, fluxo, aceleração, parâmetros completos do firmware ou transição entre aproximação elevada e primeira deposição; não autoriza retomada física.
+
+Próximos passos: homologar exemplos G-code reais de perfis suportados, cruzar a trajetória restante com o planejador virtual do servidor, estudar a aproximação e descida sem contato apenas em simulação, testar integração e relatórios antes de qualquer operação física.
+
+---
+
 ## Backup portátil e restauração sem sobrescrita — quadragésima etapa experimental (12/12/2026)
 
 A central de recuperação inclui exportação de histórico, exportação de um trabalho selecionado, download do G-code original verificado e importação de pacote JSON. A exportação usa uma transação de leitura SQLite para capturar um snapshot consistente dos registros e respectivos originais. É um backup lógico portátil do diário de trabalhos, não uma cópia binária de todo o banco SQLite, nem dos demais projetos e configurações do programa. Nenhum arquivo é enviado à internet pelo fluxo. O pacote contém originais e metadados, incluindo evidências de dispositivo quando existentes; deve ser guardado em local seguro.
