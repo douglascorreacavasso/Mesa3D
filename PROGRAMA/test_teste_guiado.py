@@ -128,3 +128,53 @@ class NetworkDiscovery(unittest.TestCase):
    self.assertIsNone(_rede_local(ip))
   self.assertEqual(str(_rede_local('192.168.2.33')),'192.168.2.0/24')
   self.assertEqual(str(_rede_local('172.16.8.9')),'172.16.8.0/24')
+
+class JournalStreaming(unittest.TestCase):
+ def test_checkpoint_failure_visible(self):
+  class Journal:
+   def start(self,*a):return 'job'
+   def progress(self,*a):raise OSError('disk unavailable')
+  c=Conexao();c.porta=object();c.journal=Journal();c.comando=lambda *a:['ok']
+  c.imprimir('G90\nG28\n');c.trab.join(2)
+  q=c.situacao()
+  self.assertEqual(q['linha'],2)
+  self.assertEqual(q['checkpoint_confirmadas'],0)
+  self.assertIn('disk unavailable',q['erro_diario'])
+  self.assertFalse(q['imprimindo'])
+ def test_checkpoint_recovers(self):
+  class Journal:
+   def __init__(self):self.calls=[]
+   def start(self,*a):return 'job'
+   def progress(self,job,n,status):
+    self.calls.append((n,status))
+    if len(self.calls)==1:raise OSError('temporary')
+  c=Conexao();c.porta=object();c.journal=Journal();c.comando=lambda *a:['ok']
+  c.imprimir('G90\n'*26);c.trab.join(2)
+  self.assertEqual(c.journal.calls,[(25,'sending'),(26,'sent')])
+  self.assertEqual(c.situacao()['checkpoint_confirmadas'],26)
+  self.assertEqual(c.situacao()['erro_diario'],'')
+ def test_pause_persists_before_confirmation(self):
+  import threading
+  from unittest.mock import patch
+  class Journal:
+   def __init__(self):self.calls=[]
+   def start(self,*a):return 'job'
+   def progress(self,job,n,status):self.calls.append((n,status))
+  c=Conexao();c.porta=object();c.journal=Journal()
+  entered=threading.Event();release=threading.Event()
+  def command(*args):
+   if not entered.is_set():
+    entered.set();release.wait(2)
+   return ['ok']
+  c.comando=command
+  c.imprimir('G90\nG28\n')
+  try:
+   self.assertTrue(entered.wait(1));c.pausar();release.set()
+   end=time.monotonic()+2
+   while not c.situacao().get('pausa_confirmada') and time.monotonic()<end:time.sleep(.01)
+   self.assertTrue(c.situacao()['pausa_confirmada'])
+   self.assertEqual(c.journal.calls,[(1,'sending')])
+   self.assertEqual(c.situacao()['checkpoint_confirmadas'],1)
+  finally:
+   release.set();c.pausar(False);c.trab.join(3)
+  self.assertEqual(c.journal.calls[-1],(2,'sent'))

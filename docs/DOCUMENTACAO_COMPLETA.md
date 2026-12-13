@@ -1,5 +1,10 @@
 # Mesa 3D — documentação completa
 
+## 13/12/2026 — Continuidade v3: persistência de recuperação durante impressão
+
+A rodada anterior passou nas quatro rotinas de projeto: regressão serial/G-code, PrusaSlicer real, matriz visual completa (incluindo Firefox Linux com Xvfb) e publicação Pages. Nesta revisão, o diário de recuperação grava a cada 25 comandos confirmados ou após cinco segundos desde a última tentativa quando chega nova confirmação, e tenta persistir o progresso antes de confirmar uma pausa. Falhas de escrita ficam explícitas no estado e no assistente de teste guiado; o último número persistido é separado do progresso em memória. A impressão mantém a política anterior de continuar em caso de falha do diário, sem tentar retomar automaticamente e sem confundir ACK com posição física. Três testes novos cobrem falha persistente, recuperação de escrita e pausa. A matriz serial inclui agora os testes de histórico, arquivo e laboratório de recuperação existentes. A nova execução ainda não foi homologada; sem teste físico nem reconstrução de instaladores. Não houve mudança de formato do banco nem da biblioteca de modelos.
+
+
 ## 13/12/2026 — Continuidade v3: descoberta de rede e WebGL Linux
 
 A rodada anterior confirmou PrusaSlicer real, regressão serial/G-code e Pages aprovados. O Firefox Linux ainda falhou com `Error creating WebGL context` e WebGL2 indisponível; as outras oito combinações passaram. O workflow passa a usar Firefox com janela em Xvfb e renderização Mesa por software no Linux, mantendo as cinco etapas reais e o diagnóstico de falhas. A descoberta de rede agora diferencia respostas JSON compatíveis de candidatos não confirmados, não interrompe a busca na porta 80 antes de consultar 5000, evita proxies/redirecionamentos HTTP e restringe a sondagem ao /24 privado ou link-local, excluindo o próprio host. A identificação continua heurística e não autoriza impressão. Cinco novos métodos de regressão com rede simulada foram adicionados. A nova execução da matriz ainda precisa de confirmação; não houve teste de rede física ou reconstrução dos instaladores. Biblioteca e motores anteriores preservados.

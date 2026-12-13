@@ -267,7 +267,7 @@ class Conexao:
         self.job_text = ""
         self.job_test = None
         self.journal = None
-        self.estado = dict(imprimindo=False, pausado=False, linha=0, total=0, arquivo="", inicio=0, bico="", cama="", z=0.0, camada=0)
+        self.estado = dict(imprimindo=False, pausado=False, linha=0, total=0, arquivo="", inicio=0, bico="", cama="", z=0.0, camada=0, erro_diario="", checkpoint_confirmadas=None)
         self.trava = threading.Lock()
         self._stop_poll = threading.Event()
 
@@ -357,17 +357,29 @@ class Conexao:
         linhas = [l.split(";")[0].strip() for l in texto.splitlines()]
         linhas = [l for l in linhas if l]
         job_id=self.journal.start(texto,nome,dict(self.info),len(linhas)) if self.journal and not isinstance(self.porta,Virtual) else None
-        self.estado.update(imprimindo=True, pausado=False, linha=0, total=len(linhas), arquivo=nome, inicio=time.time(), camada=0, z=0.0, pausa_confirmada=False, erro_envio="")
+        self.estado.update(imprimindo=True, pausado=False, linha=0, total=len(linhas), arquivo=nome, inicio=time.time(), camada=0, z=0.0, pausa_confirmada=False, erro_envio="", erro_diario="", checkpoint_confirmadas=0 if job_id else None)
         self.trab = threading.Thread(target=self._enviar, args=(linhas,job_id), daemon=True)
         self.trab.start()
 
     def _enviar(self, linhas, job_id=None):
+        last_saved = 0
+        last_attempt = time.monotonic()
         def checkpoint(n,status='sending'):
+            nonlocal last_saved, last_attempt
             if job_id:
-                try:self.journal.progress(job_id,n,status)
-                except Exception as e:self._log('diário de recuperação: '+str(e))
+                last_attempt = time.monotonic()
+                try:
+                    self.journal.progress(job_id,n,status)
+                    last_saved = n
+                    self.estado.update(checkpoint_confirmadas=n, erro_diario="")
+                except Exception as e:
+                    # Keep printing as before, but never hide a failed recovery write.
+                    self.estado["erro_diario"] = "Diário de recuperação não atualizado; confira o histórico antes de qualquer recuperação: "+str(e)
+                    self._log(self.estado["erro_diario"])
         rapido = isinstance(self.porta, Virtual)
         for i, l in enumerate(linhas):
+            if self.estado["pausado"] and self.estado["imprimindo"] and job_id and last_saved != self.estado["linha"]:
+                checkpoint(self.estado["linha"])
             while self.estado["pausado"] and self.estado["imprimindo"]:
                 self.estado["pausa_confirmada"] = True
                 time.sleep(0.2)
@@ -389,7 +401,7 @@ class Conexao:
                 self._log("parou: %s" % e)
                 break
             self.estado["linha"] = i + 1
-            if (i+1)%25==0:checkpoint(i+1)
+            if job_id and ((i+1)%25==0 or time.monotonic()-last_attempt>=5):checkpoint(i+1)
             if rapido:
                 time.sleep(0.004)
         checkpoint(self.estado['linha'],'sent' if self.estado['linha']==len(linhas) else 'interrupted')

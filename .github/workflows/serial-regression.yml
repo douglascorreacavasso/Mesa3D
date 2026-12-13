@@ -27,4 +27,4 @@ jobs:
           python-version: '3.12'
       - name: Regressao sem hardware
         working-directory: PROGRAMA
-        run: python -m unittest -v test_teste_guiado test_printer_setup test_gcode_preflight test_calibracao_labirinto test_prusa_local
+        run: python -m unittest -v test_teste_guiado test_printer_setup test_gcode_preflight test_calibracao_labirinto test_prusa_local test_recovery_history test_recovery_archive test_recovery_lab
