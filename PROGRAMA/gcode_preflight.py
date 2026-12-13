@@ -5,9 +5,35 @@ ALLOWED={'G0','G1','G4','G21','G28','G90','G91','G92','M82','M83','M104','M105',
 # Last two commands are firmware-specific; explicitly excluded for generic Marlin.
 ALLOWED-= {'M486','M862'}
 
+PARAMETERS={
+ 'G0':'XYZEF','G1':'XYZEF','G4':'PS','G92':'E',
+ 'M104':'S','M109':'SR','M140':'S','M190':'SR',
+ 'M106':'SP','M107':'P','M73':'PR','M84':'S',
+ 'M204':'SPRT','M220':'S','M221':'S',
+}
+TOKEN=re.compile(r'([A-Z])\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))',re.ASCII)
+
+def parse_parameters(cmd,tail):
+ """Consume every character; never silently discard ambiguous machine instructions."""
+ a={};pos=0;allowed=PARAMETERS.get(cmd,'')
+ while pos<len(tail):
+  if tail[pos] in ' \t':pos+=1;continue
+  m=TOKEN.match(tail,pos)
+  if not m:raise ValueError('Parâmetro malformado ou sintaxe não analisada')
+  k,v=m.groups();pos=m.end()
+  if k not in allowed or k in a:raise ValueError('Parâmetro não permitido ou repetido: '+k)
+  a[k]=float(v)
+  if not math.isfinite(a[k]):raise ValueError('Valor não finito')
+ if cmd in ('M109','M190','G4') and len(a)>1:raise ValueError('Parâmetros mutuamente exclusivos')
+ if 'F' in a and a['F']<=0:raise ValueError('Avanço deve ser positivo')
+ if cmd in ('M106','M107') and (a.get('P',0)!=0 or not 0<=a.get('S',255)<=255):raise ValueError('Ventilador ou velocidade fora do perfil')
+ if cmd in ('G4','M84','M73','M204','M220','M221') and any(v<0 for v in a.values()):raise ValueError('Parâmetro negativo não permitido')
+ return a
+
 def audit(text,mesa=(235,235,280),max_nozzle=250,max_bed=100):
  if not isinstance(text,str) or len(text)>20_000_000:raise ValueError('G-code inválido ou acima do limite')
  if len(mesa)!=3 or any(not math.isfinite(x) or x<=0 for x in mesa):raise ValueError('Mesa inválida')
+ if any(type(x) not in (int,float) or not math.isfinite(x) or x<=0 for x in (max_nozzle,max_bed)):raise ValueError('Limite térmico inválido')
  errors=[];count=0;unsupported=set();xyz=[None]*3;e=0.;rel=False;erel=None;nt=bt=0.;wait=False;home=False;dep=0;first=None;lo=[math.inf]*3;hi=[-math.inf]*3;peak_n=peak_b=0.
  def flag(n,s):
   nonlocal count
@@ -22,13 +48,15 @@ def audit(text,mesa=(235,235,280),max_nozzle=250,max_bed=100):
   cmd,tail=m.groups()
   if cmd not in ALLOWED:unsupported.add(cmd);flag(n,'Comando não permitido neste perfil: '+cmd);continue
   if cmd in ('M117','M118'):continue
-  a={k:float(v) for k,v in re.findall(r'([A-Z])\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))',tail)}
-  if not all(math.isfinite(v) for v in a.values()):flag(n,'Valor não finito');continue
+  try:a=parse_parameters(cmd,tail)
+  except ValueError as exc:flag(n,str(exc));continue
   if cmd=='G28':
    if tail.strip():flag(n,'Homing parcial não analisado')
    else:xyz=[0.,0.,0.];home=True
   elif cmd in ('G90','G91'):rel=cmd=='G91';erel=None
   elif cmd in ('M82','M83'):erel=cmd=='M83'
+  elif cmd=='M84' and not a:
+   home=False;xyz=[None]*3
   elif cmd=='G92':
    if any(k in a for k in 'XYZ'):flag(n,'Mudança de origem XYZ não analisada')
    if 'E' in a:e=a['E']
@@ -45,6 +73,7 @@ def audit(text,mesa=(235,235,280),max_nozzle=250,max_bed=100):
    if not 0<=target<=max_bed:flag(n,'Temperatura da mesa fora do limite')
    bt=target;peak_b=max(peak_b,bt)
   elif cmd in ('G0','G1'):
+   if any(k in a for k in 'XYZE') and not home:flag(n,'Movimento sem homing válido no arquivo')
    old=xyz[:]
    for i,k in enumerate('XYZ'):
     if k in a:

@@ -1,5 +1,10 @@
 # Mesa 3D — documentação completa
 
+## 13/12/2026 — Continuidade v3: pré-checagem estrita de G-code
+
+O analisador existente passa a consumir integralmente os parâmetros, rejeitar duplicidades, parâmetros desconhecidos, sintaxe residual, alvos mutuamente exclusivos, avanços não positivos e limites térmicos inválidos. Movimentos antes do homing ou após M84 sem parâmetros são sinalizados. O escopo permanece Marlin cartesiano linear, ventilador 0, sem certificação física; comandos fora do subconjunto podem exigir revisão manual. Os 14 métodos de teste unitário específicos passaram em ambiente isolado com a constante MARKER reproduzida; não houve teste de hardware, interface, biblioteca completa ou reconstrução dos instaladores nesta rodada. Os 40 arquivos PARA_IMPRESSORA permanecem intactos.
+
+
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
 ## Revisão da biblioteca importada — 13/12/2026
