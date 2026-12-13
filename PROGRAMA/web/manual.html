@@ -9,7 +9,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 .nota{color:#a0c4d7;font-size:13.5px}
 </style></head><body><main>
 <h1>Impressora 3D · manual</h1>
-<p class="nota">Versão 2.0 (07/12/2026). Programa feito pelo Claude para a sua <b>TwoTrees BLU-3 V2 i3</b>, com a tela no jeito do PrusaSlicer 2.9.5. Abre pelo atalho <code>ABRIR_IMPRESSORA_3D.bat</code> (pasta E:\PROJETOS\Impressora 3D).</p>
+<p class="nota">Mesa3D · manual revisado em 13/12/2026. Use o atalho da instalação local ou <code>ABRIR_IMPRESSORA_3D.bat</code> na pasta do programa. O perfil inicial da <b>TwoTrees BLU-3 V2 i3</b> é uma referência: confirme o modelo, as dimensões, o material e a origem da sua máquina.</p>
 
 <h2>Primeiros passos</h2>
 <ol>
@@ -19,6 +19,17 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 <li>Clique em <b>Fatiar agora</b>. A Visualização abre sozinha: confira camada por camada.</li>
 <li><b>Exportar G-code</b> (baixa o arquivo), <b>Cartão SD</b> (grava direto no cartão) ou <b>Enviar para a impressora</b> (USB).</li>
 </ol>
+
+<h2>Primeira conexão e teste da impressora</h2>
+<ol>
+<li>Ligue a impressora e conecte o USB. Abra <b>Enviar para a impressora</b> ou <b>Testes universais → Conectar USB</b>. O programa lista portas detectadas; se não aparecer, confira cabo de dados e driver e clique <b>Procurar impressoras</b>. A sondagem ativa pode reiniciar algumas placas; não a use durante impressão.</li>
+<li>Selecione a porta e velocidade, confira as dimensões reais e o perfil Marlin cartesiano, confirme e clique <b>Conectar</b>. Use <b>Consultar firmware e sensores</b> para identificar respostas, temperaturas e coordenadas reportadas.</li>
+<li>Com a mesa vazia e área livre, siga o procedimento de homing do fabricante pelo painel da impressora e eleve o bico a pelo menos 5 mm. Confirme no assistente e teste X, Y e Z (2 mm), observando cada movimento. Se o eixo não responder como esperado, interrompa e examine a conexão e a mecânica.</li>
+<li>Pré-aqueça pelo painel físico conforme o material; confirme bico livre e filamento inserido. O teste ativo exige bico e alvo entre 170 e 230 °C, próximos entre si. Clique <b>Testar 2 mm de alimentação</b> e responda se saiu filamento. Se não saiu, verifique rolo, alimentação, engrenagem e obstrução, sem repetir automaticamente; se não for imprimir, desligue o aquecimento pelo painel.</li>
+<li>Abra <b>Testes universais</b>. Escolha labirinto, rolamento, pirâmide ou cúpula. O labirinto tem um gerador dedicado de G-code candidato para PLA (bico 0,4 mm, filamento 1,75 mm). Os demais podem ser fatiados com PrusaSlicer instalado, ou use um G-code revisado de sua própria peça. Confira a prévia, dimensões e pré-checagem antes de enviar. A prévia experimental não pode ser enviada à máquina.</li>
+<li>Durante o teste, pause o envio se observar falha e escolha o sintoma (sem fluxo, bico alto, movimento no canto, deslocamento, etc.). Clique <b>Analisar arquivo e impressora</b> para ver o diagnóstico. A pausa do envio não é parada instantânea dos movimentos já enfileirados; se houver risco, interrompa pelo controle físico. Só continue se a máquina e a peça estiverem em condições seguras.</li>
+</ol>
+<p class="nota">A impressora virtual permite ensaiar a comunicação, o envio e o diagnóstico. Não confirma movimento ou fluxo físicos. O teste de configuração depende da observação do operador; o sistema não homologa automaticamente o equipamento. O modo web é uma demonstração, sem conexão USB local.</p>
 
 <h2>As abas</h2>
 <table>
@@ -41,13 +52,13 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 <table>
 <tr><td><b>Peças de teste</b></td><td>As 8 peças da pasta de testes da sua impressora, um clique cada.</td></tr>
 <tr><td><b>Nivelar a mesa</b></td><td>A BLU-3 não tem sensor. Gera um arquivo que para o bico nos 4 cantos e no centro (folha de papel) e imprime 5 quadradinhos para conferir; ou, pela USB, botões para levar o bico a cada canto e subir/descer o Z de 0,1 e 0,02 mm.</td></tr>
-<tr><td><b>Impressora pela USB</b></td><td>Procurar, conectar, temperaturas, imprimir, pausar, cancelar e parada de emergência.</td></tr>
+<tr><td><b>Impressora pela USB</b></td><td>Busca USB, conexão, identificação, testes supervisionados de movimento e alimentação, impressão, pausa do envio, cancelamento e parada de emergência.</td></tr>
 <tr><td><b>Conferir o G-code</b></td><td>Lê o G-code de volta, refaz cada camada e compara com a peça: contorno, casca coberta, plástico fora e pontes apoiadas. Na vista “Conferência”, verde = bate, vermelho = não bate.</td></tr>
 <tr><td><b>Comparar com o PrusaSlicer</b></td><td>Fatia a mesma mesa no PrusaSlicer 2.9.5 instalado no PC e mostra os números lado a lado; dá para ver o G-code dele aqui.</td></tr>
-<tr><td><b>Continuar de onde parou</b></td><td>A peça parou no meio e continua presa na mesa: escolha a camada, encoste o bico no topo da peça e imprima o arquivo gerado (não faz home do Z).</td></tr>
+<tr><td><b>Continuar de onde parou</b></td><td>Selecione o trabalho e carregue o original verificado; indique referências medidas, altura, orientação e fixação. O assistente avalia e simula a trajetória, sem gerar G-code de retomada nem movimentar o bico. Não encoste o bico na peça como sensor. Retomada física após interrupção está bloqueada.</td></tr>
 <tr><td><b>Consertar arquivo estragado</b></td><td>Para STL cortado no meio, com números estragados, faces do avesso, triângulos repetidos ou buracos. Lê o que der, conserta e mostra o antes e o depois (arestas abertas, faces, volume). Ctrl+Z desfaz.</td></tr>
 <tr><td><b>Peça densa / para lixar</b></td><td>Densa: 100% cheia. Para lixar: parede e topo grossos.</td></tr>
-<tr><td><b>Abrir um G-code</b></td><td>Ver qualquer G-code (nosso ou de outro fatiador) camada por camada.</td></tr>
+<tr><td><b>Abrir um G-code</b></td><td>Importar e visualizar G-code suportado, camada por camada. Perfis e comandos desconhecidos podem ser recusados na pré-checagem ou na avaliação de recuperação.</td></tr>
 <tr><td><b>O que o programa aprendeu</b></td><td>O grafo desta impressora (tudo o que se faz aqui vira registro).</td></tr>
 </table>
 
@@ -58,7 +69,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 <ul>
 <li>Peça vermelha = fora da mesa: arraste para dentro ou use Arranjar.</li>
 <li>O programa só manda algo para a impressora quando você clica.</li>
-<li>O fatiador é o nosso (o mesmo do SCAN3D). O PrusaSlicer de verdade só entra em “Comparar”.</li>
+<li>O fatiador interno oferece prévias experimentais. Para envio físico, use G-code compatível revisado, o candidato dedicado do labirinto ou o PrusaSlicer instalado e detectado, sempre sujeito à pré-checagem.</li>
 <li>Os ícones são os do PrusaSlicer (licença AGPL-3.0), ver <code>web\icones\LEIA-ME_ORIGEM.txt</code>.</li>
 </ul>
 </main></body></html>
