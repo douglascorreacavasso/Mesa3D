@@ -1,6 +1,6 @@
 """Rebuild distribution payload; excludes historical data and outgoing files."""
 from pathlib import Path
-import zipfile,shutil,subprocess,os,sys,tempfile,json
+import zipfile,shutil,subprocess,os,sys,tempfile,json,hashlib
 R=Path(__file__).resolve().parents[1]; D=R/'DISTRIBUICAO'; S=D/'setup'; P=R/'PROGRAMA'; O=R/'downloads';O.mkdir(exist_ok=True)
 def files():
  for path in P.rglob('*'):
@@ -16,7 +16,11 @@ def files():
    name=item['nome']
    if Path(name).name!=name or '/' in name or chr(92) in name:raise ValueError('Nome inválido na biblioteca')
    source=R/'PARA_IMPRESSORA'/name
-   if not source.is_file() or source.stat().st_size!=item['bytes']:raise ValueError('Original ausente ou divergente: '+name)
+   if not source.is_file() or source.is_symlink() or not 0<item['bytes']<=20_000_000 or source.stat().st_size!=item['bytes']:raise ValueError('Original ausente ou divergente: '+name)
+   digest=hashlib.sha1(('blob %d'%item['bytes']).encode('ascii')+bytes(1))
+   with source.open('rb') as stream:
+    for block in iter(lambda:stream.read(1048576),b''):digest.update(block)
+   if digest.hexdigest()!=item['git_blob']:raise ValueError('Hash do original divergente: '+name)
    yield source,Path('PARA_IMPRESSORA')/name
 
 def pack(z):
