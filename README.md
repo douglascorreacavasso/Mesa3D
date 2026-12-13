@@ -211,3 +211,7 @@ Histórico pesquisável e paginado do diário local, filtros de estado, seleçã
 ## Incremento — backup portátil do diário
 
 Exportação JSON consistente de histórico/trabalho, download do G-code original e importação atômica sem sobrescrita. Limite de 500 trabalhos e 32 MiB canônicos por pacote. 17 novos testes Python, 14 de histórico reaplicados e 1.209 testes JavaScript adaptados aprovados. Interface, servidor integral e instaladores não homologados. Nenhuma retomada física. Consulte a [documentação consolidada](docs/DOCUMENTACAO_COMPLETA.md).
+
+## Incremento — comparação da continuação nominal
+
+O assistente compara XYZ/E e velocidade do trecho restante do original, agrega camadas e sinaliza deslocamentos baixos, divergências e interrupção virtual. Não gera comandos físicos nem valida a transição de aproximação para deposição. 1.223 testes JavaScript adaptados aprovados, incluindo 14 novos casos sintéticos. Arquivos reais, navegador, servidor e impressora física não homologados. Consulte a [documentação consolidada](docs/DOCUMENTACAO_COMPLETA.md).
