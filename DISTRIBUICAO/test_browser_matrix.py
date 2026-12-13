@@ -15,6 +15,7 @@ with tempfile.TemporaryDirectory() as data:
    if browser=='chromium':opts['args']=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']
    if browser=='firefox' and osname=='Linux':
     opts['firefox_user_prefs']={'webgl.force-enabled':True,'webgl.disabled':False}
+    if os.environ.get('MESA_FIREFOX_XVFB')=='1':opts['headless']=False
    if os.environ.get('MESA_BROWSER_EXECUTABLE'):opts['executable_path']=os.environ['MESA_BROWSER_EXECUTABLE']
    b=getattr(pw,browser).launch(**opts);page=b.new_page(viewport={'width':1440,'height':900});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("try { localStorage.setItem('imp3d_tour_visto','1'); } catch(e) {}")

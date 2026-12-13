@@ -9,6 +9,7 @@ Rede (só quando pedir): procura OctoPrint (porta 80/5000, /api/version), Moonra
 PrusaLink (/api/version) e Bambu Lab (porta 8883 aberta) na rede local /24.
 """
 import json
+import ipaddress
 import math
 import re
 import socket
@@ -84,10 +85,16 @@ def sondar_porta(info, tempo=4.0):
     return res
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def _http(url, tempo=0.6):
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Impressora3D"}), timeout=tempo) as r:
-            return r.status, r.read(4000).decode("utf-8", "replace")
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+        with opener.open(urllib.request.Request(url, headers={"User-Agent": "Impressora3D"}), timeout=tempo) as r:
+            return r.status, r.read(65536).decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         return e.code, ""
     except Exception:
@@ -102,33 +109,57 @@ def _porta_aberta(ip, porta, tempo=0.35):
         return False
 
 
+def _json_obj(txt):
+    try:
+        d = json.loads(txt)
+        return d if isinstance(d, dict) else {}
+    except (ValueError, TypeError):
+        return {}
+
+
 def _sondar_ip(ip):
     achados = []
+    def add(porta, firmware, modelo="", confirmado=False, evidencia=""):
+        achados.append(dict(tipo="rede", porta=porta, firmware=firmware, modelo=modelo,
+                            fabricante="rede local", confirmado=confirmado, evidencia=evidencia))
     if _porta_aberta(ip, 7125):
         st, txt = _http("http://%s:7125/printer/info" % ip)
-        if st:
-            achados.append(dict(tipo="rede", porta="%s:7125" % ip, firmware="Klipper (Moonraker)", modelo=_campo(txt, "hostname"), fabricante="rede local"))
+        result = _json_obj(txt).get("result")
+        if st == 200 and isinstance(result, dict) and isinstance(result.get("state"), str) and isinstance(result.get("software_version"), str):
+            add("%s:7125" % ip, "Klipper (Moonraker)", str(result.get("hostname") or ""), True, "JSON /printer/info")
+        elif st in (401, 403):
+            add("%s:7125" % ip, "Possível Moonraker (autenticação necessária)", evidencia="HTTP protegido; identidade não confirmada")
     for p in (80, 5000):
-        if _porta_aberta(ip, p):
-            st, txt = _http("http://%s:%d/api/version" % (ip, p))
-            if st in (200, 401, 403) and ("octoprint" in txt.lower() or st in (401, 403)):
-                achados.append(dict(tipo="rede", porta="%s:%d" % (ip, p), firmware="OctoPrint" if "octoprint" in txt.lower() else "OctoPrint/PrusaLink (pede chave)",
-                                    modelo="", fabricante="rede local"))
-            elif st == 200 and "prusa" in txt.lower():
-                achados.append(dict(tipo="rede", porta="%s:%d" % (ip, p), firmware="PrusaLink", modelo=_campo(txt, "hostname"), fabricante="rede local"))
-            break
+        if not _porta_aberta(ip, p):
+            continue
+        st, txt = _http("http://%s:%d/api/version" % (ip, p))
+        d = _json_obj(txt)
+        fields = " ".join(str(d.get(k, "")) for k in ("text", "server", "firmware", "name"))
+        if st == 200 and "octoprint" in fields.lower():
+            add("%s:%d" % (ip, p), "OctoPrint", confirmado=True, evidencia="JSON /api/version")
+        elif st == 200 and ("prusa" in fields.lower() or "prusalink" in fields.lower()):
+            add("%s:%d" % (ip, p), "PrusaLink", str(d.get("hostname") or ""), True, "JSON /api/version")
+        elif st in (401, 403):
+            add("%s:%d" % (ip, p), "Possível OctoPrint/PrusaLink (pede chave)", evidencia="HTTP protegido; identidade não confirmada")
     if _porta_aberta(ip, 8883) and _porta_aberta(ip, 990):
-        achados.append(dict(tipo="rede", porta=ip, firmware="Bambu Lab (MQTT 8883 + FTP 990)", modelo="", fabricante="rede local"))
+        add(ip, "Possível Bambu Lab (MQTT 8883 + FTP 990)", evidencia="Portas abertas; identidade não confirmada")
     return achados
 
 
 def _campo(txt, k):
+    d = _json_obj(txt)
+    d = d.get("result", d)
+    return str(d.get(k, "")) if isinstance(d, dict) else ""
+
+
+def _rede_local(ip):
     try:
-        d = json.loads(txt)
-        d = d.get("result", d)
-        return str(d.get(k, ""))
-    except Exception:
-        return ""
+        address = ipaddress.IPv4Address(ip)
+    except (ValueError, TypeError):
+        return None
+    if not any(address in ipaddress.IPv4Network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16")):
+        return None
+    return ipaddress.IPv4Network(str(address)+"/24", strict=False)
 
 
 def meu_ip():
@@ -144,11 +175,11 @@ def meu_ip():
 
 def procurar_rede():
     ip = meu_ip()
-    if ip.startswith("127."):
+    network = _rede_local(ip)
+    if network is None:
         return []
-    base = ".".join(ip.split(".")[:3])
     with ThreadPoolExecutor(64) as ex:
-        res = list(ex.map(_sondar_ip, ["%s.%d" % (base, i) for i in range(1, 255)]))
+        res = list(ex.map(_sondar_ip, [str(host) for host in network.hosts() if str(host) != ip]))
     return [a for r in res for a in r]
 
 

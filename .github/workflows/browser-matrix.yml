@@ -26,7 +26,16 @@ jobs:
         run: python -m playwright install --with-deps ${{ matrix.browser }}
       - if: runner.os != 'Linux'
         run: python -m playwright install ${{ matrix.browser }}
-      - run: python DISTRIBUICAO/test_browser_matrix.py
+      - name: Firefox Linux com Xvfb e Mesa software
+        if: runner.os == 'Linux' && matrix.browser == 'firefox'
+        env:
+          MESA_FIREFOX_XVFB: '1'
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri mesa-utils
+          xvfb-run -a -s '-screen 0 1440x900x24' sh -c 'glxinfo -B; python DISTRIBUICAO/test_browser_matrix.py'
+      - if: runner.os != 'Linux' || matrix.browser != 'firefox'
+        run: python DISTRIBUICAO/test_browser_matrix.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -95,3 +95,36 @@ class FirmwareIdentity(unittest.TestCase):
    def fechar(self):pass
   with patch('impressoras.SW.Porta',Port):
    self.assertFalse(sondar_porta({'porta':'COM7'})['firmware'])
+
+class NetworkDiscovery(unittest.TestCase):
+ def test_false_positive(self):
+  from unittest.mock import patch
+  from impressoras import _sondar_ip
+  with patch('impressoras._porta_aberta',side_effect=lambda ip,p:p in (7125,80)),patch('impressoras._http',return_value=(200,'<html>OctoPrint</html>')):
+   self.assertEqual(_sondar_ip('192.168.1.2'),[])
+ def test_both_http_ports(self):
+  from unittest.mock import patch
+  from impressoras import _sondar_ip
+  with patch('impressoras._porta_aberta',side_effect=lambda ip,p:p in (80,5000)),patch('impressoras._http',side_effect=[(404,''),(200,'{"text":"OctoPrint 1.10","api":"0.1"}')]):
+   items=_sondar_ip('192.168.1.2')
+   self.assertEqual(len(items),1)
+   self.assertEqual(items[0]['porta'],'192.168.1.2:5000')
+   self.assertTrue(items[0]['confirmado'])
+ def test_moonraker(self):
+  from unittest.mock import patch
+  from impressoras import _sondar_ip
+  with patch('impressoras._porta_aberta',side_effect=lambda ip,p:p==7125),patch('impressoras._http',return_value=(200,'{"result":{"state":"ready","software_version":"v1","hostname":"printer"}}')):
+   self.assertTrue(_sondar_ip('192.168.1.2')[0]['confirmado'])
+ def test_unconfirmed(self):
+  from unittest.mock import patch
+  from impressoras import _sondar_ip
+  with patch('impressoras._porta_aberta',return_value=True),patch('impressoras._http',return_value=(403,'')):
+   items=_sondar_ip('192.168.1.2')
+   self.assertEqual(len(items),4)
+   self.assertTrue(all(not x['confirmado'] for x in items))
+ def test_private_only(self):
+  from impressoras import _rede_local
+  for ip in ('127.0.0.1','8.8.8.8','garbage','100.64.1.1'):
+   self.assertIsNone(_rede_local(ip))
+  self.assertEqual(str(_rede_local('192.168.2.33')),'192.168.2.0/24')
+  self.assertEqual(str(_rede_local('172.16.8.9')),'172.16.8.0/24')
