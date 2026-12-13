@@ -2,6 +2,14 @@
 
 Versão 3.2C.2. Autor: Douglas. Histórico consolidado; resultados antigos são registros históricos, não uma homologação desta versão.
 
+## Revisão de escopo e primeiros passos — 13/12/2026
+
+A auditoria do repositório confirmou que os quatro modelos universais, o gerador dedicado do labirinto, a pré-checagem, a integração PrusaSlicer e os testes HTTP de impressão virtual já existiam. A entrega v3.3B registrou 312 comandos do labirinto enviados à impressora virtual. Os G-codes de cubo e engrenagem também já estão em SIMULACAO. Não duplicar essas funções. Nesta revisão, a leitura do G-code existente do cubo pela recuperação nova foi recusada na linha 6066 (G28 X0, homing parcial não suportado); isso é uma limitação específica do avaliador de recuperação, não ausência do G-code ou de testes de envio anteriores.
+
+Corrigidos o manual e o tour existentes para explicar a primeira conexão, testes supervisionados dos eixos/alimentação, escolha do modelo e diagnóstico, além de retirar a orientação obsoleta de encostar o bico na peça e imprimir um arquivo de retomada. O painel USB verifica se a porta selecionada é a conectada antes de iniciar o teste, e o teste HTTP de sintomas não depende mais de uma contagem antiga. Sintaxe do app validada, 13 alvos do tour encontrados no HTML e seis verificações do painel USB aprovadas com DOM/API simulados. O CI da revisão 92a37ee registrou sete de nove jobs visuais bem-sucedidos; dois falharam (Firefox Ubuntu na execução do teste e Firefox Windows no upload de artefato). O teste de PrusaSlicer nativo também falhou. Esses resultados não homologam a revisão atual, o tutorial integral nem o hardware. Não houve execução do servidor integral nesta auditoria. Não reconstruir novos motores ou ampliar a recuperação até existir necessidade concreta; priorizar a validação local do fluxo inicial existente. Nenhuma retomada física após interrupção foi habilitada.
+
+---
+
 ## Comparação da continuação nominal — quadragésima primeira etapa experimental (12/12/2026)
 
 O assistente permite comparar a trajetória restante de um G-code carregado, depois da avaliação de referências e da aproximação virtual sem alertas da envoltória declarada. A função compareRecoveryContinuation usa o reconstrutor existente para registrar os movimentos originais a partir da primeira deposição da camada seguinte. Uma segunda passagem interpreta separadamente XYZ/E, modo absoluto/relativo, G92 E e velocidade nominal a partir do estado hipotético imediatamente anterior à primeira deposição restante. Compara origem, destino, E, incremento de extrusão e velocidade de cada movimento. Não produz G-code de retomada nem reexecuta a aproximação física. Não é uma simulação independente do firmware: as duas passagens compartilham o arquivo e o estado inicial reconstruído.
