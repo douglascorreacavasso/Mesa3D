@@ -1,6 +1,6 @@
 """Rebuild distribution payload; excludes historical data and outgoing files."""
 from pathlib import Path
-import zipfile,shutil,subprocess,os,sys,tempfile
+import zipfile,shutil,subprocess,os,sys,tempfile,json
 R=Path(__file__).resolve().parents[1]; D=R/'DISTRIBUICAO'; S=D/'setup'; P=R/'PROGRAMA'; O=R/'downloads';O.mkdir(exist_ok=True)
 def files():
  for path in P.rglob('*'):
@@ -8,6 +8,16 @@ def files():
   rel=path.relative_to(P)
   if any(x in ('SAIDA','DADOS','__pycache__','web_mesa3d_02dez') for x in rel.parts) or '.antes_' in path.name:continue
   yield path,Path('PROGRAMA')/rel
+ # Catalogued originals are included once per Git blob, without duplicating source paths.
+ manifest=P/'web'/'biblioteca-importada.json'
+ if manifest.is_file():
+  with manifest.open(encoding='utf-8') as f:catalog=json.load(f)
+  for item in catalog['itens']:
+   name=item['nome']
+   if Path(name).name!=name or '/' in name or chr(92) in name:raise ValueError('Nome inválido na biblioteca')
+   source=R/'PARA_IMPRESSORA'/name
+   if not source.is_file() or source.stat().st_size!=item['bytes']:raise ValueError('Original ausente ou divergente: '+name)
+   yield source,Path('PARA_IMPRESSORA')/name
 
 def pack(z):
  for p,n in files():z.write(p,n.as_posix())
