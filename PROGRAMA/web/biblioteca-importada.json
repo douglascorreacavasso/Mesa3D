@@ -1,0 +1,507 @@
+{
+  "versao": 1,
+  "origem": "PARA_IMPRESSORA",
+  "commit_origem": "ddadcf36cc06697e114647d3d5c822934fb16342",
+  "total_originais": 40,
+  "total_unicos": 37,
+  "bytes_unicos": 80296192,
+  "itens": [
+    {
+      "nome": "20261201_182331_tubo.3mf",
+      "formato": "3mf",
+      "bytes": 50724,
+      "git_blob": "ff5802b5b59c6e67be70712b586c0ef2e2bac76d",
+      "origem": "PARA_IMPRESSORA/20261201_182331_tubo.3mf",
+      "aliases": [],
+      "categoria": "modelo",
+      "abertura": "modelo",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261201_182347_cubo.gcode",
+      "formato": "gcode",
+      "bytes": 8317552,
+      "git_blob": "da2ee5e305b2d5508a8bedf436a8c0110dd389b5",
+      "origem": "PARA_IMPRESSORA/20261201_182347_cubo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261201_183738__________Windows_x.3mf",
+      "formato": "3mf",
+      "bytes": 1049,
+      "git_blob": "791572205e0307f8f36bb02863e4b964a5c13688",
+      "origem": "PARA_IMPRESSORA/20261201_183738__________Windows_x.3mf",
+      "aliases": [],
+      "categoria": "amostra-tecnica",
+      "abertura": "inventario",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261201_183738_teste_ataque.stl",
+      "formato": "stl",
+      "bytes": 134,
+      "git_blob": "a6d1b7f35ed1a7b28691dd5853bfb60b516fb208",
+      "origem": "PARA_IMPRESSORA/20261201_183738_teste_ataque.stl",
+      "aliases": [],
+      "categoria": "amostra-tecnica",
+      "abertura": "inventario",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261201_183845__________Windows_x.3mf",
+      "formato": "3mf",
+      "bytes": 1158,
+      "git_blob": "0174910e180a8f08625815563accd906d156d13b",
+      "origem": "PARA_IMPRESSORA/20261201_183845__________Windows_x.3mf",
+      "aliases": [],
+      "categoria": "amostra-tecnica",
+      "abertura": "inventario",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261201_183845_teste_ataque.stl",
+      "formato": "stl",
+      "bytes": 784,
+      "git_blob": "5bf0ab6bca1e9ad89aa4fb562d59c07dfd2f3719",
+      "origem": "PARA_IMPRESSORA/20261201_183845_teste_ataque.stl",
+      "aliases": [
+        "20261206_170625_teste_ataque.stl",
+        "20261207_004410_teste_ataque.stl",
+        "20261207_053735_teste_ataque.stl"
+      ],
+      "categoria": "amostra-tecnica",
+      "abertura": "inventario",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261201_183846_ataque_ok.gcode",
+      "formato": "gcode",
+      "bytes": 978286,
+      "git_blob": "88db58ca70e0bed9953a395f5c8e2a96757f86ea",
+      "origem": "PARA_IMPRESSORA/20261201_183846_ataque_ok.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "visualizador-testado",
+        "camadas_visualizador": 99,
+        "depositos_visualizador": 25423
+      }
+    },
+    {
+      "nome": "20261201_183846_modelo.gcode",
+      "formato": "gcode",
+      "bytes": 978285,
+      "git_blob": "2b780f794b6defb15e196c990332478fd570a990",
+      "origem": "PARA_IMPRESSORA/20261201_183846_modelo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261201_183847_modelo.gcode",
+      "formato": "gcode",
+      "bytes": 143191,
+      "git_blob": "a88a66cc00026a73b86ac62a3e25e6040855bcf5",
+      "origem": "PARA_IMPRESSORA/20261201_183847_modelo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "visualizador-testado",
+        "camadas_visualizador": 99,
+        "depositos_visualizador": 2115
+      }
+    },
+    {
+      "nome": "20261201_183848_modelo.gcode",
+      "formato": "gcode",
+      "bytes": 117711,
+      "git_blob": "480f1991f4f7079f6edf859ec9c5a92944fb6cb4",
+      "origem": "PARA_IMPRESSORA/20261201_183848_modelo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "visualizador-testado",
+        "camadas_visualizador": 99,
+        "depositos_visualizador": 1808
+      }
+    },
+    {
+      "nome": "20261201_183849_modelo.gcode",
+      "formato": "gcode",
+      "bytes": 127188,
+      "git_blob": "b303b46689f809a0ca9457f2c0200f5f9f52daff",
+      "origem": "PARA_IMPRESSORA/20261201_183849_modelo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "visualizador-testado",
+        "camadas_visualizador": 99,
+        "depositos_visualizador": 2391
+      }
+    },
+    {
+      "nome": "20261201_184009_corpo.gcode",
+      "formato": "gcode",
+      "bytes": 14058848,
+      "git_blob": "6559c980698f87ee86837303fdf909e9cd498a85",
+      "origem": "PARA_IMPRESSORA/20261201_184009_corpo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261201_184145_corpo.gcode",
+      "formato": "gcode",
+      "bytes": 14058848,
+      "git_blob": "008c8790ef5e5cc7fcd2f598172fbe75a1d6db79",
+      "origem": "PARA_IMPRESSORA/20261201_184145_corpo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261201_184253_corpo.gcode",
+      "formato": "gcode",
+      "bytes": 15922766,
+      "git_blob": "dcf37986eb7fd1cb28ce8548094f2b2a66b76be5",
+      "origem": "PARA_IMPRESSORA/20261201_184253_corpo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261201_184421_corpo.gcode",
+      "formato": "gcode",
+      "bytes": 15922676,
+      "git_blob": "e735c46df22a1276f6eb71788f705f9a37323a3e",
+      "origem": "PARA_IMPRESSORA/20261201_184421_corpo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261206_170624__________Windows_x.3mf",
+      "formato": "3mf",
+      "bytes": 1158,
+      "git_blob": "352388059bf36b6f60b03d3d76ce194355b61733",
+      "origem": "PARA_IMPRESSORA/20261206_170624__________Windows_x.3mf",
+      "aliases": [],
+      "categoria": "amostra-tecnica",
+      "abertura": "inventario",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261206_170626_ataque_ok.gcode",
+      "formato": "gcode",
+      "bytes": 1245688,
+      "git_blob": "7eb4448c5f94fff80ad1c82498981b869e6f7516",
+      "origem": "PARA_IMPRESSORA/20261206_170626_ataque_ok.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261206_170627_modelo.gcode",
+      "formato": "gcode",
+      "bytes": 1245687,
+      "git_blob": "66b803b05fc5cc198580e5c598092d62946b8a9e",
+      "origem": "PARA_IMPRESSORA/20261206_170627_modelo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261206_170628_modelo.gcode",
+      "formato": "gcode",
+      "bytes": 158141,
+      "git_blob": "6a5a6d5d0759121f722875685661aa107cfbb7d5",
+      "origem": "PARA_IMPRESSORA/20261206_170628_modelo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261206_170629_modelo.gcode",
+      "formato": "gcode",
+      "bytes": 140711,
+      "git_blob": "c3b4f97f7993b151a8ccd19cd0cebb3e9730ca93",
+      "origem": "PARA_IMPRESSORA/20261206_170629_modelo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261206_170630_modelo.gcode",
+      "formato": "gcode",
+      "bytes": 149912,
+      "git_blob": "a39e993c5cafe5cad2392ff54fa1aa931550a71e",
+      "origem": "PARA_IMPRESSORA/20261206_170630_modelo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261206_170648_cubo.gcode",
+      "formato": "gcode",
+      "bytes": 259498,
+      "git_blob": "3519182a0cfae9397d53806175c85ed155a8086e",
+      "origem": "PARA_IMPRESSORA/20261206_170648_cubo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "visualizador-testado",
+        "camadas_visualizador": 101,
+        "depositos_visualizador": 2538
+      }
+    },
+    {
+      "nome": "20261206_202550_cubo.gcode",
+      "formato": "gcode",
+      "bytes": 259498,
+      "git_blob": "724810f54e3aaffd74c7259722d1797d0c7e2504",
+      "origem": "PARA_IMPRESSORA/20261206_202550_cubo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261207_004409__________Windows_x.3mf",
+      "formato": "3mf",
+      "bytes": 1158,
+      "git_blob": "ef62002378f8f641400dc8de9128439bcd6ea4d8",
+      "origem": "PARA_IMPRESSORA/20261207_004409__________Windows_x.3mf",
+      "aliases": [],
+      "categoria": "amostra-tecnica",
+      "abertura": "inventario",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261207_004412_ataque_ok.gcode",
+      "formato": "gcode",
+      "bytes": 1245688,
+      "git_blob": "2498902ee04c11ae82b9e101b3b5117f652818ae",
+      "origem": "PARA_IMPRESSORA/20261207_004412_ataque_ok.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261207_004413_modelo.gcode",
+      "formato": "gcode",
+      "bytes": 1245687,
+      "git_blob": "abe897fca1404a9572111e46e9ce0192e27edc5a",
+      "origem": "PARA_IMPRESSORA/20261207_004413_modelo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261207_004415_modelo.gcode",
+      "formato": "gcode",
+      "bytes": 155978,
+      "git_blob": "2d0c51c8376198485de0e0241b80eecb0760cc82",
+      "origem": "PARA_IMPRESSORA/20261207_004415_modelo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261207_004417_modelo.gcode",
+      "formato": "gcode",
+      "bytes": 158141,
+      "git_blob": "a6fd13408189c7b3ef7476af2b63279a18ef35e0",
+      "origem": "PARA_IMPRESSORA/20261207_004417_modelo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261207_004418_modelo.gcode",
+      "formato": "gcode",
+      "bytes": 140711,
+      "git_blob": "eeab27f4f6fdc28636d7bb26fdbdc8dfa907c07c",
+      "origem": "PARA_IMPRESSORA/20261207_004418_modelo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261207_004419_modelo.gcode",
+      "formato": "gcode",
+      "bytes": 120290,
+      "git_blob": "c9ba510b507014ed19194ee4bb2fdebc9af32568",
+      "origem": "PARA_IMPRESSORA/20261207_004419_modelo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "visualizador-testado",
+        "camadas_visualizador": 99,
+        "depositos_visualizador": 1833
+      }
+    },
+    {
+      "nome": "20261207_004421_modelo.gcode",
+      "formato": "gcode",
+      "bytes": 149912,
+      "git_blob": "3479191193e60a9538ad7e5e127f61b6b8bd9f1d",
+      "origem": "PARA_IMPRESSORA/20261207_004421_modelo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261207_053735__________Windows_x.3mf",
+      "formato": "3mf",
+      "bytes": 1158,
+      "git_blob": "88d246cdc05d20110c185004104c581bc5ae3921",
+      "origem": "PARA_IMPRESSORA/20261207_053735__________Windows_x.3mf",
+      "aliases": [],
+      "categoria": "amostra-tecnica",
+      "abertura": "inventario",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261207_053736_ataque_ok.gcode",
+      "formato": "gcode",
+      "bytes": 1245688,
+      "git_blob": "cc106ee90c7b9aa7ed3e0a752cf07d3c15378b58",
+      "origem": "PARA_IMPRESSORA/20261207_053736_ataque_ok.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261207_053737_modelo.gcode",
+      "formato": "gcode",
+      "bytes": 1245687,
+      "git_blob": "43727a5dcdaf7bcab031f1078d1bf0f6b6549b01",
+      "origem": "PARA_IMPRESSORA/20261207_053737_modelo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261207_053738_modelo.gcode",
+      "formato": "gcode",
+      "bytes": 155978,
+      "git_blob": "04e4a9cded11460e73bbee59346f37bd16d25e24",
+      "origem": "PARA_IMPRESSORA/20261207_053738_modelo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261207_053739_modelo.gcode",
+      "formato": "gcode",
+      "bytes": 140711,
+      "git_blob": "fd54510ac64c451152b04821985132a84d8b9de1",
+      "origem": "PARA_IMPRESSORA/20261207_053739_modelo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    },
+    {
+      "nome": "20261207_053740_modelo.gcode",
+      "formato": "gcode",
+      "bytes": 149912,
+      "git_blob": "44e8c8ee6e713261c22d3ff8cb4652001e0f5ae0",
+      "origem": "PARA_IMPRESSORA/20261207_053740_modelo.gcode",
+      "aliases": [],
+      "categoria": "trajetoria",
+      "abertura": "visualizacao",
+      "analise": {
+        "estado": "nao-homologado"
+      }
+    }
+  ]
+}
