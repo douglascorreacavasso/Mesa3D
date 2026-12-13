@@ -34,18 +34,25 @@ def mesa_do_modelo(texto):
     t = (texto or "").lower()
     melhor = None
     for k, v in MODELOS_MESA.items():
-        if k in t and (melhor is None or len(k) > len(melhor[0])):
+        if re.search(r'(?<![a-z0-9])'+re.escape(k)+r'(?![a-z0-9])',t) and (melhor is None or len(k) > len(melhor[0])):
             melhor = (k, v)
     return list(melhor[1]) if melhor else None
 
 
 def ler_m115(linhas):
-    tudo = " ".join(linhas)
-    fw = next((nome for chave, nome in FIRMWARES if chave.lower() in tudo.lower()), "")
-    m = re.search(r"MACHINE_TYPE:([^:]+?)(?:\s+[A-Z_]+:|$)", tudo)
-    modelo = m.group(1).strip() if m else ""
-    v = re.search(r"FIRMWARE_NAME:([^:]+?)(?:\s+[A-Z_]+:|$)", tudo)
-    return dict(firmware=fw, modelo=modelo, versao=v.group(1).strip() if v else "", mesa=mesa_do_modelo(modelo))
+    # Firmware must come from its declared name, not the model, URL or boot chatter.
+    def field(key):
+        for line in linhas:
+            m=re.search(r'(?:^|\s)'+key+r':\s*(.*?)(?=\s+[A-Z_][A-Z_0-9]*:|$)',str(line),re.ASCII)
+            if m:return m.group(1).strip()
+        return ''
+    versao=field('FIRMWARE_NAME')
+    modelo=field('MACHINE_TYPE')
+    fw=next((nome for chave,nome in FIRMWARES if re.search(r'(?<![a-z0-9])'+re.escape(chave)+r'(?![a-z0-9])',versao,re.I)),'')
+    # GRBL may announce itself without M115; never mistake it for a printer.
+    if not fw and any(re.match(r'^\s*grbl\s+\d',str(l),re.I) for l in linhas):
+        fw='GRBL (CNC/laser)'
+    return dict(firmware=fw, modelo=modelo, versao=versao, mesa=mesa_do_modelo(modelo) if fw and not fw.startswith('GRBL') else None)
 
 
 def sondar_porta(info, tempo=4.0):
@@ -67,8 +74,8 @@ def sondar_porta(info, tempo=4.0):
         finally:
             p.fechar()
         lid = ler_m115(linhas)
-        if not any(SW.is_failure(l) for l in linhas) and (lid["firmware"] or SW.valid_ack(linhas)):
-            res.update(lid, baud=baud, resposta=linhas[-6:], firmware=lid["firmware"] or "responde G-code")
+        if not any(SW.is_failure(l) for l in linhas) and (lid["firmware"].startswith("GRBL") or SW.valid_ack(linhas)):
+            res.update(lid, baud=baud, resposta=linhas[-6:], firmware=lid["firmware"] or "responde G-code (firmware não identificado)", erro="")
             return res
         if any(l.startswith("OS,") for l in linhas):
             res.update(firmware="OS - Olha Sonar (radar, não é impressora)", baud=baud)

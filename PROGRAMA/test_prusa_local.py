@@ -8,7 +8,7 @@ from fatiador_local import MARKER
 class PrusaAdapter(unittest.TestCase):
  def test_profile(self):
   mesa,ini=P.config({'mesa':[235,235,280],'temp_bico':205,'temp_mesa':60,'padrao':'giroide'})
-  self.assertEqual(mesa,[235,235,280]);self.assertIn('fill_pattern = gyroid',ini);self.assertIn('M109 S205',ini);self.assertNotIn('M500',ini)
+  self.assertEqual(mesa,[235,235,280]);self.assertIn('fill_pattern = gyroid',ini);self.assertIn('M109 S205',ini);self.assertNotIn('M500',ini);self.assertIn('layer_gcode = G92 E0\n',ini);self.assertIn('use_relative_e_distances = 1\n',ini)
  def test_invalid(self):
   for a in [{'temp_bico':500},{'altura_camada':float('nan')},{'padrao':'voronoi'},{'mesa':[0,10,10]}]:
    with self.subTest(a=a),self.assertRaises(ValueError):P.config(a)

@@ -13,11 +13,17 @@ with tempfile.TemporaryDirectory() as data:
   with sync_playwright() as pw:
    opts={}
    if browser=='chromium':opts['args']=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']
+   if browser=='firefox' and osname=='Linux':
+    opts['firefox_user_prefs']={'webgl.force-enabled':True,'webgl.disabled':False}
    if os.environ.get('MESA_BROWSER_EXECUTABLE'):opts['executable_path']=os.environ['MESA_BROWSER_EXECUTABLE']
    b=getattr(pw,browser).launch(**opts);page=b.new_page(viewport={'width':1440,'height':900});errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
    page.add_init_script("try { localStorage.setItem('imp3d_tour_visto','1'); } catch(e) {}")
    try:
-    page.goto('http://127.0.0.1:8877/',wait_until='domcontentloaded');page.wait_for_function('window.IMP3D && window.IMP3D.S.perfis',timeout=20000)
+    page.goto('http://127.0.0.1:8877/',wait_until='domcontentloaded')
+    try:page.wait_for_function('window.IMP3D && window.IMP3D.S.perfis',timeout=20000)
+    except Exception as exc:
+     print('Falha de inicialização:', page.url, 'pageerrors:', errors, 'WebGL:', page.evaluate("""() => {try{return !!document.createElement('canvas').getContext('webgl2')}catch(e){return String(e)}}"""),flush=True)
+     raise
     assert page.locator('#tela3d').is_visible();assert page.evaluate('!!document.querySelector("canvas")');page.screenshot(path=shots/'01-bancada.png')
     page.locator('[data-tool="cube"]').click();page.wait_for_function('IMP3D.todosMeshes().length===1');page.locator('[data-tool="sphere"]').click();page.wait_for_function('IMP3D.todosMeshes().length===2')
     page.locator('#btReferenceScale').click();page.locator('#refAxis').select_option('x');page.locator('#refCm').fill('1');page.locator('#refApply').click();page.wait_for_function('IMP3D.todosMeshes().every(m=>Math.abs(m.scale.x-0.5)<0.03)');page.screenshot(path=shots/'02-escala.png')

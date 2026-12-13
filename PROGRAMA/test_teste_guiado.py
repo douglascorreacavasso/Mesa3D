@@ -68,3 +68,30 @@ class SerialProtocol(unittest.TestCase):
    with self.assertRaises(OSError):c.conectar('COM7')
   self.assertTrue(p.closed)
   self.assertFalse(c.situacao()['conectado'])
+
+class FirmwareIdentity(unittest.TestCase):
+ def test_declared_firmware(self):
+  from impressoras import ler_m115
+  a=ler_m115(['FIRMWARE_NAME:Marlin 2.1 SOURCE_CODE_URL:https://example.org/Klipper MACHINE_TYPE:Ender-3 V2 EXTRUDER_COUNT:1','ok'])
+  self.assertEqual(a['firmware'],'Marlin')
+  self.assertEqual(a['modelo'],'Ender-3 V2')
+  self.assertEqual(a['mesa'],[220,220,250])
+ def test_false_identity(self):
+  from impressoras import ler_m115,mesa_do_modelo
+  self.assertEqual(ler_m115(['echo: Marlin compatible','ok'])['firmware'],'')
+  self.assertEqual(ler_m115(['FIRMWARE_NAME:Unknown SOURCE_CODE_URL:https://example.org/Marlin','ok'])['firmware'],'')
+  for model in ('custom x100','mk30','miniature','a100','k100'):
+   self.assertIsNone(mesa_do_modelo(model),model)
+ def test_grbl(self):
+  from impressoras import ler_m115
+  self.assertEqual(ler_m115(['Grbl 1.1h'])['firmware'],'GRBL (CNC/laser)')
+ def test_probe_requires_ack(self):
+  from unittest.mock import patch
+  from impressoras import sondar_porta
+  class Port:
+   def __init__(self,*a):pass
+   def esperar(self,*a):return ['FIRMWARE_NAME:Marlin 2.1 MACHINE_TYPE:Ender-3']
+   def escrever(self,p):return len(p)
+   def fechar(self):pass
+  with patch('impressoras.SW.Porta',Port):
+   self.assertFalse(sondar_porta({'porta':'COM7'})['firmware'])
