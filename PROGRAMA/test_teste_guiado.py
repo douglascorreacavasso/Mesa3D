@@ -27,3 +27,44 @@ class Guided(unittest.TestCase):
   with self.assertRaises(RuntimeError):Conexao().imprimir(G)
  def test_no_ack(self):
   c=Conexao();c.porta=object();c.comando=lambda *a:['Error: failure'];c.imprimir(G);c.trab.join(1);self.assertEqual(c.situacao()['linha'],0);self.assertTrue(c.situacao()['erro_envio']);c.porta=None
+
+class SerialProtocol(unittest.TestCase):
+ def test_ack_classifier(self):
+  from serial_win import valid_ack
+  for lines in (['ok'],[' OK T:20 /0'],['busy: processing','ok']):
+   self.assertTrue(valid_ack(lines))
+  for lines in ([],['okay'],['ok_error'],['ok','Error: failed'],['ok','Resend: 12'],['ok','rs N12'],['ok','!! Halted'],['echo:Unknown command: X','ok']):
+   self.assertFalse(valid_ack(lines),lines)
+ def test_serial_transport(self):
+  class Port:
+   def __init__(self,reply,short=False):self.reply=reply;self.short=short;self.writes=[]
+   def escrever(self,packet):
+    self.writes.append(packet)
+    return len(packet)-int(self.short)
+   def ler_linhas(self):return self.reply
+  c=Conexao();p=Port([' OK T:20 /0']);c.porta=p
+  self.assertEqual(c.comando('M105',.1),p.reply)
+  with self.assertRaises(ValueError):c.comando('M105\nM104 S200',.1)
+  with self.assertRaises(ValueError):c.comando('M105',float('nan'))
+  with self.assertRaises(RuntimeError):c.comando('M105',.1,expected_port=object())
+  self.assertEqual(p.writes,['M105\n'])
+  p.short=True
+  with self.assertRaises(OSError):c.comando('M105',.1)
+ def test_stream_rejects_false_ack(self):
+  for lines in (['okay'],['ok','Resend: 1'],['echo:Unknown command: G1','ok']):
+   c=Conexao();c.porta=object();c.comando=lambda *a:lines
+   c.imprimir('G90\n');c.trab.join(1)
+   self.assertEqual(c.situacao()['linha'],0)
+   self.assertTrue(c.situacao()['erro_envio'])
+ def test_failed_connection_closes_port(self):
+  from unittest.mock import patch
+  class Port:
+   closed=False
+   def esperar(self,*args):return []
+   def escrever(self,packet):raise OSError('disconnected')
+   def fechar(self):self.closed=True
+  c=Conexao();p=Port()
+  with patch('impressoras.SW.Porta',return_value=p):
+   with self.assertRaises(OSError):c.conectar('COM7')
+  self.assertTrue(p.closed)
+  self.assertFalse(c.situacao()['conectado'])

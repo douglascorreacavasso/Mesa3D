@@ -2,6 +2,7 @@
 import hashlib, json, math, re, sqlite3, time, uuid
 from pathlib import Path
 from contextlib import contextmanager
+from serial_win import valid_ack
 
 def checked_dimensions(value):
     if not isinstance(value, (list,tuple)) or len(value)!=3 or any(isinstance(x,bool) or not isinstance(x,(int,float)) or not math.isfinite(x) or not 20<=x<=2000 for x in value):
@@ -10,7 +11,7 @@ def checked_dimensions(value):
 
 def ack(conn, cmd, timeout=8):
     lines=conn.comando(cmd,timeout)
-    if not any(str(x).lower().startswith("ok") for x in lines) or any(str(x).lower().startswith(("error","resend:")) for x in lines):
+    if not valid_ack(lines):
         raise RuntimeError("Sem confirmação válida de "+cmd.split()[0]+". Interrompa e verifique a máquina.")
     return lines
 

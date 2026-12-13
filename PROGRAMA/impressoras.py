@@ -60,14 +60,14 @@ def sondar_porta(info, tempo=4.0):
         try:
             p.esperar(lambda l: "start" in l.lower() or l.startswith("echo:"), 2.5)   # placa reiniciando
             p.escrever("\nM115\n")
-            linhas = p.esperar(lambda l: l.startswith("ok"), tempo)
+            linhas = p.esperar(lambda l: SW.is_ack(l) or SW.is_failure(l), tempo)
         except OSError as e:
             res["erro"] = str(e)
             linhas = []
         finally:
             p.fechar()
         lid = ler_m115(linhas)
-        if lid["firmware"] or any(l.startswith("ok") for l in linhas):
+        if not any(SW.is_failure(l) for l in linhas) and (lid["firmware"] or SW.valid_ack(linhas)):
             res.update(lid, baud=baud, resposta=linhas[-6:], firmware=lid["firmware"] or "responde G-code")
             return res
         if any(l.startswith("OS,") for l in linhas):
@@ -231,7 +231,7 @@ class Conexao:
         self.journal = None
         self.estado = dict(imprimindo=False, pausado=False, linha=0, total=0, arquivo="", inicio=0, bico="", cama="", z=0.0, camada=0)
         self.trava = threading.Lock()
-        self._parar = False
+        self._stop_poll = threading.Event()
 
     def _log(self, s):
         self.log.append(time.strftime("%H:%M:%S ") + s)
@@ -239,44 +239,60 @@ class Conexao:
 
     def conectar(self, porta, baud=115200, mesa=(220, 220, 250)):
         self.desconectar()
-        if porta == "VIRTUAL":
-            self.porta, self.info = Virtual(mesa), dict(porta="VIRTUAL", firmware="Marlin (virtual)", modelo="Impressora Virtual")
-        else:
-            self.porta, self.info = SW.Porta(porta, int(baud)), dict(porta=porta, baud=baud)
-            self.porta.esperar(lambda l: "start" in l.lower(), 3)
-        self._log("conectado em %s" % porta)
-        r = self.comando("M115", 4)
-        if porta!="VIRTUAL" and not any(l.lower().startswith("ok") for l in r):
+        try:
+            if porta == "VIRTUAL":
+                self.porta, self.info = Virtual(mesa), dict(porta="VIRTUAL", firmware="Marlin (virtual)", modelo="Impressora Virtual")
+            else:
+                self.porta, self.info = SW.Porta(porta, int(baud)), dict(porta=porta, baud=baud)
+                self.porta.esperar(lambda l: "start" in l.lower(), 3)
+            self._log("conectado em %s" % porta)
+            r = self.comando("M115", 4)
+            if porta!="VIRTUAL" and not SW.valid_ack(r):
+                raise RuntimeError("Porta abriu, mas o firmware não confirmou M115. Confira cabo, velocidade e modelo.")
+            self.info.update({k: v for k, v in ler_m115(r).items() if v})
+        except Exception:
             self.desconectar()
-            raise RuntimeError("Porta abriu, mas o firmware não confirmou M115. Confira cabo, velocidade e modelo.")
-        self.info.update({k: v for k, v in ler_m115(r).items() if v})
-        threading.Thread(target=self._vigiar_temp, daemon=True).start()
+            raise
+        self._stop_poll = threading.Event()
+        threading.Thread(target=self._vigiar_temp, args=(self.porta, self._stop_poll), daemon=True).start()
         return self.info
 
     def desconectar(self):
-        self._parar = True
-        if self.porta:
-            try:
-                self.porta.fechar()
-            except OSError:
-                pass
-        self.porta, self.info = None, {}
+        self._stop_poll.set()
+        with self.trava:
+            if self.porta:
+                try:
+                    self.porta.fechar()
+                except OSError:
+                    pass
+            self.porta, self.info = None, {}
         self.estado.update(imprimindo=False, pausado=False, pausa_confirmada=False)
 
-    def comando(self, linha, espera=3.0):
-        if not self.porta:
+    def comando(self, linha, espera=3.0, *, expected_port=None):
+        porta = self.porta
+        if not porta:
             raise RuntimeError("nenhuma impressora conectada")
+        linha = linha.strip()
+        if not linha or "\r" in linha or "\n" in linha:
+            raise ValueError("Envie um único comando serial não vazio por vez.")
+        if not math.isfinite(espera) or not 0 < espera <= 300:
+            raise ValueError("Tempo de espera serial inválido.")
         with self.trava:
-            self.porta.escrever(linha.strip() + "\n")
-            self._log(">> " + linha.strip())
-            fim, lidas = time.time() + espera, []
-            while time.time() < fim:
-                ls = self.porta.ler_linhas()
+            if self.porta is not porta or (expected_port is not None and porta is not expected_port):
+                raise RuntimeError("A conexão mudou antes do envio.")
+            pacote = linha + "\n"
+            n = porta.escrever(pacote)
+            if n != len(pacote.encode("ascii", "replace")):
+                raise OSError("Escrita serial incompleta; comando não confirmado.")
+            self._log(">> " + linha)
+            fim, lidas = time.monotonic() + espera, []
+            while time.monotonic() < fim:
+                ls = porta.ler_linhas()
                 lidas += ls
                 for l in ls:
                     self._log("<< " + l)
                     self._temp(l)
-                if any(l.startswith("ok") or l.startswith("Error") for l in ls):
+                if any(SW.is_ack(l) or SW.is_failure(l) for l in ls):
                     break
                 time.sleep(0.01)
             return lidas
@@ -286,15 +302,14 @@ class Conexao:
         if m:
             self.estado.update(bico="%s/%s" % (m.group(1), m.group(2)), cama="%s/%s" % (m.group(3), m.group(4)))
 
-    def _vigiar_temp(self):
-        self._parar = False
-        while self.porta and not self._parar:
+    def _vigiar_temp(self, porta, stop):
+        while self.porta is porta and not stop.is_set():
             if not self.estado["imprimindo"] or self.estado["pausado"]:
                 try:
-                    self.comando("M105", 2)
+                    self.comando("M105", 2, expected_port=porta)
                 except Exception:
                     pass
-            time.sleep(2)
+            stop.wait(2)
 
     def imprimir(self, texto, nome="peça", teste=None):
         if self.estado["imprimindo"] or (self.trab and self.trab.is_alive()):
@@ -329,7 +344,7 @@ class Conexao:
                 self.estado["z"] = z
             try:
                 resposta = self.comando(l, 30)
-                if not any(x.lower().startswith("ok") for x in resposta) or any(x.lower().startswith(("error", "resend:")) for x in resposta):
+                if not SW.valid_ack(resposta):
                     raise RuntimeError("resposta sem confirmação válida; envio interrompido")
             except Exception as e:
                 self.estado["erro_envio"] = str(e)

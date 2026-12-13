@@ -141,7 +141,10 @@ class Porta:
     def escrever(self, texto):
         dados = texto.encode("ascii", "replace") if isinstance(texto, str) else texto
         n = wintypes.DWORD(0)
-        k32.WriteFile(self.h, dados, len(dados), ctypes.byref(n), None)
+        if not k32.WriteFile(self.h, dados, len(dados), ctypes.byref(n), None):
+            raise OSError("Falha de escrita em %s: erro %d" % (self.nome, ctypes.get_last_error()))
+        if n.value != len(dados):
+            raise OSError("Escrita serial incompleta em %s (%d/%d bytes)" % (self.nome, n.value, len(dados)))
         return n.value
 
     def ler(self):

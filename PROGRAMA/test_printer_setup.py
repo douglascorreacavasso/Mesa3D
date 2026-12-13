@@ -113,4 +113,18 @@ class JournalTests(unittest.TestCase):
             with self.assertRaises(ValueError):a.original(ident)
             with self.assertRaises(ValueError):a.original('../x')
 
+
+class SetupResponseTests(unittest.TestCase):
+ def test_invalid_ack(self):
+    from printer_setup import ack
+    for lines in (['okay'],['ok','rs N2'],['ok','!!'],['echo:Unknown command: M115','ok']):
+        m=Machine()
+        m.comando=lambda *a:lines
+        with self.assertRaises(RuntimeError):ack(m,'M115')
+ def test_case_and_spaces(self):
+    from printer_setup import ack
+    m=Machine()
+    m.comando=lambda *a:[' OK T:20 /0']
+    self.assertEqual(ack(m,'M105'),[' OK T:20 /0'])
+
 if __name__=='__main__':unittest.main()

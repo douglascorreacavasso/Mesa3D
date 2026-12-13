@@ -1,5 +1,10 @@
 # Mesa 3D — documentação completa
 
+## 13/12/2026 — Continuidade v3: comunicação serial e reconexão
+
+A sondagem, configuração e envio de impressão compartilham a classificação de respostas: somente `ok` como palavra isolada, inclusive telemetria anexada, é confirmação; erros, pedidos de reenvio e parada reportados no mesmo lote invalidam a confirmação. Escritas incompletas e falhas da API Windows geram erro explícito. O monitor de temperatura pertence à sessão da porta, com evento de encerramento e validação da identidade antes da escrita; falhas durante a abertura/identificação fecham a conexão. O envio manual aceita um comando por chamada e espera finita de até 300 segundos. Foram acrescentados seis métodos de regressão, incluindo porta simulada, e workflow automático em Windows, Linux e macOS. A execução da matriz precisa ser confirmada no Actions; esta revisão não homologa hardware, recuperação de ACK atrasado, parada física, nem reconstrói instaladores. A biblioteca de modelos permanece inalterada.
+
+
 ## 13/12/2026 — Continuidade v3: pré-checagem estrita de G-code
 
 O analisador existente passa a consumir integralmente os parâmetros, rejeitar duplicidades, parâmetros desconhecidos, sintaxe residual, alvos mutuamente exclusivos, avanços não positivos e limites térmicos inválidos. Movimentos antes do homing ou após M84 sem parâmetros são sinalizados. O escopo permanece Marlin cartesiano linear, ventilador 0, sem certificação física; comandos fora do subconjunto podem exigir revisão manual. Os 14 métodos de teste unitário específicos passaram em ambiente isolado com a constante MARKER reproduzida; não houve teste de hardware, interface, biblioteca completa ou reconstrução dos instaladores nesta rodada. Os 40 arquivos PARA_IMPRESSORA permanecem intactos.
