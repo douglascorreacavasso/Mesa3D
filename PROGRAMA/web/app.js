@@ -1345,12 +1345,41 @@ $('#btEnviar').onclick = () => painelImpressora();
 $('#btExtras').onclick = e => { e.stopPropagation(); $('#menuExtras').hidden = !$('#menuExtras').hidden; };
 document.addEventListener('click', e => { if (!e.target.closest('#menuExtras')) $('#menuExtras').hidden = true; });
 $$('#menuExtras [data-extra]').forEach(b => (b.onclick = () => { $('#menuExtras').hidden = true; EXTRAS[b.dataset.extra](); }));
+async function abrirBibliotecaImportada(){
+ let closed=false,busy=false;
+ const c=janela('Biblioteca importada — PARA_IMPRESSORA',`<p class="nota">Arquivos originais preservados; duplicatas exatas agrupadas. G-code somente para visualização, sem envio ou exportação física. Amostras técnicas ainda não validadas permanecem no inventário.</p><p id="biResumo" role="status"></p><input id="biBusca" placeholder="Buscar nome ou variante" maxlength="150"><select id="biTipo"><option value="all">Todos</option><option value="modelo">Modelos 3D</option><option value="trajetoria">G-code</option><option value="amostra-tecnica">Amostras técnicas</option></select><div id="biLista" class="grade-pecas"></div><p id="biEstado" role="status"></p>`,()=>{closed=true;});
+ const get=id=>c.querySelector('#'+id);
+ try{
+  const response=await fetch('biblioteca-importada.json');if(!response.ok)throw Error('Catálogo indisponível. Atualize o programa.');
+  const cat=await response.json();if(closed)return;
+  get('biResumo').textContent=cat.total_originais+' arquivos originais · '+cat.total_unicos+' conteúdos únicos · '+fmt(cat.bytes_unicos/1048576,2)+' MiB'+(window.MESA_PREVIEW?' · demonstração, arquivos disponíveis na instalação local.':'');
+  async function open(item){if(closed||busy||window.MESA_PREVIEW||item.abertura==='inventario')return;busy=true;get('biEstado').textContent='Verificando e carregando '+item.nome+'…';try{
+   const r=await fetch('/biblioteca-importada/'+encodeURIComponent(item.nome));if(!r.ok){let msg='Original indisponível.';try{msg=(await r.json()).erro||msg;}catch(_){}throw Error(msg);}
+   if(item.abertura==='visualizacao'){
+    const original=await r.text();if(closed)return;
+    if(!original.trim())throw Error('G-code vazio.');
+    fecharJanela();abrirGcode(SIM_MARK+'\n'+original,item.nome);return;
+   }
+   const bytes=await r.arrayBuffer();if(closed)return;
+   fecharJanela();await abrirArquivos([new File([bytes],item.nome)]);
+  }catch(e){if(!closed)get('biEstado').textContent=e.message;else aviso(e.message,true);}finally{busy=false;}}
+  function render(){const list=get('biLista');list.replaceChildren();const query=get('biBusca').value.trim().toLowerCase(),type=get('biTipo').value;let count=0;
+   for(const item of cat.itens){if(type!=='all'&&item.categoria!==type)continue;if(query&&![item.nome,...item.aliases].some(n=>n.toLowerCase().includes(query)))continue;count++;
+    const b=document.createElement('button'),title=document.createElement('b'),small=document.createElement('small');title.textContent=item.nome;
+    small.textContent=item.formato.toUpperCase()+' · '+fmt(item.bytes/1024,1)+' KiB · '+(item.abertura==='inventario'?'amostra técnica não homologada':item.abertura==='visualizacao'?'abrir somente na visualização':'carregar modelo não homologado')+(item.aliases.length?' · '+item.aliases.length+' duplicata(s) exata(s)':'')+(item.analise?.estado==='visualizador-testado'?' · '+item.analise.camadas_visualizador+' camadas no visualizador':'');
+    b.append(title,document.createElement('br'),small);b.disabled=!!window.MESA_PREVIEW||item.abertura==='inventario';b.title=item.aliases.join('\n');b.onclick=()=>open(item);list.append(b);
+   }if(!count)list.textContent='Nenhum arquivo corresponde à busca.';
+  }
+  get('biBusca').oninput=render;get('biTipo').onchange=render;render();
+ }catch(e){if(!closed)get('biEstado').textContent=e.message;}
+}
 const EXTRAS = {
   pecas: async () => {
     const lista = await api('/api/pecas_teste').catch(() => []);
-    if (!lista.length) return aviso('A pasta de peças de teste não foi achada.', true);
+    // Mesmo sem as peças originais, a biblioteca importada continua acessível.
     const SOBRE = { '1_cubo': 'medidas e paredes', '1b_cubo': 'cubo com letras', '2_teste': 'parte no ar a 37°', '3_teste': 'paredes de várias espessuras', '4_teste': 'ponte entre dois pilares', '5_torre': 'base estreita, gruda na mesa?', '6_suporte': 'peça real (suporte de celular)', 'anel': 'anel do Mickey' };
-    const c = janela('Peças de teste da BLU-3', `<p class="nota">As peças da pasta “Itens para Imprimir - Testes”. Clique para pôr na mesa (pode pôr várias).</p><div class="grade-pecas">${lista.map((p, i) => `<button data-i="${i}"><b>${p.nome.replace(/_/g, ' ')}</b><br><small>${Object.entries(SOBRE).find(([k]) => p.nome.startsWith(k))?.[1] || ''}</small></button>`).join('')}</div>`);
+    const c = janela('Peças de teste da BLU-3', `<p class="nota">As peças da pasta “Itens para Imprimir - Testes”. Clique para pôr na mesa (pode pôr várias).</p><button id="btBibliotecaImportada">Biblioteca importada — PARA_IMPRESSORA</button><p class="nota">Modelos, trajetórias G-code e amostras técnicas catalogados separadamente.</p><div class="grade-pecas">${lista.map((p, i) => `<button data-i="${i}"><b>${p.nome.replace(/_/g, ' ')}</b><br><small>${Object.entries(SOBRE).find(([k]) => p.nome.startsWith(k))?.[1] || ''}</small></button>`).join('')}</div>`);
+    c.querySelector('#btBibliotecaImportada').onclick=()=>{fecharJanela();abrirBibliotecaImportada();};
     c.querySelectorAll('[data-i]').forEach(b => (b.onclick = async () => {
       const p = lista[+b.dataset.i];
       try { const buf = await (await fetch(p.url)).arrayBuffer(); guardar(); adicionarObjeto(MA.lerSTL(buf), p.nome); arranjar(false); selecionar(S.objetos[S.objetos.length - 1].inst[0]); aviso(p.nome + ' na mesa.'); }
