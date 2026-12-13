@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from pathlib import Path
@@ -102,7 +103,7 @@ class RecoveryHistoryTests(unittest.TestCase):
 
     def test_migration_existing_schema(self):
         old=Path(self.tmp.name)/'old.sqlite'
-        with sqlite3.connect(old) as db:
+        with closing(sqlite3.connect(old)) as db, db:
             db.execute('CREATE TABLE jobs(id TEXT PRIMARY KEY, created REAL, updated REAL, name TEXT, printer TEXT, sha256 TEXT, gcode TEXT, total INTEGER, acked INTEGER, status TEXT)')
             db.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?)',('a'*32,1,2,'Legado','{}','b'*64,'G90',1,1,'sent'))
         j=PrintJournal(old)

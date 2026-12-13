@@ -178,3 +178,31 @@ class JournalStreaming(unittest.TestCase):
   finally:
    release.set();c.pausar(False);c.trab.join(3)
   self.assertEqual(c.journal.calls[-1],(2,'sent'))
+
+class DiagnosticMetrics(unittest.TestCase):
+ def test_retraction_vs_deposition(self):
+  a=inspect_gcode('G90\nM83\nG1 X10 E-2\nG1 X20 E1\nG1 X30 E1\nG1 X40 E.5\n')
+  self.assertEqual(a['depositos'],3)
+  self.assertEqual(a['extrusao_comandada_mm'],2.5)
+  self.assertEqual(a['extrusao_xy_descontada_retracao_mm'],.5)
+  self.assertEqual(a['retracao_comandada_mm'],2)
+  self.assertEqual(a['distancia_deposicao_xy_mm'],30)
+  self.assertEqual(a['distancia_sem_deposicao_mm'],10)
+ def test_homing_and_bounds(self):
+  a=inspect_gcode('G90\nM83\nG1 X100 Y100\nG28 X Y\nG1 X10 Y20 Z.2 E1\n')
+  self.assertEqual(a['limites_deposicao_mm'],[[0,0,0],[10,20,.2]])
+  self.assertEqual(a['ultimo_z_deposicao_mm'],.2)
+ def test_temperature_r_and_unknown(self):
+  a=inspect_gcode('M109 R205\nM190 R60\nunknown\n')
+  self.assertEqual(a['alvo_bico'],205)
+  self.assertEqual(a['alvo_mesa'],60)
+  self.assertEqual(a['linhas_nao_reconhecidas'],1)
+ def test_diagnostic_recovery_and_retraction(self):
+  g='G90\nM83\nG1 E-1\nG1 X10 E1\n'
+  q=diagnose(g,{'linha':4,'erro_diario':'disco indisponível'},'sem_extrusao')
+  sources=[x['origem'] for x in q['achados']]
+  self.assertIn('arquivo / extrusão',sources)
+  self.assertIn('recuperação',sources)
+ def test_first_layer_profile(self):
+  q=diagnose(G,{'linha':8},'bico_alto',{'altura_camada':1,'primeira_camada':.2})
+  self.assertNotIn('arquivo / perfil',[x['origem'] for x in q['achados']])
