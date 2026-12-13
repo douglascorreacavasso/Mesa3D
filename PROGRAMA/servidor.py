@@ -39,6 +39,7 @@ import serial_win as SW  # noqa: E402
 
 WEB = os.path.join(AQUI, "web")
 SIMU = os.path.join(AQUI, "SIMULACAO")
+BIBLIOTECA_IMPORTADA = os.path.realpath(os.path.join(AQUI, "..", "PARA_IMPRESSORA"))
 USERDATA = os.environ.get("MESA3D_DATA", AQUI)
 SAIDA = os.path.join(USERDATA, "SAIDA")
 DADOS = os.path.join(USERDATA, "DADOS")
@@ -559,6 +560,27 @@ def simulacoes(_d=None):
     return out
 
 
+def biblioteca_importada(nome):
+    """Serve only catalogued, byte-verified originals. Never sends G-code."""
+    import hashlib
+    with open(os.path.join(WEB,"biblioteca-importada.json"),encoding="utf-8") as f:
+        catalogo=json.load(f)
+    item=next((x for x in catalogo["itens"] if x["nome"]==nome and x["abertura"] in ("modelo","visualizacao")),None)
+    if item is None or os.path.basename(nome)!=nome or "/" in nome or chr(92) in nome:
+        raise ValueError("Arquivo não disponível para abertura na biblioteca.")
+    cam=os.path.realpath(os.path.join(BIBLIOTECA_IMPORTADA,nome))
+    if os.path.dirname(cam)!=BIBLIOTECA_IMPORTADA or not os.path.isfile(cam):
+        raise ValueError("Original ausente. Atualize a instalação com os arquivos da biblioteca.")
+    if not 0<item["bytes"]<=20_000_000 or os.path.getsize(cam)!=item["bytes"]:
+        raise ValueError("Tamanho do original divergente.")
+    with open(cam,"rb") as f:
+        dados=f.read(20_000_001)
+    digest=hashlib.sha1(("blob %d"%len(dados)).encode("ascii")+bytes(1)+dados).hexdigest()
+    if len(dados)!=item["bytes"] or digest!=item["git_blob"]:
+        raise ValueError("Integridade do original não confirmada.")
+    return dados,TIPOS.get(os.path.splitext(nome)[1].lower(),"application/octet-stream")
+
+
 def recentes(_d=None):
     out = []
     for n in sorted(os.listdir(SAIDA), reverse=True)[:30]:
@@ -707,6 +729,12 @@ class H(BaseHTTPRequestHandler):
                 return self._resp(200, """<!doctype html><meta charset=utf-8><title>Mesa 3D</title><style>body{background:#081525;color:#def;font:18px system-ui;padding:40px}a,button{color:#081525;background:#38ff9c;padding:12px;border:0;border-radius:8px}</style><h1>Mesa 3D instalado localmente</h1><p>Para atualizar, use o instalador da nova versão no GitHub do projeto.</p><a href="/">Voltar</a> <button id="stop">Encerrar servidor para atualizar</button><p id="msg"></p><script>stop.onclick=async()=>{if(!confirm('Encerrar a aplicação local?'))return;try{let r=await fetch('/api/encerrar',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}),d=await r.json();msg.textContent=d.erro||'Servidor encerrado. Feche a aba.'}catch(e){msg.textContent=e.message}}</script>""".encode("utf-8"), "text/html; charset=utf-8")
             if u.path in GET:
                 return self._resp(200, GET[u.path]({}))
+            if u.path.startswith("/biblioteca-importada/"):
+                try:
+                    dados,tipo=biblioteca_importada(unquote(u.path[len("/biblioteca-importada/"):]))
+                except ValueError as e:
+                    return self._resp(400,{"erro":str(e)})
+                return self._resp(200,dados,tipo)
             if u.path.startswith("/simulacao/"):
                 return self._arquivo(SIMU, u.path[len("/simulacao/"):])
             if u.path.startswith("/teste/"):
