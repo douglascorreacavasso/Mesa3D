@@ -1,5 +1,10 @@
 # Mesa 3D — documentação completa
 
+## 14/12/2026 — Continuidade v3: triagem contínua de colisões no planejador virtual
+
+A rodada anterior confirmou aprovação da regressão Windows/Linux/macOS, nove ambientes visuais, PrusaSlicer real e Pages. O planejador virtual agora admite até 64 obstáculos estáticos em caixas XYZ e dimensões assimétricas do cabeçote. A interseção segmento-caixa expandida detecta cruzamentos e contatos mesmo quando os extremos do movimento estão livres, informa o primeiro obstáculo e ponto nominal de contato e rejeita a trajetória antes de modificar a fila. O laboratório oferece um cenário de trajetória bloqueada e desvio elevado, exclusivamente virtual. Cinco novos métodos de regressão cobrem cruzamento, preservação de fila, folga do cabeçote, contatos, primeiro obstáculo e limites de entrada. O modo sem obstáculos permanece compatível. Não há detecção física, malha integral da máquina, modelagem de homing ou peças em crescimento; a triagem não autoriza movimentos reais. A nova matriz ainda precisa de confirmação. Não houve reconstrução dos instaladores ou alteração da biblioteca.
+
+
 ## 14/12/2026 — Continuidade v3: aceleração e desaceleração no laboratório virtual
 
 A rodada anterior teve regressão multiplataforma, nove combinações visuais, PrusaSlicer real e Pages aprovados. O planejador virtual ganhou um perfil opcional de aceleração constante com rampas triangulares ou trapezoidais, partida e parada em cada segmento, posição e extrusão integradas ao longo do perfil e compensação térmica proporcional ao percurso durante cruzamento de limiar. O modo linear anterior continua padrão para preservar os cenários existentes. O novo cenário selecionável no laboratório usa aceleração nominal de 100 mm/s², movimento de 20 mm a 10 mm/s e duração teórica de 2,1 s, sem enviar comandos à impressora. Cinco testes adicionais verificam rampas, interrupção, invariância por partição temporal e parâmetros inválidos. Não há lookahead de firmware, jerk, ressonância, detecção física de colisões ou certificação mecânica; a nova matriz ainda precisa de confirmação. Não houve reconstrução de instaladores nem alteração na biblioteca.

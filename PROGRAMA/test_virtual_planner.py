@@ -187,6 +187,39 @@ class PlannerTests(unittest.TestCase):
         for a in (True,0,-1,float('nan'),float('inf'),20001):
             with self.assertRaises(ValueError):VirtualPlanner(acceleration=a)
 
+    def test_collision_crossing_and_queue_atomic(self):
+        v=VirtualPlanner(obstacles=[{'min':[8,0,0],'max':[12,4,4]}])
+        for c in ('G28','G92 E0','G1 X4 F600'):self.assertTrue(v.command(c)['ok'])
+        hit=v.command('G1 X20')
+        self.assertEqual(hit['error'],'virtual-collision')
+        self.assertEqual(hit['collision']['xyz_mm'],[8,0,0])
+        self.assertEqual(v.planned,[4,0,0,0])
+        self.assertEqual(len(v.queue),1)
+        v.drain();self.assertEqual(v.executed,[4,0,0,0])
+    def test_head_envelope_and_clearance(self):
+        v=VirtualPlanner(obstacles=[{'min':[8,0,0],'max':[12,4,4]}],head_minus=(1,1,1),head_plus=(2,1,1))
+        for c in ('G28','G92 E0'):self.assertTrue(v.command(c)['ok'])
+        self.assertEqual(v.command('G1 X20 F600')['collision']['xyz_mm'],[6,0,0])
+        for c in ('G1 Z6 F600','G1 X20','M400'):self.assertTrue(v.command(c)['ok'])
+        self.assertEqual(v.executed[:3],[20,0,6])
+    def test_contact_and_diagonal(self):
+        from virtual_planner import segment_box_entry
+        self.assertEqual(segment_box_entry([0,0,0],[20,20,0],[10,10,0],[12,12,2]),.5)
+        self.assertIsNone(segment_box_entry([0,0,3],[20,20,3],[10,10,0],[12,12,2]))
+        self.assertEqual(segment_box_entry([20,10,0],[0,10,0],[8,10,0],[12,12,2]),.4)
+        self.assertEqual(segment_box_entry([10,10,1],[20,10,1],[8,10,0],[12,12,2]),0.)
+    def test_first_obstacle_and_copy(self):
+        v=VirtualPlanner(obstacles=[{'min':[14,0,0],'max':[16,2,2]},{'min':[5,0,0],'max':[6,2,2]}])
+        v.command('G28');v.command('G92 E0')
+        hit=v.command('G1 X20 F600')
+        self.assertEqual(hit['collision']['obstacle'],2)
+        hit['collision']['xyz_mm'][0]=99
+        self.assertEqual(v.snapshot()['last_collision']['xyz_mm'][0],5)
+    def test_invalid_obstacles(self):
+        for b in ([{'min':[1,1,1],'max':[1,2,3]}],[{'min':[1,1,1],'max':[236,2,3]}],[{'min':[float('nan'),1,1],'max':[2,2,3]}]):
+            with self.assertRaises(ValueError):VirtualPlanner(obstacles=b)
+        with self.assertRaises(ValueError):VirtualPlanner(head_plus=(101,0,0))
+
     def test_unknown_lab_case(self):
         with self.assertRaises(ValueError):run_planner_case('custom-gcode',[235,235,280])
 

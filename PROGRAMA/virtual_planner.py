@@ -27,8 +27,28 @@ def motion_ratio(profile, elapsed):
     return max(0.,min(1.,distance/profile['distance']))
 
 
+def segment_box_entry(start, end, low, high):
+    """First intersection of a closed segment and a closed axis-aligned box."""
+    enter,leave=0.,1.
+    for p,q,lo,hi in zip(start,end,low,high):
+        delta=q-p
+        if delta==0:
+            if not lo<=p<=hi:return None
+            continue
+        a,b=sorted(((lo-p)/delta,(hi-p)/delta))
+        enter=max(enter,a);leave=min(leave,b)
+        if enter>leave:return None
+    return enter
+
+
+def checked_box_vector(value, limit=2000):
+    if not isinstance(value,(list,tuple)) or len(value)!=3 or any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) or not 0<=v<=limit for v in value):
+        raise ValueError('Vetor de colisão virtual inválido.')
+    return tuple(float(v) for v in value)
+
+
 class VirtualPlanner:
-    def __init__(self, mesa=(235, 235, 280), capacity=16, acceleration=None):
+    def __init__(self, mesa=(235, 235, 280), capacity=16, acceleration=None, obstacles=(), head_minus=(0,0,0), head_plus=(0,0,0)):
         if len(mesa) != 3 or any(not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v) or not 20 <= v <= 2000 for v in mesa):
             raise ValueError('Volume virtual inválido.')
         if type(capacity) is not int or not 1 <= capacity <= 64:
@@ -38,6 +58,19 @@ class VirtualPlanner:
         self.acceleration = acceleration
         self.mesa = tuple(mesa)
         self.capacity = capacity
+        self.head_minus=checked_box_vector(head_minus,100)
+        self.head_plus=checked_box_vector(head_plus,100)
+        if not isinstance(obstacles,(list,tuple)) or len(obstacles)>64:
+            raise ValueError('Limite de obstáculos virtuais excedido.')
+        boxes=[]
+        for item in obstacles:
+            if not isinstance(item,dict) or set(item)!={'min','max'}:
+                raise ValueError('Obstáculo virtual inválido.')
+            lo,hi=checked_box_vector(item['min']),checked_box_vector(item['max'])
+            if any(a>=b or b>m for a,b,m in zip(lo,hi,self.mesa)):
+                raise ValueError('Limites de obstáculo virtual inválidos.')
+            boxes.append((lo,hi))
+        self.obstacles=tuple(boxes)
         self.clock = 0.0
         self.boot()
 
@@ -59,6 +92,19 @@ class VirtualPlanner:
         self.retraction_executed_mm = 0.0
         self.jam = False
         self.flow_fault = False
+        self.collision_rejections = 0
+        self.last_collision = None
+
+    def collision(self,start,end):
+        # Minkowski expansion: translate the head envelope into tip coordinates.
+        best=None
+        for index,(lo,hi) in enumerate(self.obstacles):
+            low=[x-d for x,d in zip(lo,self.head_plus)]
+            high=[x+d for x,d in zip(hi,self.head_minus)]
+            t=segment_box_entry(start[:3],end[:3],low,high)
+            if t is not None and (best is None or t<best['fraction']):
+                best={'obstacle':index+1,'fraction':t,'xyz_mm':[a+(b-a)*t for a,b in zip(start[:3],end[:3])]}
+        return best
 
     def _heat(self, seconds):
         for name, target, rate in [('nozzle', self.nozzle_target, 6), ('bed', self.bed_target, 1.5)]:
@@ -122,7 +168,7 @@ class VirtualPlanner:
             self.advance(move['duration']-move['elapsed'])
 
     def snapshot(self):
-        return {'clock_s': round(self.clock, 6), 'planned': self.planned[:], 'executed': self.executed[:], 'pending': len(self.queue), 'homed': self.homed, 'halted': self.halted, 'nozzle': self.nozzle, 'bed': self.bed, 'nozzle_target': self.nozzle_target, 'bed_target': self.bed_target, 'material_mm': self.material, 'retract_debt_mm': self.retract_debt, 'flow_fault': self.flow_fault, 'motion_xyz_mm': self.motion_xyz_mm, 'extrusion_executed_mm': self.extrusion_executed_mm, 'retraction_executed_mm': self.retraction_executed_mm, 'acceleration_mm_s2': self.acceleration}
+        return {'clock_s': round(self.clock, 6), 'planned': self.planned[:], 'executed': self.executed[:], 'pending': len(self.queue), 'homed': self.homed, 'halted': self.halted, 'nozzle': self.nozzle, 'bed': self.bed, 'nozzle_target': self.nozzle_target, 'bed_target': self.bed_target, 'material_mm': self.material, 'retract_debt_mm': self.retract_debt, 'flow_fault': self.flow_fault, 'motion_xyz_mm': self.motion_xyz_mm, 'extrusion_executed_mm': self.extrusion_executed_mm, 'retraction_executed_mm': self.retraction_executed_mm, 'acceleration_mm_s2': self.acceleration, 'obstacle_count': len(self.obstacles), 'collision_rejections': self.collision_rejections, 'last_collision': None if self.last_collision is None else {**self.last_collision,'xyz_mm':self.last_collision['xyz_mm'][:]}}
 
     def command(self, line):
         if not isinstance(line, str) or len(line) > 256:
@@ -202,6 +248,11 @@ class VirtualPlanner:
                 return {'ok': False, 'error': 'extrusion-limit-or-cold'}
             distance = math.dist(end[:3], self.planned[:3]) or abs(de)
             if distance:
+                hit=self.collision(self.planned,end)
+                if hit is not None:
+                    self.collision_rejections+=1
+                    self.last_collision=hit
+                    return {'ok':False,'error':'virtual-collision','collision':{**hit,'xyz_mm':hit['xyz_mm'][:]}}
                 if len(self.queue) >= self.capacity:
                     return {'ok': False, 'error': 'queue-full'}
                 profile = motion_profile(distance,feed/60,self.acceleration)
@@ -214,13 +265,14 @@ class VirtualPlanner:
         return {'ok': True}
 
 
-PLANNER_CASES = ('planner-queue', 'planner-heat', 'planner-flow', 'planner-power', 'planner-acceleration')
+PLANNER_CASES = ('planner-queue', 'planner-heat', 'planner-flow', 'planner-power', 'planner-acceleration', 'planner-collision')
 
 
 def run_planner_case(case, mesa):
     if case not in PLANNER_CASES:
         raise ValueError('Cenário de planejador desconhecido.')
-    v = VirtualPlanner(mesa, acceleration=100. if case=='planner-acceleration' else None)
+    obstacles=[{'min':[8,0,0],'max':[12,4,4]}] if case=='planner-collision' else []
+    v = VirtualPlanner(mesa, acceleration=100. if case=='planner-acceleration' else None, obstacles=obstacles, head_minus=(1,1,1) if obstacles else (0,0,0), head_plus=(1,1,1) if obstacles else (0,0,0))
     trace = []
     def cmd(line):
         result = v.command(line)
@@ -246,6 +298,11 @@ def run_planner_case(case, mesa):
         trace.append({'fault': 'filament-jam-injected'})
         cmd('G1 E2'); cmd('M400')
         checks = {'retraction_not_counted_as_material': before == 2, 'logical_e_advanced_without_material': v.executed[3] == 4 and v.material == before, 'fault_injected': v.flow_fault}
+    elif case=='planner-collision':
+        blocked=cmd('G1 X20 F600')
+        preserved=v.planned==[0.,0.,0.,0.] and not v.queue
+        raised=cmd('G1 Z6 F600'); crossed=cmd('G1 X20 F600'); cmd('M400')
+        checks={'crossing_rejected':blocked.get('error')=='virtual-collision','queue_preserved':preserved,'entry_x':abs(blocked.get('collision',{}).get('xyz_mm',[0])[0]-7)<1e-8,'raised_path_accepted':raised['ok'] and crossed['ok'] and v.executed[:3]==[20,0,6]}
     elif case=='planner-acceleration':
         cmd('G1 X20 F600')
         tick(.05); early=v.executed[0]
@@ -257,4 +314,4 @@ def run_planner_case(case, mesa):
         v.boot(); trace.append({'fault': 'power-cycle', 'state': v.snapshot()})
         retry = cmd('G1 X10 F60')
         checks = {'queue_lost': not v.queue, 'position_unknown': v.executed == [None]*4, 'unreferenced_move_rejected': not retry['ok']}
-    return {'cenario': case, 'somente_simulacao': True, 'verificacoes': checks, 'teste_aprovado': all(checks.values()), 'estado_final': v.snapshot(), 'eventos': trace, 'retomada_autorizada': False, 'aviso': 'Modelo virtual determinístico, não firmware real. A aceleração opcional assume parada entre segmentos, sem lookahead nem dinâmica mecânica. Falhas de fluxo são conhecidas pelo injetor; não há sensor físico nem comando enviado.'}
+    return {'cenario': case, 'somente_simulacao': True, 'verificacoes': checks, 'teste_aprovado': all(checks.values()), 'estado_final': v.snapshot(), 'eventos': trace, 'retomada_autorizada': False, 'aviso': 'Modelo virtual determinístico, não firmware real. A aceleração opcional assume parada entre segmentos, sem lookahead nem dinâmica mecânica. Colisões são triadas apenas por caixas estáticas declaradas e segmentos lineares; homing, peças em crescimento e geometria real não são modelados. Falhas de fluxo são conhecidas pelo injetor; não há sensor físico nem comando enviado.'}
