@@ -33,6 +33,14 @@ class VibrationMode:
         self.clock+=t
         return self.snapshot()
 
+    def displacement_bound(self, acceleration=0.):
+        """Conservative absolute displacement bound for a constant-input phase."""
+        a=bounded(acceleration,-20000,20000,'aceleração')
+        equilibrium=-a/self.omega**2
+        y=self.x-equilibrium
+        b=(self.v+self.decay*y)/self.wd
+        return abs(equilibrium)+math.hypot(y,b)
+
     def snapshot(self):
         return {'time_s':self.clock,'relative_mm':self.x,'velocity_mm_s':self.v,
                 'modal_energy_index_mm2':self.x**2+(self.v/self.omega)**2}

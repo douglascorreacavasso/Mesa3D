@@ -428,6 +428,54 @@ class PlannerTests(unittest.TestCase):
         for args in ({'vibration':(40,.05)},{'acceleration':100,'vibration':(40,)},{'acceleration':100,'vibration':(40,0)}):
             with self.assertRaises(ValueError):VirtualPlanner(**args)
 
+    def test_modal_bound_covers_samples(self):
+        from virtual_vibration import VibrationMode
+        v=VibrationMode(40,.05);v.advance(.017,1000)
+        bound=v.displacement_bound(-1000)
+        for _ in range(200):
+            v.advance(.001,-1000)
+            self.assertLessEqual(abs(v.x),bound+1e-12)
+    def test_vibration_clearance_near_obstacle(self):
+        v=VirtualPlanner(acceleration=1000,vibration=(40,.05),obstacles=[{'min':[10.005,0,0],'max':[11,2,2]}])
+        for c in ('G28','G92 E0','G1 X10 F6000','M400'):self.assertTrue(v.command(c)['ok'])
+        self.assertEqual(v.vibration_clearance_warning['obstacle'],1)
+        self.assertFalse(v.vibration_clearance_warning['confirmed_contact'])
+        self.assertIsNone(v.runtime_collision)
+        self.assertEqual(v.executed[:3],[10,0,0])
+    def test_clearance_far_obstacle(self):
+        v=VirtualPlanner(acceleration=1000,vibration=(40,.05),obstacles=[{'min':[12,0,0],'max':[13,2,2]}])
+        for c in ('G28','G92 E0','G1 X10 F6000','M400'):self.assertTrue(v.command(c)['ok'])
+        self.assertIsNone(v.vibration_clearance_warning)
+    def test_clearance_disabled_and_real_collision(self):
+        for modal in (None,(40,.05)):
+            v=VirtualPlanner(acceleration=1000,vibration=modal,obstacles=[{'min':[9,0,0],'max':[11,2,2]}])
+            v.command('G28');v.command('G92 E0')
+            self.assertEqual(v.command('G1 X10 F6000')['error'],'virtual-collision')
+            self.assertIsNone(v.vibration_clearance_warning)
+    def test_clearance_warning_snapshot_copy_and_reset(self):
+        v=VirtualPlanner(acceleration=1000,vibration=(40,.05),obstacles=[{'min':[10.005,0,0],'max':[11,2,2]}])
+        for c in ('G28','G92 E0','G1 X10 F6000','M400'):self.assertTrue(v.command(c)['ok'])
+        state=v.snapshot();state['vibration_clearance_warning']['bound_xyz_mm'][0]=99
+        self.assertLess(v.vibration_clearance_warning['bound_xyz_mm'][0],1)
+        v.command('M999')
+        self.assertIsNone(v.vibration_clearance_warning)
+
+    def test_clearance_residual_at_rest(self):
+        v=VirtualPlanner(acceleration=1000,vibration=(40,.05),obstacles=[{'min':[.01,0,0],'max':[1,2,2]}])
+        v.command('G28');v.command('G92 E0')
+        # Synthetic initial modal state; no actual machine measurement.
+        v.vibration_modes[0].x=.02
+        v.advance(.02)
+        self.assertEqual(v.vibration_clearance_warning['obstacle'],1)
+        self.assertEqual(v.vibration_clearance_warning['base_xyz_mm'],[0,0,0])
+        self.assertFalse(v.vibration_clearance_warning['confirmed_contact'])
+        self.assertFalse(v.halted)
+    def test_clearance_unknown_reference_no_warning(self):
+        v=VirtualPlanner(acceleration=1000,vibration=(40,.05),obstacles=[{'min':[.01,0,0],'max':[1,2,2]}])
+        v.vibration_modes[0].x=.02
+        v.advance(.02)
+        self.assertIsNone(v.vibration_clearance_warning)
+
     def test_unknown_lab_case(self):
         with self.assertRaises(ValueError):run_planner_case('custom-gcode',[235,235,280])
 
