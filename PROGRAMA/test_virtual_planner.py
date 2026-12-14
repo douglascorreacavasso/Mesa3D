@@ -393,6 +393,41 @@ class PlannerTests(unittest.TestCase):
         for t,a in ((-1,0),(61,0),(.1,float('inf'))):
             with self.assertRaises(ValueError):v.advance(t,a)
 
+    def motion_vibration_fixture(self):
+        v=VirtualPlanner(acceleration=1000,vibration=(40,.05))
+        for c in ('G28','G92 E0','G1 X20 F6000'):self.assertTrue(v.command(c)['ok'])
+        return v
+    def test_motion_vibration_nominal_phase(self):
+        from virtual_vibration import VibrationMode
+        v=self.motion_vibration_fixture()
+        expected=VibrationMode(40,.05);expected.advance(.05,1000)
+        v.advance(.05)
+        self.assertAlmostEqual(v.vibration_snapshot()['relative_xyz_mm'][0],expected.x)
+        self.assertEqual(v.vibration_snapshot()['relative_xyz_mm'][1:],[0,0])
+    def test_motion_vibration_partition(self):
+        a,b=self.motion_vibration_fixture(),self.motion_vibration_fixture()
+        a.advance(.4)
+        for _ in range(40):b.advance(.01)
+        for x,y in zip(a.vibration_modes,b.vibration_modes):
+            self.assertAlmostEqual(x.x,y.x,places=11)
+            self.assertAlmostEqual(x.v,y.v,places=9)
+        self.assertEqual(a.executed,b.executed)
+    def test_motion_vibration_idle_decay(self):
+        v=self.motion_vibration_fixture();v.drain()
+        before=v.vibration_snapshot()['modal_energy_index_mm2']
+        self.assertGreater(before,0)
+        v.advance(.5)
+        self.assertLess(v.vibration_snapshot()['modal_energy_index_mm2'],before)
+        self.assertEqual(v.executed[:3],[20,0,0])
+    def test_motion_vibration_reset_and_disabled(self):
+        v=self.motion_vibration_fixture();v.advance(.05)
+        v.command('M112');v.command('M999')
+        self.assertEqual(v.vibration_snapshot()['relative_xyz_mm'],[0,0,0])
+        self.assertIsNone(self.v.vibration_snapshot())
+    def test_motion_vibration_invalid_config(self):
+        for args in ({'vibration':(40,.05)},{'acceleration':100,'vibration':(40,)},{'acceleration':100,'vibration':(40,0)}):
+            with self.assertRaises(ValueError):VirtualPlanner(**args)
+
     def test_unknown_lab_case(self):
         with self.assertRaises(ValueError):run_planner_case('custom-gcode',[235,235,280])
 

@@ -1,5 +1,10 @@
 # Mesa 3D — documentação completa
 
+## 14/12/2026 — Continuidade v3: vibração integrada à trajetória nominal
+
+A rodada anterior confirmou aprovação da regressão multiplataforma, matriz visual, PrusaSlicer real e Pages. O planejador agora pode acoplar três modos de vibração independentes às componentes XYZ da aceleração nominal, com subdivisão exata das fases de rampa, cruzeiro e frenagem. A resposta residual decai durante intervalos ociosos; reinício e homing sintéticos reinicializam os modos. A configuração é opcional, preservando os cenários existentes. O novo cenário mostra o deslocamento relativo, velocidade e índice de energia modal sem alterar a posição comandada. Cinco testes adicionais cobrem fase nominal, independência de subdivisão temporal, acomodação, reinício e validação. A vibração é diagnóstico matemático unilateral: não altera a geometria de colisão, não simula impacto, torque ou acoplamento estrutural e não representa medições físicas. A nova matriz ainda precisa de confirmação; biblioteca e instaladores não foram modificados.
+
+
 ## 14/12/2026 — Continuidade v3: vibração e ressonância no laboratório virtual
 
 A rodada anterior confirmou aprovação da regressão (175 testes registrados no log consultado), nove ambientes visuais, PrusaSlicer real e Pages. Foi acrescentado um módulo analítico isolado de oscilador massa-mola-amortecedor subamortecido, excitado pela aceleração nominal do cabeçote. O cenário selecionável compara dois amortecimentos sintéticos durante aceleração, cruzeiro, desaceleração e acomodação, com série temporal, picos amostrados, índice de energia modal e resposta harmônica de 10 a 100 Hz. Cinco novos métodos de teste verificam repouso, sinal, independência da subdivisão temporal, dissipação, ressonância e parâmetros inválidos. O cenário não interfere nas trajetórias nem no controle físico. Frequência de 40 Hz e amortecimentos de 0,05 e 0,25 são exemplos, não medições da máquina; a estimativa não modela acoplamentos, torque, correias ou colisões nem recomenda configuração real de firmware. Nova matriz pendente de confirmação; biblioteca e instaladores preservados.

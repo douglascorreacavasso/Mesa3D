@@ -59,7 +59,7 @@ def checked_box_vector(value, limit=2000):
 
 
 class VirtualPlanner:
-    def __init__(self, mesa=(235, 235, 280), capacity=16, acceleration=None, obstacles=(), head_minus=(0,0,0), head_plus=(0,0,0)):
+    def __init__(self, mesa=(235, 235, 280), capacity=16, acceleration=None, obstacles=(), head_minus=(0,0,0), head_plus=(0,0,0), vibration=None):
         if len(mesa) != 3 or any(not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v) or not 20 <= v <= 2000 for v in mesa):
             raise ValueError('Volume virtual inválido.')
         if type(capacity) is not int or not 1 <= capacity <= 64:
@@ -67,6 +67,12 @@ class VirtualPlanner:
         if acceleration is not None and (isinstance(acceleration,bool) or not isinstance(acceleration,(int,float)) or not math.isfinite(acceleration) or not .1<=acceleration<=20000):
             raise ValueError('Aceleração virtual inválida.')
         self.acceleration = acceleration
+        if vibration is not None:
+            from virtual_vibration import VibrationMode
+            if acceleration is None or not isinstance(vibration,(tuple,list)) or len(vibration)!=2:
+                raise ValueError('Vibração requer aceleração e par frequência/amortecimento.')
+            VibrationMode(*vibration)
+        self.vibration_config=None if vibration is None else tuple(vibration)
         self.mesa = tuple(mesa)
         self.capacity = capacity
         self.head_minus=checked_box_vector(head_minus,100)
@@ -110,6 +116,38 @@ class VirtualPlanner:
         self.collision_rejections = 0
         self.last_collision = None
         self.runtime_collision = None
+        self._reset_vibration()
+
+    def _reset_vibration(self):
+        self.vibration_modes=[]
+        if self.vibration_config is not None:
+            from virtual_vibration import VibrationMode
+            self.vibration_modes=[VibrationMode(*self.vibration_config) for _ in range(3)]
+
+    def _vibration_interval(self, seconds, acceleration=(0.,0.,0.)):
+        if not self.vibration_modes or seconds<=0:return
+        # Exact constant-input solution; chunks respect the modal API time limit.
+        while seconds>0:
+            step=min(60.,seconds)
+            for mode,a in zip(self.vibration_modes,acceleration):mode.advance(step,a)
+            seconds-=step
+
+    def _vibration_move(self, move, start, end):
+        if not self.vibration_modes or end<=start:return
+        p=move['profile']
+        ramp=p['ramp'];finish=p['duration'];a=p['acceleration']
+        direction=[(b-c)/p['distance'] for c,b in zip(move['start'][:3],move['end'][:3])]
+        for lo,hi,rate in ((0.,ramp,a),(ramp,finish-ramp,0.),(finish-ramp,finish,-a)):
+            duration=max(0.,min(hi,end)-max(lo,start))
+            self._vibration_interval(duration,[rate*d for d in direction])
+
+    def vibration_snapshot(self):
+        if not self.vibration_modes:return None
+        displacement=[m.x for m in self.vibration_modes]
+        return {'frequency_hz':self.vibration_config[0],'damping_ratio':self.vibration_config[1],
+                'relative_xyz_mm':displacement,'velocity_xyz_mm_s':[m.v for m in self.vibration_modes],
+                'modal_energy_index_mm2':sum(m.snapshot()['modal_energy_index_mm2'] for m in self.vibration_modes),
+                'included_in_collision_geometry':False,'model':'nominal-base-acceleration'}
 
     def inject_axis_loss(self, axis, fraction):
         """Synthetic fault only: lose a fraction of subsequent displacement on one axis."""
@@ -187,6 +225,7 @@ class VirtualPlanner:
                 contact_ratio=before_ratio+(end_ratio-before_ratio)*hit['fraction']
                 contact_time=time_at_ratio(move['profile'],contact_ratio,elapsed_before,elapsed_before+used)
                 used=max(0.,contact_time-elapsed_before)
+            self._vibration_move(move,elapsed_before,elapsed_before+used)
             self._heat(used)
             move['elapsed'] += used
             remaining -= used
@@ -239,6 +278,7 @@ class VirtualPlanner:
                 break
             if move['elapsed'] >= move['duration']:
                 self.queue.popleft()
+        self._vibration_interval(remaining)
         self._heat(remaining)
 
     def drain(self):
@@ -247,7 +287,7 @@ class VirtualPlanner:
             self.advance(move['duration']-move['elapsed'])
 
     def snapshot(self):
-        return {'clock_s': round(self.clock, 6), 'planned': self.planned[:], 'executed': self.executed[:], 'pending': len(self.queue), 'homed': self.homed, 'halted': self.halted, 'nozzle': self.nozzle, 'bed': self.bed, 'nozzle_target': self.nozzle_target, 'bed_target': self.bed_target, 'material_mm': self.material, 'retract_debt_mm': self.retract_debt, 'flow_fault': self.flow_fault, 'motion_xyz_mm': self.motion_xyz_mm, 'extrusion_executed_mm': self.extrusion_executed_mm, 'retraction_executed_mm': self.retraction_executed_mm, 'acceleration_mm_s2': self.acceleration, 'physical_xyz_simulated': self.physical_xyz[:], 'position_error_xyz_mm': self.position_error(), 'axis_efficiency_simulated':self.axis_efficiency[:], 'physical_motion_simulated_mm':self.physical_motion_mm, 'max_position_error_mm':self.max_position_error_mm, 'obstacle_count': len(self.obstacles), 'collision_rejections': self.collision_rejections, 'runtime_collision': None if self.runtime_collision is None else {**self.runtime_collision,'xyz_mm':self.runtime_collision['xyz_mm'][:],'logical_xyz_mm':self.runtime_collision['logical_xyz_mm'][:]}, 'last_collision': None if self.last_collision is None else {**self.last_collision,'xyz_mm':self.last_collision['xyz_mm'][:]}}
+        return {'clock_s': round(self.clock, 6), 'planned': self.planned[:], 'executed': self.executed[:], 'pending': len(self.queue), 'homed': self.homed, 'halted': self.halted, 'nozzle': self.nozzle, 'bed': self.bed, 'nozzle_target': self.nozzle_target, 'bed_target': self.bed_target, 'material_mm': self.material, 'retract_debt_mm': self.retract_debt, 'flow_fault': self.flow_fault, 'motion_xyz_mm': self.motion_xyz_mm, 'extrusion_executed_mm': self.extrusion_executed_mm, 'retraction_executed_mm': self.retraction_executed_mm, 'acceleration_mm_s2': self.acceleration, 'vibration': self.vibration_snapshot(), 'physical_xyz_simulated': self.physical_xyz[:], 'position_error_xyz_mm': self.position_error(), 'axis_efficiency_simulated':self.axis_efficiency[:], 'physical_motion_simulated_mm':self.physical_motion_mm, 'max_position_error_mm':self.max_position_error_mm, 'obstacle_count': len(self.obstacles), 'collision_rejections': self.collision_rejections, 'runtime_collision': None if self.runtime_collision is None else {**self.runtime_collision,'xyz_mm':self.runtime_collision['xyz_mm'][:],'logical_xyz_mm':self.runtime_collision['logical_xyz_mm'][:]}, 'last_collision': None if self.last_collision is None else {**self.last_collision,'xyz_mm':self.last_collision['xyz_mm'][:]}}
 
     def command(self, line):
         if not isinstance(line, str) or len(line) > 256:
@@ -282,6 +322,7 @@ class VirtualPlanner:
             if self.halted:return {'ok':False,'error':'virtual-runtime-collision'}
             self.planned[:3] = self.executed[:3] = [0., 0., 0.]
             self.physical_xyz=[0.,0.,0.]
+            self._reset_vibration()
             self.homed = True
         elif cmd in ('G90', 'G91'):
             self.relative = cmd == 'G91'
@@ -349,7 +390,7 @@ class VirtualPlanner:
         return {'ok': True}
 
 
-PLANNER_CASES = ('planner-queue', 'planner-heat', 'planner-flow', 'planner-power', 'planner-acceleration', 'planner-collision', 'planner-axis-loss', 'planner-runtime-collision', 'planner-travel-limit', 'planner-vibration')
+PLANNER_CASES = ('planner-queue', 'planner-heat', 'planner-flow', 'planner-power', 'planner-acceleration', 'planner-collision', 'planner-axis-loss', 'planner-runtime-collision', 'planner-travel-limit', 'planner-vibration', 'planner-motion-vibration')
 
 
 def run_planner_case(case, mesa):
@@ -359,7 +400,7 @@ def run_planner_case(case, mesa):
         from virtual_vibration import run_vibration_case
         return run_vibration_case()
     obstacles=[{'min':[8,0,0],'max':[12,4,4]}] if case in ('planner-collision','planner-runtime-collision') else []
-    v = VirtualPlanner(mesa, acceleration=100. if case=='planner-acceleration' else None, obstacles=obstacles, head_minus=(1,1,1) if obstacles else (0,0,0), head_plus=(1,1,1) if obstacles else (0,0,0))
+    v = VirtualPlanner(mesa, acceleration=1000. if case=='planner-motion-vibration' else 100. if case=='planner-acceleration' else None, vibration=(40.,.05) if case=='planner-motion-vibration' else None, obstacles=obstacles, head_minus=(1,1,1) if obstacles else (0,0,0), head_plus=(1,1,1) if obstacles else (0,0,0))
     trace = []
     def cmd(line):
         result = v.command(line)
@@ -385,6 +426,19 @@ def run_planner_case(case, mesa):
         trace.append({'fault': 'filament-jam-injected'})
         cmd('G1 E2'); cmd('M400')
         checks = {'retraction_not_counted_as_material': before == 2, 'logical_e_advanced_without_material': v.executed[3] == 4 and v.material == before, 'fault_injected': v.flow_fault}
+    elif case=='planner-motion-vibration':
+        cmd('G1 X20 F6000')
+        tick(.05)
+        during=v.vibration_snapshot()
+        cmd('M400')
+        after=v.vibration_snapshot()
+        tick(.5)
+        settled=v.vibration_snapshot()
+        checks={'acceleration_excites_x':abs(during['relative_xyz_mm'][0])>1e-6,
+                'orthogonal_axes_unexcited':during['relative_xyz_mm'][1:]==[0.,0.],
+                'nominal_target_preserved':v.executed[:3]==[20,0,0],
+                'residual_decays':settled['modal_energy_index_mm2']<after['modal_energy_index_mm2'],
+                'diagnostic_only':not settled['included_in_collision_geometry']}
     elif case=='planner-axis-loss':
         cmd('G1 X10 F60'); tick(4)
         v.inject_axis_loss('X',.5)
@@ -436,4 +490,4 @@ def run_planner_case(case, mesa):
         v.boot(); trace.append({'fault': 'power-cycle', 'state': v.snapshot()})
         retry = cmd('G1 X10 F60')
         checks = {'queue_lost': not v.queue, 'position_unknown': v.executed == [None]*4, 'unreferenced_move_rejected': not retry['ok']}
-    return {'cenario': case, 'somente_simulacao': True, 'verificacoes': checks, 'teste_aprovado': all(checks.values()), 'estado_final': v.snapshot(), 'eventos': trace, 'retomada_autorizada': False, 'aviso': 'Modelo virtual determinístico, não firmware real. A aceleração opcional assume parada entre segmentos, sem lookahead nem dinâmica mecânica. Perda de passos é injeção sintética de deslocamento, sem modelo elétrico. Colisões são triadas na trajetória nominal e no deslocamento sintético por caixas estáticas declaradas e segmentos lineares; também se verifica a saída sintética do volume XYZ, sem modelar fins de curso físicos, homing, peças em crescimento ou geometria real. Falhas de fluxo são conhecidas pelo injetor; não há sensor físico nem comando enviado.'}
+    return {'cenario': case, 'somente_simulacao': True, 'verificacoes': checks, 'teste_aprovado': all(checks.values()), 'estado_final': v.snapshot(), 'eventos': trace, 'retomada_autorizada': False, 'aviso': 'Modelo virtual determinístico, não firmware real. A aceleração opcional assume parada entre segmentos, sem lookahead nem dinâmica mecânica. Vibração opcional estima resposta à aceleração nominal, sem alterar geometria de colisão. Perda de passos é injeção sintética de deslocamento, sem modelo elétrico. Colisões são triadas na trajetória nominal e no deslocamento sintético por caixas estáticas declaradas e segmentos lineares; também se verifica a saída sintética do volume XYZ, sem modelar fins de curso físicos, homing, peças em crescimento ou geometria real. Falhas de fluxo são conhecidas pelo injetor; não há sensor físico nem comando enviado.'}
