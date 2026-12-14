@@ -565,6 +565,35 @@ class PlannerTests(unittest.TestCase):
         self.assertAlmostEqual(v.deposited_roads[0][1][0],1)
         self.assertAlmostEqual(v.material,.2)
 
+    def cooling_fixture(self):
+        v=VirtualPlanner(deposition=(.4,.2),cooling=10)
+        for c in ('G28','G92 E0','M109 S200','M83','G1 Z1 F600','M400','G1 X10 E1 F60'):self.assertTrue(v.command(c)['ok'])
+        return v
+    def test_cooling_endpoint_exponential(self):
+        import math
+        v=self.cooling_fixture();v.drain()
+        self.assertAlmostEqual(v.cooling_snapshot()['latest_endpoint_c'],200)
+        v.advance(10)
+        self.assertAlmostEqual(v.cooling_snapshot()['latest_endpoint_c'],22+178/math.e)
+        self.assertAlmostEqual(v.material,1)
+    def test_cooling_partition(self):
+        a,b=self.cooling_fixture(),self.cooling_fixture()
+        a.advance(20)
+        for _ in range(80):b.advance(.25)
+        self.assertAlmostEqual(a.cooling_snapshot()['latest_endpoint_c'],b.cooling_snapshot()['latest_endpoint_c'])
+    def test_cooling_cold_tail_timestamp(self):
+        import math
+        v=VirtualPlanner(deposition=(.4,.2),cooling=10)
+        for c in ('G28','G92 E0','M109 S176','M83','G1 Z1 F600','M400','G1 X10 E2 F60'):self.assertTrue(v.command(c)['ok'])
+        v.nozzle_target=0;v.drain()
+        self.assertAlmostEqual(v.cooling_snapshot()['latest_endpoint_c'],22+148*math.exp(-.9))
+    def test_cooling_invalid_reset_disabled(self):
+        for args in ({'cooling':10},{'deposition':(.4,.2),'cooling':0},{'deposition':(.4,.2),'cooling':True}):
+            with self.assertRaises(ValueError):VirtualPlanner(**args)
+        self.assertIsNone(self.v.cooling_snapshot())
+        v=self.cooling_fixture();v.drain();v.command('M999')
+        self.assertEqual(v.cooling_snapshot()['tracked_endpoints'],0)
+
     def test_unknown_lab_case(self):
         with self.assertRaises(ValueError):run_planner_case('custom-gcode',[235,235,280])
 
