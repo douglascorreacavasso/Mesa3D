@@ -27,6 +27,17 @@ def motion_ratio(profile, elapsed):
     return max(0.,min(1.,distance/profile['distance']))
 
 
+def time_at_ratio(profile, ratio, low, high):
+    """Invert monotonic path progress inside the current time slice."""
+    if ratio<=motion_ratio(profile,low):return low
+    if ratio>=motion_ratio(profile,high):return high
+    for _ in range(60):
+        mid=(low+high)/2
+        if motion_ratio(profile,mid)<ratio:low=mid
+        else:high=mid
+    return high
+
+
 def segment_box_entry(start, end, low, high):
     """First intersection of a closed segment and a closed axis-aligned box."""
     enter,leave=0.,1.
@@ -98,6 +109,7 @@ class VirtualPlanner:
         self.flow_fault = False
         self.collision_rejections = 0
         self.last_collision = None
+        self.runtime_collision = None
 
     def inject_axis_loss(self, axis, fraction):
         """Synthetic fault only: lose a fraction of subsequent displacement on one axis."""
@@ -138,6 +150,15 @@ class VirtualPlanner:
             old = self.executed[:]
             elapsed_before = move['elapsed']
             temperature_before = self.nozzle
+            before_ratio=motion_ratio(move['profile'],elapsed_before)
+            end_ratio=motion_ratio(move['profile'],elapsed_before+used)
+            physical_end=[p+(b-a)*(end_ratio-before_ratio)*gain for p,a,b,gain in zip(self.physical_xyz,move['start'][:3],move['end'][:3],self.axis_efficiency)]
+            hit=self.collision(self.physical_xyz,physical_end)
+            if hit is not None:
+                # Stop at the first contact on the actual synthetic path, not the next tick.
+                contact_ratio=before_ratio+(end_ratio-before_ratio)*hit['fraction']
+                contact_time=time_at_ratio(move['profile'],contact_ratio,elapsed_before,elapsed_before+used)
+                used=max(0.,contact_time-elapsed_before)
             self._heat(used)
             move['elapsed'] += used
             remaining -= used
@@ -177,6 +198,15 @@ class VirtualPlanner:
                 paid = min(self.retract_debt, delivered)
                 self.retract_debt -= paid
                 self.material += delivered-paid
+            if hit is not None:
+                self.runtime_collision={'obstacle':hit['obstacle'],'xyz_mm':self.physical_xyz[:],
+                    'logical_xyz_mm':self.executed[:3],'clock_s':self.clock,'discarded_moves':len(self.queue)}
+                self.queue.clear()
+                self.planned=self.executed[:]
+                self.homed=False
+                self.halted=True
+                self.nozzle_target=self.bed_target=0.
+                break
             if move['elapsed'] >= move['duration']:
                 self.queue.popleft()
         self._heat(remaining)
@@ -187,7 +217,7 @@ class VirtualPlanner:
             self.advance(move['duration']-move['elapsed'])
 
     def snapshot(self):
-        return {'clock_s': round(self.clock, 6), 'planned': self.planned[:], 'executed': self.executed[:], 'pending': len(self.queue), 'homed': self.homed, 'halted': self.halted, 'nozzle': self.nozzle, 'bed': self.bed, 'nozzle_target': self.nozzle_target, 'bed_target': self.bed_target, 'material_mm': self.material, 'retract_debt_mm': self.retract_debt, 'flow_fault': self.flow_fault, 'motion_xyz_mm': self.motion_xyz_mm, 'extrusion_executed_mm': self.extrusion_executed_mm, 'retraction_executed_mm': self.retraction_executed_mm, 'acceleration_mm_s2': self.acceleration, 'physical_xyz_simulated': self.physical_xyz[:], 'position_error_xyz_mm': self.position_error(), 'axis_efficiency_simulated':self.axis_efficiency[:], 'physical_motion_simulated_mm':self.physical_motion_mm, 'max_position_error_mm':self.max_position_error_mm, 'obstacle_count': len(self.obstacles), 'collision_rejections': self.collision_rejections, 'last_collision': None if self.last_collision is None else {**self.last_collision,'xyz_mm':self.last_collision['xyz_mm'][:]}}
+        return {'clock_s': round(self.clock, 6), 'planned': self.planned[:], 'executed': self.executed[:], 'pending': len(self.queue), 'homed': self.homed, 'halted': self.halted, 'nozzle': self.nozzle, 'bed': self.bed, 'nozzle_target': self.nozzle_target, 'bed_target': self.bed_target, 'material_mm': self.material, 'retract_debt_mm': self.retract_debt, 'flow_fault': self.flow_fault, 'motion_xyz_mm': self.motion_xyz_mm, 'extrusion_executed_mm': self.extrusion_executed_mm, 'retraction_executed_mm': self.retraction_executed_mm, 'acceleration_mm_s2': self.acceleration, 'physical_xyz_simulated': self.physical_xyz[:], 'position_error_xyz_mm': self.position_error(), 'axis_efficiency_simulated':self.axis_efficiency[:], 'physical_motion_simulated_mm':self.physical_motion_mm, 'max_position_error_mm':self.max_position_error_mm, 'obstacle_count': len(self.obstacles), 'collision_rejections': self.collision_rejections, 'runtime_collision': None if self.runtime_collision is None else {**self.runtime_collision,'xyz_mm':self.runtime_collision['xyz_mm'][:],'logical_xyz_mm':self.runtime_collision['logical_xyz_mm'][:]}, 'last_collision': None if self.last_collision is None else {**self.last_collision,'xyz_mm':self.last_collision['xyz_mm'][:]}}
 
     def command(self, line):
         if not isinstance(line, str) or len(line) > 256:
@@ -219,6 +249,7 @@ class VirtualPlanner:
             self.boot()
         elif cmd == 'G28':
             self.drain()
+            if self.halted:return {'ok':False,'error':'virtual-runtime-collision'}
             self.planned[:3] = self.executed[:3] = [0., 0., 0.]
             self.physical_xyz=[0.,0.,0.]
             self.homed = True
@@ -231,6 +262,7 @@ class VirtualPlanner:
             if 'E' not in args or abs(args['E']) > 1e7:
                 return {'ok': False, 'error': 'invalid-E-origin'}
             self.drain()
+            if self.halted:return {'ok':False,'error':'virtual-runtime-collision'}
             self.planned[3] = self.executed[3] = args['E']
         elif cmd in ('M104','M109','M140','M190'):
             nozzle = cmd in ('M104','M109')
@@ -238,12 +270,14 @@ class VirtualPlanner:
             if target is None or not 0 <= target <= (250 if nozzle else 100):
                 return {'ok': False, 'error': 'thermal-limit'}
             self.drain()
+            if self.halted:return {'ok':False,'error':'virtual-runtime-collision'}
             setattr(self, 'nozzle_target' if nozzle else 'bed_target', target)
             if cmd in ('M109','M190'):
                 value = self.nozzle if nozzle else self.bed
                 self.advance(max(0., (target-value)/(6 if nozzle else 1.5)))
         elif cmd == 'M400':
             self.drain()
+            if self.halted:return {'ok':False,'error':'virtual-runtime-collision'}
         elif cmd == 'M114':
             return {'ok': True, 'reported': self.planned[:], 'executed': self.executed[:]}
         elif cmd == 'M105':
@@ -285,13 +319,13 @@ class VirtualPlanner:
         return {'ok': True}
 
 
-PLANNER_CASES = ('planner-queue', 'planner-heat', 'planner-flow', 'planner-power', 'planner-acceleration', 'planner-collision', 'planner-axis-loss')
+PLANNER_CASES = ('planner-queue', 'planner-heat', 'planner-flow', 'planner-power', 'planner-acceleration', 'planner-collision', 'planner-axis-loss', 'planner-runtime-collision')
 
 
 def run_planner_case(case, mesa):
     if case not in PLANNER_CASES:
         raise ValueError('Cenário de planejador desconhecido.')
-    obstacles=[{'min':[8,0,0],'max':[12,4,4]}] if case=='planner-collision' else []
+    obstacles=[{'min':[8,0,0],'max':[12,4,4]}] if case in ('planner-collision','planner-runtime-collision') else []
     v = VirtualPlanner(mesa, acceleration=100. if case=='planner-acceleration' else None, obstacles=obstacles, head_minus=(1,1,1) if obstacles else (0,0,0), head_plus=(1,1,1) if obstacles else (0,0,0))
     trace = []
     def cmd(line):
@@ -330,6 +364,17 @@ def run_planner_case(case, mesa):
                 'physical_error_visible_in_simulation':abs(first_error[0]+3)<1e-8,
                 'offset_persists_after_fault_clears':abs(v.physical_xyz[0]-12)<1e-8,
                 'max_error_recorded':abs(v.max_position_error_mm-3)<1e-8}
+    elif case=='planner-runtime-collision':
+        v.inject_axis_loss('Z',.5)
+        cmd('G1 Z6 F600'); cmd('M400')
+        accepted=cmd('G1 X20 F600')
+        cmd('G1 X19 F600')
+        stopped=cmd('M400')
+        event=v.runtime_collision or {}
+        checks={'nominal_path_accepted':accepted['ok'],'physical_contact_detected':stopped.get('error')=='virtual-runtime-collision',
+                'first_contact':abs(event.get('xyz_mm',[0])[0]-7)<1e-8,
+                'queue_discarded':not v.queue and v.halted and not v.homed,
+                'height_divergence':v.physical_xyz[2]==3 and v.executed[2]==6}
     elif case=='planner-collision':
         blocked=cmd('G1 X20 F600')
         preserved=v.planned==[0.,0.,0.,0.] and not v.queue
@@ -346,4 +391,4 @@ def run_planner_case(case, mesa):
         v.boot(); trace.append({'fault': 'power-cycle', 'state': v.snapshot()})
         retry = cmd('G1 X10 F60')
         checks = {'queue_lost': not v.queue, 'position_unknown': v.executed == [None]*4, 'unreferenced_move_rejected': not retry['ok']}
-    return {'cenario': case, 'somente_simulacao': True, 'verificacoes': checks, 'teste_aprovado': all(checks.values()), 'estado_final': v.snapshot(), 'eventos': trace, 'retomada_autorizada': False, 'aviso': 'Modelo virtual determinístico, não firmware real. A aceleração opcional assume parada entre segmentos, sem lookahead nem dinâmica mecânica. Perda de passos é injeção sintética de deslocamento, sem modelo elétrico. Colisões são triadas apenas em trajetórias nominais por caixas estáticas declaradas e segmentos lineares; homing, peças em crescimento e geometria real não são modelados. Falhas de fluxo são conhecidas pelo injetor; não há sensor físico nem comando enviado.'}
+    return {'cenario': case, 'somente_simulacao': True, 'verificacoes': checks, 'teste_aprovado': all(checks.values()), 'estado_final': v.snapshot(), 'eventos': trace, 'retomada_autorizada': False, 'aviso': 'Modelo virtual determinístico, não firmware real. A aceleração opcional assume parada entre segmentos, sem lookahead nem dinâmica mecânica. Perda de passos é injeção sintética de deslocamento, sem modelo elétrico. Colisões são triadas na trajetória nominal e no deslocamento sintético por caixas estáticas declaradas e segmentos lineares; homing, peças em crescimento e geometria real não são modelados. Falhas de fluxo são conhecidas pelo injetor; não há sensor físico nem comando enviado.'}

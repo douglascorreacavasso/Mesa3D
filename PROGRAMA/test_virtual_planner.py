@@ -256,6 +256,57 @@ class PlannerTests(unittest.TestCase):
         state=self.v.snapshot();state['physical_xyz_simulated'][0]=99
         self.assertEqual(self.v.physical_xyz,[0,0,0])
 
+    def runtime_fixture(self, acceleration=None):
+        v=VirtualPlanner(acceleration=acceleration, obstacles=[{'min':[8,0,0],'max':[12,4,4]}])
+        for c in ('G28','G92 E0'):self.assertTrue(v.command(c)['ok'])
+        v.inject_axis_loss('Z',.5)
+        for c in ('G1 Z6 F600','M400','G1 X20 F600','G1 X19'):self.assertTrue(v.command(c)['ok'])
+        return v
+    def test_runtime_collision_after_axis_loss(self):
+        v=self.runtime_fixture()
+        self.assertEqual(v.command('M400')['error'],'virtual-runtime-collision')
+        self.assertAlmostEqual(v.physical_xyz[0],8)
+        self.assertEqual(v.physical_xyz[2],3)
+        self.assertEqual(v.executed[2],6)
+        self.assertFalse(v.queue)
+        self.assertTrue(v.halted)
+        self.assertFalse(v.homed)
+        self.assertEqual(v.runtime_collision['discarded_moves'],2)
+        self.assertFalse(v.command('G28')['ok'])
+    def test_runtime_collision_partition(self):
+        a,b=self.runtime_fixture(100),self.runtime_fixture(100)
+        a.drain()
+        for _ in range(40):
+            if b.halted:break
+            b.advance(.05)
+        self.assertTrue(b.halted)
+        self.assertAlmostEqual(a.runtime_collision['clock_s'],b.runtime_collision['clock_s'])
+        self.assertAlmostEqual(a.physical_xyz[0],b.physical_xyz[0])
+        self.assertAlmostEqual(a.motion_xyz_mm,b.motion_xyz_mm)
+    def test_runtime_collision_interrupts_extrusion(self):
+        v=VirtualPlanner(obstacles=[{'min':[8,0,0],'max':[12,4,4]}])
+        for c in ('G28','G92 E0','M109 S200','M83'):self.assertTrue(v.command(c)['ok'])
+        v.inject_axis_loss('Z',.5)
+        for c in ('G1 Z6 F600','M400','G1 X20 E10 F600'):self.assertTrue(v.command(c)['ok'])
+        self.assertFalse(v.command('M400')['ok'])
+        self.assertAlmostEqual(v.material,4)
+        self.assertEqual(v.nozzle_target,0)
+    def test_runtime_collision_blocks_implicit_drain(self):
+        for command in ('G28','G92 E1','M104 S200'):
+            v=self.runtime_fixture()
+            self.assertEqual(v.command(command)['error'],'virtual-runtime-collision')
+            self.assertTrue(v.halted)
+            self.assertFalse(v.homed)
+            self.assertEqual(v.nozzle_target,0)
+    def test_runtime_collision_snapshot_and_reset(self):
+        v=self.runtime_fixture()
+        v.drain()
+        s=v.snapshot();s['runtime_collision']['xyz_mm'][0]=99
+        self.assertAlmostEqual(v.runtime_collision['xyz_mm'][0],8)
+        self.assertTrue(v.command('M999')['ok'])
+        self.assertIsNone(v.runtime_collision)
+        self.assertFalse(v.homed)
+
     def test_unknown_lab_case(self):
         with self.assertRaises(ValueError):run_planner_case('custom-gcode',[235,235,280])
 
