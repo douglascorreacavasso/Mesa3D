@@ -476,6 +476,45 @@ class PlannerTests(unittest.TestCase):
         v.advance(.02)
         self.assertIsNone(v.vibration_clearance_warning)
 
+    def deposition_fixture(self):
+        v=VirtualPlanner(deposition=(.4,.2))
+        for c in ('G28','G92 E0','M109 S200','M83','G1 Z1 F600','G1 X5 Y5','G1 X15 E1','M400'):self.assertTrue(v.command(c)['ok'])
+        return v
+    def test_deposition_crossing(self):
+        v=self.deposition_fixture()
+        for c in ('G1 Z2','G1 X10 Y0','G1 Z1','M400','G1 Y10','M400'):self.assertTrue(v.command(c)['ok'])
+        self.assertEqual(v.deposition_warning['road'],1)
+        self.assertFalse(v.deposition_warning['confirmed_contact'])
+        self.assertIsNone(v.runtime_collision)
+    def test_deposition_raised_travel(self):
+        v=self.deposition_fixture()
+        for c in ('G1 Z2','G1 X10 Y0','G1 Y10','M400'):self.assertTrue(v.command(c)['ok'])
+        self.assertIsNone(v.deposition_warning)
+    def test_deposition_partial_and_jam(self):
+        v=VirtualPlanner(deposition=(.4,.2))
+        for c in ('G28','G92 E0','M109 S200','M83','G1 Z1 F600','M400','G1 X10 E1 F60'):self.assertTrue(v.command(c)['ok'])
+        v.advance(2)
+        v.jam=True
+        v.drain()
+        self.assertEqual(len(v.deposited_boxes),1)
+        self.assertAlmostEqual(v.deposited_boxes[0][1][0],2.2)
+        self.assertAlmostEqual(v.material,.2)
+    def test_deposition_partition(self):
+        def run(parts):
+            v=VirtualPlanner(deposition=(.4,.2))
+            for c in ('G28','G92 E0','M109 S200','M83','G1 Z1 F600','M400','G1 X10 E1 F60'):self.assertTrue(v.command(c)['ok'])
+            for t in parts:v.advance(t)
+            return v
+        a,b=run([10]),run([.25]*40)
+        self.assertEqual(len(a.deposited_boxes),1)
+        self.assertEqual(a.deposited_boxes,b.deposited_boxes)
+    def test_deposition_invalid_and_disabled(self):
+        for config in ((0,.2),(.4,float('nan')),(.4,),True):
+            with self.assertRaises(ValueError):VirtualPlanner(deposition=config)
+        self.assertIsNone(self.v.deposition_config)
+        v=self.deposition_fixture();v.command('M999')
+        self.assertEqual(v.deposited_boxes,[])
+
     def test_unknown_lab_case(self):
         with self.assertRaises(ValueError):run_planner_case('custom-gcode',[235,235,280])
 
