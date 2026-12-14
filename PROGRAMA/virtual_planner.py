@@ -4,12 +4,38 @@ import re
 from collections import deque
 
 
+def motion_profile(distance, speed, acceleration=None):
+    """Rest-to-rest path profile; no junction blending or hardware model."""
+    if acceleration is None:
+        return {'duration':max(.0001,distance/speed),'distance':distance,'acceleration':None}
+    peak=min(speed,math.sqrt(distance*acceleration))
+    ramp=peak/acceleration
+    cruise=max(0.,(distance-peak*ramp)/peak)
+    return {'duration':2*ramp+cruise,'distance':distance,'acceleration':acceleration,'ramp':ramp,'peak':peak}
+
+
+def motion_ratio(profile, elapsed):
+    duration=profile['duration']
+    t=max(0.,min(duration,elapsed))
+    if t>=duration:return 1.
+    a=profile['acceleration']
+    if a is None:return t/duration
+    ramp=profile['ramp']
+    if t<ramp:distance=.5*a*t*t
+    elif t>duration-ramp:distance=profile['distance']-.5*a*(duration-t)**2
+    else:distance=profile['peak']*(t-.5*ramp)
+    return max(0.,min(1.,distance/profile['distance']))
+
+
 class VirtualPlanner:
-    def __init__(self, mesa=(235, 235, 280), capacity=16):
+    def __init__(self, mesa=(235, 235, 280), capacity=16, acceleration=None):
         if len(mesa) != 3 or any(not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v) or not 20 <= v <= 2000 for v in mesa):
             raise ValueError('Volume virtual inválido.')
         if type(capacity) is not int or not 1 <= capacity <= 64:
             raise ValueError('Capacidade de fila inválida.')
+        if acceleration is not None and (isinstance(acceleration,bool) or not isinstance(acceleration,(int,float)) or not math.isfinite(acceleration) or not .1<=acceleration<=20000):
+            raise ValueError('Aceleração virtual inválida.')
+        self.acceleration = acceleration
         self.mesa = tuple(mesa)
         self.capacity = capacity
         self.clock = 0.0
@@ -49,11 +75,12 @@ class VirtualPlanner:
             move = self.queue[0]
             used = min(remaining, move['duration'] - move['elapsed'])
             old = self.executed[:]
+            elapsed_before = move['elapsed']
             temperature_before = self.nozzle
             self._heat(used)
             move['elapsed'] += used
             remaining -= used
-            ratio = min(1., move['elapsed'] / move['duration'])
+            ratio = motion_ratio(move['profile'],move['elapsed'])
             self.executed = [a + (b-a)*ratio for a,b in zip(move['start'], move['end'])]
             if move['elapsed'] >= move['duration']:
                 self.executed = move['end'][:]
@@ -71,7 +98,13 @@ class VirtualPlanner:
                     warm = 0.0
                 elif min(temperature_before, self.nozzle) < 170:
                     crossing = abs(170-temperature_before)/6
-                    warm = (used-crossing)/used if temperature_before < 170 else crossing/used
+                    before_ratio=motion_ratio(move['profile'],elapsed_before)
+                    crossing_ratio=motion_ratio(move['profile'],elapsed_before+min(used,crossing))
+                    span=ratio-before_ratio
+                    if span>0:
+                        warm=(ratio-crossing_ratio)/span if temperature_before<170 else (crossing_ratio-before_ratio)/span
+                    else:
+                        warm=0.
                     warm = max(0.,min(1.,warm))
                 if warm < 1.0:
                     self.flow_fault = True
@@ -89,7 +122,7 @@ class VirtualPlanner:
             self.advance(move['duration']-move['elapsed'])
 
     def snapshot(self):
-        return {'clock_s': round(self.clock, 6), 'planned': self.planned[:], 'executed': self.executed[:], 'pending': len(self.queue), 'homed': self.homed, 'halted': self.halted, 'nozzle': self.nozzle, 'bed': self.bed, 'nozzle_target': self.nozzle_target, 'bed_target': self.bed_target, 'material_mm': self.material, 'retract_debt_mm': self.retract_debt, 'flow_fault': self.flow_fault, 'motion_xyz_mm': self.motion_xyz_mm, 'extrusion_executed_mm': self.extrusion_executed_mm, 'retraction_executed_mm': self.retraction_executed_mm}
+        return {'clock_s': round(self.clock, 6), 'planned': self.planned[:], 'executed': self.executed[:], 'pending': len(self.queue), 'homed': self.homed, 'halted': self.halted, 'nozzle': self.nozzle, 'bed': self.bed, 'nozzle_target': self.nozzle_target, 'bed_target': self.bed_target, 'material_mm': self.material, 'retract_debt_mm': self.retract_debt, 'flow_fault': self.flow_fault, 'motion_xyz_mm': self.motion_xyz_mm, 'extrusion_executed_mm': self.extrusion_executed_mm, 'retraction_executed_mm': self.retraction_executed_mm, 'acceleration_mm_s2': self.acceleration}
 
     def command(self, line):
         if not isinstance(line, str) or len(line) > 256:
@@ -171,22 +204,23 @@ class VirtualPlanner:
             if distance:
                 if len(self.queue) >= self.capacity:
                     return {'ok': False, 'error': 'queue-full'}
-                duration = max(.0001, distance*60/feed)
+                profile = motion_profile(distance,feed/60,self.acceleration)
+                duration = profile['duration']
                 if duration > 86400:
                     return {'ok': False, 'error': 'duration-limit'}
-                self.queue.append({'start':self.planned[:], 'end':end[:], 'duration':duration, 'elapsed':0.})
+                self.queue.append({'start':self.planned[:], 'end':end[:], 'duration':duration, 'elapsed':0., 'profile':profile})
                 self.planned = end
             self.feed = feed
         return {'ok': True}
 
 
-PLANNER_CASES = ('planner-queue', 'planner-heat', 'planner-flow', 'planner-power')
+PLANNER_CASES = ('planner-queue', 'planner-heat', 'planner-flow', 'planner-power', 'planner-acceleration')
 
 
 def run_planner_case(case, mesa):
     if case not in PLANNER_CASES:
         raise ValueError('Cenário de planejador desconhecido.')
-    v = VirtualPlanner(mesa)
+    v = VirtualPlanner(mesa, acceleration=100. if case=='planner-acceleration' else None)
     trace = []
     def cmd(line):
         result = v.command(line)
@@ -212,9 +246,15 @@ def run_planner_case(case, mesa):
         trace.append({'fault': 'filament-jam-injected'})
         cmd('G1 E2'); cmd('M400')
         checks = {'retraction_not_counted_as_material': before == 2, 'logical_e_advanced_without_material': v.executed[3] == 4 and v.material == before, 'fault_injected': v.flow_fault}
+    elif case=='planner-acceleration':
+        cmd('G1 X20 F600')
+        tick(.05); early=v.executed[0]
+        tick(.05); ramp_end=v.executed[0]
+        cmd('M400')
+        checks={'starts_from_rest':abs(early-.125)<1e-8,'ramp_distance':abs(ramp_end-.5)<1e-8,'total_time':abs(v.clock-2.1)<1e-8,'target_reached':v.executed[0]==20}
     else:
         cmd('G1 X10 F60'); tick(3)
         v.boot(); trace.append({'fault': 'power-cycle', 'state': v.snapshot()})
         retry = cmd('G1 X10 F60')
         checks = {'queue_lost': not v.queue, 'position_unknown': v.executed == [None]*4, 'unreferenced_move_rejected': not retry['ok']}
-    return {'cenario': case, 'somente_simulacao': True, 'verificacoes': checks, 'teste_aprovado': all(checks.values()), 'estado_final': v.snapshot(), 'eventos': trace, 'retomada_autorizada': False, 'aviso': 'Modelo virtual determinístico, não firmware real. Falhas de fluxo são conhecidas pelo injetor; não há sensor físico nem comando enviado.'}
+    return {'cenario': case, 'somente_simulacao': True, 'verificacoes': checks, 'teste_aprovado': all(checks.values()), 'estado_final': v.snapshot(), 'eventos': trace, 'retomada_autorizada': False, 'aviso': 'Modelo virtual determinístico, não firmware real. A aceleração opcional assume parada entre segmentos, sem lookahead nem dinâmica mecânica. Falhas de fluxo são conhecidas pelo injetor; não há sensor físico nem comando enviado.'}

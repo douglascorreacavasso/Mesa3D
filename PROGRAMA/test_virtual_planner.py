@@ -155,6 +155,38 @@ class PlannerTests(unittest.TestCase):
         self.ok('M400','G1 X20','M400')
         self.assertAlmostEqual(self.v.clock,15)
 
+    def test_acceleration_trapezoid(self):
+        v=VirtualPlanner(acceleration=100)
+        for c in ('G28','G92 E0','G1 X20 F600'):self.assertTrue(v.command(c)['ok'])
+        v.advance(.05);self.assertAlmostEqual(v.executed[0],.125)
+        v.advance(.05);self.assertAlmostEqual(v.executed[0],.5)
+        v.advance(1.95);self.assertAlmostEqual(v.executed[0],19.875)
+        v.drain();self.assertAlmostEqual(v.clock,2.1);self.assertEqual(v.executed[0],20)
+    def test_acceleration_triangle(self):
+        v=VirtualPlanner(acceleration=100)
+        for c in ('G28','G92 E0','G1 X1 F1200'):self.assertTrue(v.command(c)['ok'])
+        v.advance(.1);self.assertAlmostEqual(v.executed[0],.5)
+        v.drain();self.assertAlmostEqual(v.clock,.2)
+    def test_accelerated_extrusion_partial(self):
+        v=VirtualPlanner(acceleration=100)
+        for c in ('G28','G92 E0','M109 S200','M83','G1 X20 E4 F600'):self.assertTrue(v.command(c)['ok'])
+        v.advance(.05);self.assertAlmostEqual(v.material,.025)
+        v.command('M112');self.assertAlmostEqual(v.material,.025)
+        self.assertAlmostEqual(v.executed[0],.125)
+    def test_accelerated_partition(self):
+        def simulate(parts):
+            v=VirtualPlanner(acceleration=100)
+            for c in ('G28','G92 E0','M109 S200','M83','G1 X20 E4 F600'):self.assertTrue(v.command(c)['ok'])
+            for t in parts:v.advance(t)
+            return v
+        a,b=simulate([2.1]),simulate([.1]*21)
+        self.assertAlmostEqual(a.material,b.material)
+        self.assertAlmostEqual(a.executed[0],b.executed[0])
+        self.assertAlmostEqual(a.motion_xyz_mm,b.motion_xyz_mm)
+    def test_invalid_acceleration(self):
+        for a in (True,0,-1,float('nan'),float('inf'),20001):
+            with self.assertRaises(ValueError):VirtualPlanner(acceleration=a)
+
     def test_unknown_lab_case(self):
         with self.assertRaises(ValueError):run_planner_case('custom-gcode',[235,235,280])
 
