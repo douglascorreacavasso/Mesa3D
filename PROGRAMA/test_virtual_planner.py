@@ -594,6 +594,37 @@ class PlannerTests(unittest.TestCase):
         v=self.cooling_fixture();v.drain();v.command('M999')
         self.assertEqual(v.cooling_snapshot()['tracked_endpoints'],0)
 
+    def shrinkage_fixture(self,alpha=.00008):
+        v=VirtualPlanner(deposition=(.4,.2),cooling=10,shrinkage=alpha)
+        for c in ('G28','G92 E0','M109 S200','M83','G1 Z1 F600','M400','G1 X10 E1 F60','M400'):self.assertTrue(v.command(c)['ok'])
+        return v
+    def test_shrinkage_analytic_and_geometry(self):
+        import math
+        v=self.shrinkage_fixture()
+        self.assertAlmostEqual(v.shrinkage_snapshot()['max_free_shortening_mm'],0)
+        before=[(a[:],b[:]) for a,b in v.deposited_roads]
+        v.advance(10)
+        self.assertAlmostEqual(v.shrinkage_snapshot()['max_free_shortening_mm'],10*.00008*178*(1-1/math.e))
+        self.assertEqual(v.deposited_roads,before)
+        self.assertFalse(v.shrinkage_snapshot()['geometry_modified'])
+    def test_shrinkage_partition_and_zero_alpha(self):
+        a,b=self.shrinkage_fixture(),self.shrinkage_fixture()
+        a.advance(10)
+        for _ in range(40):b.advance(.25)
+        self.assertAlmostEqual(a.shrinkage_snapshot()['max_free_shortening_mm'],b.shrinkage_snapshot()['max_free_shortening_mm'])
+        z=self.shrinkage_fixture(0);z.advance(100)
+        self.assertEqual(z.shrinkage_snapshot()['max_free_strain'],0)
+    def test_shrinkage_bound_and_reset(self):
+        v=self.shrinkage_fixture();v.advance(1000)
+        self.assertAlmostEqual(v.shrinkage_snapshot()['max_free_strain'],.00008*178)
+        v.command('M999')
+        self.assertEqual(v.shrinkage_snapshot()['tracked_roads'],0)
+        self.assertIsNone(v.shrinkage_snapshot()['max_free_shortening_mm'])
+    def test_shrinkage_validation(self):
+        for args in ({'shrinkage':.00008},{'deposition':(.4,.2),'cooling':10,'shrinkage':-1},{'deposition':(.4,.2),'cooling':10,'shrinkage':True},{'deposition':(.4,.2),'cooling':10,'shrinkage':float('nan')}):
+            with self.assertRaises(ValueError):VirtualPlanner(**args)
+        self.assertIsNone(self.v.shrinkage_snapshot())
+
     def test_unknown_lab_case(self):
         with self.assertRaises(ValueError):run_planner_case('custom-gcode',[235,235,280])
 
