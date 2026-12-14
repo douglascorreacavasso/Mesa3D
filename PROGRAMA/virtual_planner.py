@@ -52,6 +52,45 @@ def segment_box_entry(start, end, low, high):
     return enter
 
 
+def capsule_entry(start,end,a,b,radius,zlo,zhi):
+    """First segment entry into a horizontal capsule extruded across a Z interval."""
+    dx,dy=b[0]-a[0],b[1]-a[1]
+    length=math.hypot(dx,dy)
+    ux,uy=(dx/length,dy/length) if length else (1.,0.)
+    def local(p):
+        x,y=p[0]-a[0],p[1]-a[1]
+        return [x*ux+y*uy,-x*uy+y*ux,p[2]]
+    p,q=local(start),local(end)
+    # Clip to Z slab first, then intersect rectangle and both circular caps.
+    dz=q[2]-p[2]
+    if dz==0:
+        if not zlo<=p[2]<=zhi:return None
+        lo,hi=0.,1.
+    else:
+        lo,hi=sorted(((zlo-p[2])/dz,(zhi-p[2])/dz))
+        lo,hi=max(0.,lo),min(1.,hi)
+        if lo>hi:return None
+    hits=[]
+    rect=segment_box_entry(p,q,[0.,-radius,zlo],[length,radius,zhi])
+    if rect is not None:hits.append(rect)
+    vx,vy=q[0]-p[0],q[1]-p[1]
+    aa=vx*vx+vy*vy
+    for center in (0.,length):
+        x,y=p[0]-center,p[1]
+        if aa==0:
+            if x*x+y*y<=radius*radius:hits.append(lo)
+            continue
+        # Projection form is more stable than subtracting large quadratic terms.
+        mid=-(x*vx+y*vy)/aa
+        cross=x*vy-y*vx
+        gap=radius*radius-cross*cross/aa
+        if gap < -1e-12:continue
+        half=math.sqrt(max(0.,gap)/aa)
+        t=max(lo,mid-half)
+        if t<=min(hi,mid+half):hits.append(t)
+    return min(hits) if hits else None
+
+
 def checked_box_vector(value, limit=2000):
     if not isinstance(value,(list,tuple)) or len(value)!=3 or any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) or not 0<=v<=limit for v in value):
         raise ValueError('Vetor de colisão virtual inválido.')
@@ -121,6 +160,7 @@ class VirtualPlanner:
         self.runtime_collision = None
         self.vibration_clearance_warning=None
         self.deposited_boxes=[]
+        self.deposited_roads=[]
         self.deposition_overflow=False
         self.deposition_warning=None
         self._reset_vibration()
@@ -204,8 +244,16 @@ class VirtualPlanner:
         width,height=self.deposition_config
         low=[min(old[i],self.physical_xyz[i])-width/2 for i in range(2)]+[min(old[2],self.physical_xyz[2])-height]
         high=[max(old[i],self.physical_xyz[i])+width/2 for i in range(2)]+[max(old[2],self.physical_xyz[2])]
-        # Keep the union for the current move, including partially completed moves.
+        # Merge only contiguous, collinear physical spans. A change in axis
+        # efficiency or a material gap starts a distinct road.
         index=move.get('deposit_index')
+        if index is not None:
+            a,b=self.deposited_roads[index]
+            u=[y-x for x,y in zip(a,b)]
+            v=[y-x for x,y in zip(old,self.physical_xyz)]
+            cross=math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])
+            if math.dist(b,old)>1e-9 or cross>1e-9*math.hypot(*u)*math.hypot(*v) or sum(x*y for x,y in zip(u,v))<=0:
+                index=None
         if index is None:
             if len(self.deposited_boxes)>=4096:
                 self.deposition_overflow=True
@@ -213,7 +261,9 @@ class VirtualPlanner:
             index=len(self.deposited_boxes)
             move['deposit_index']=index
             self.deposited_boxes.append((low,high))
+            self.deposited_roads.append((old[:],self.physical_xyz[:]))
         else:
+            self.deposited_roads[index]=(self.deposited_roads[index][0],self.physical_xyz[:])
             a,b=self.deposited_boxes[index]
             self.deposited_boxes[index]=([min(x,y) for x,y in zip(a,low)],[max(x,y) for x,y in zip(b,high)])
 
@@ -226,6 +276,11 @@ class VirtualPlanner:
             low=[a-b for a,b in zip(lo,self.head_plus)]
             high=[a+b for a,b in zip(hi,self.head_minus)]
             t=segment_box_entry(start,end,low,high)
+            if t is not None:
+                a,b=self.deposited_roads[index]
+                # A circular bound of the rectangular head is conservative.
+                radius=self.deposition_config[0]/2+math.hypot(max(self.head_minus[0],self.head_plus[0]),max(self.head_minus[1],self.head_plus[1]))
+                t=capsule_entry(start,end,a,b,radius,low[2],high[2])
             if t is not None and t>1e-9 and (best is None or t<best['fraction']):
                 best={'road':index+1,'fraction':t,'base_xyz_mm':[a+(b-a)*t for a,b in zip(start,end)],
                       'confirmed_contact':False}
@@ -354,7 +409,7 @@ class VirtualPlanner:
             self.advance(move['duration']-move['elapsed'])
 
     def snapshot(self):
-        return {'clock_s': round(self.clock, 6), 'planned': self.planned[:], 'executed': self.executed[:], 'pending': len(self.queue), 'homed': self.homed, 'halted': self.halted, 'nozzle': self.nozzle, 'bed': self.bed, 'nozzle_target': self.nozzle_target, 'bed_target': self.bed_target, 'material_mm': self.material, 'retract_debt_mm': self.retract_debt, 'flow_fault': self.flow_fault, 'motion_xyz_mm': self.motion_xyz_mm, 'extrusion_executed_mm': self.extrusion_executed_mm, 'retraction_executed_mm': self.retraction_executed_mm, 'acceleration_mm_s2': self.acceleration, 'vibration': self.vibration_snapshot(), 'vibration_clearance_warning': None if self.vibration_clearance_warning is None else {**self.vibration_clearance_warning,'base_xyz_mm':self.vibration_clearance_warning['base_xyz_mm'][:],'bound_xyz_mm':self.vibration_clearance_warning['bound_xyz_mm'][:]}, 'physical_xyz_simulated': self.physical_xyz[:], 'position_error_xyz_mm': self.position_error(), 'axis_efficiency_simulated':self.axis_efficiency[:], 'physical_motion_simulated_mm':self.physical_motion_mm, 'max_position_error_mm':self.max_position_error_mm, 'deposition_boxes':len(self.deposited_boxes), 'deposition_overflow':self.deposition_overflow, 'deposition_warning':None if self.deposition_warning is None else {**self.deposition_warning,'base_xyz_mm':self.deposition_warning['base_xyz_mm'][:]}, 'obstacle_count': len(self.obstacles), 'collision_rejections': self.collision_rejections, 'runtime_collision': None if self.runtime_collision is None else {**self.runtime_collision,'xyz_mm':self.runtime_collision['xyz_mm'][:],'logical_xyz_mm':self.runtime_collision['logical_xyz_mm'][:]}, 'last_collision': None if self.last_collision is None else {**self.last_collision,'xyz_mm':self.last_collision['xyz_mm'][:]}}
+        return {'clock_s': round(self.clock, 6), 'planned': self.planned[:], 'executed': self.executed[:], 'pending': len(self.queue), 'homed': self.homed, 'halted': self.halted, 'nozzle': self.nozzle, 'bed': self.bed, 'nozzle_target': self.nozzle_target, 'bed_target': self.bed_target, 'material_mm': self.material, 'retract_debt_mm': self.retract_debt, 'flow_fault': self.flow_fault, 'motion_xyz_mm': self.motion_xyz_mm, 'extrusion_executed_mm': self.extrusion_executed_mm, 'retraction_executed_mm': self.retraction_executed_mm, 'acceleration_mm_s2': self.acceleration, 'vibration': self.vibration_snapshot(), 'vibration_clearance_warning': None if self.vibration_clearance_warning is None else {**self.vibration_clearance_warning,'base_xyz_mm':self.vibration_clearance_warning['base_xyz_mm'][:],'bound_xyz_mm':self.vibration_clearance_warning['bound_xyz_mm'][:]}, 'physical_xyz_simulated': self.physical_xyz[:], 'position_error_xyz_mm': self.position_error(), 'axis_efficiency_simulated':self.axis_efficiency[:], 'physical_motion_simulated_mm':self.physical_motion_mm, 'max_position_error_mm':self.max_position_error_mm, 'deposition_boxes':len(self.deposited_boxes), 'deposition_geometry':'xy-capsule-z-envelope' if self.deposition_config else None, 'deposition_overflow':self.deposition_overflow, 'deposition_warning':None if self.deposition_warning is None else {**self.deposition_warning,'base_xyz_mm':self.deposition_warning['base_xyz_mm'][:]}, 'obstacle_count': len(self.obstacles), 'collision_rejections': self.collision_rejections, 'runtime_collision': None if self.runtime_collision is None else {**self.runtime_collision,'xyz_mm':self.runtime_collision['xyz_mm'][:],'logical_xyz_mm':self.runtime_collision['logical_xyz_mm'][:]}, 'last_collision': None if self.last_collision is None else {**self.last_collision,'xyz_mm':self.last_collision['xyz_mm'][:]}}
 
     def command(self, line):
         if not isinstance(line, str) or len(line) > 256:
@@ -576,4 +631,4 @@ def run_planner_case(case, mesa):
         v.boot(); trace.append({'fault': 'power-cycle', 'state': v.snapshot()})
         retry = cmd('G1 X10 F60')
         checks = {'queue_lost': not v.queue, 'position_unknown': v.executed == [None]*4, 'unreferenced_move_rejected': not retry['ok']}
-    return {'cenario': case, 'somente_simulacao': True, 'verificacoes': checks, 'teste_aprovado': all(checks.values()), 'estado_final': v.snapshot(), 'eventos': trace, 'retomada_autorizada': False, 'aviso': 'Modelo virtual determinístico, não firmware real. A aceleração opcional assume parada entre segmentos, sem lookahead nem dinâmica mecânica. Vibração opcional estima resposta à aceleração nominal e sinaliza possível falta de folga contra obstáculos durante movimento e repouso referenciado; o envelope conservador não confirma contato nem altera a geometria de colisão. Perda de passos é injeção sintética de deslocamento, sem modelo elétrico. Colisões são triadas na trajetória nominal e no deslocamento sintético por caixas estáticas declaradas e segmentos lineares; também se verifica a saída sintética do volume XYZ, sem modelar fins de curso físicos, homing ou geometria real. A deposição opcional registra caixas conservadoras de trechos com material entregue e alerta sobre cruzamentos em deslocamentos sem extrusão, sem confirmar contato; não modela geometria de cordões, aderência ou resfriamento. Falhas de fluxo são conhecidas pelo injetor; não há sensor físico nem comando enviado.'}
+    return {'cenario': case, 'somente_simulacao': True, 'verificacoes': checks, 'teste_aprovado': all(checks.values()), 'estado_final': v.snapshot(), 'eventos': trace, 'retomada_autorizada': False, 'aviso': 'Modelo virtual determinístico, não firmware real. A aceleração opcional assume parada entre segmentos, sem lookahead nem dinâmica mecânica. Vibração opcional estima resposta à aceleração nominal e sinaliza possível falta de folga contra obstáculos durante movimento e repouso referenciado; o envelope conservador não confirma contato nem altera a geometria de colisão. Perda de passos é injeção sintética de deslocamento, sem modelo elétrico. Colisões são triadas na trajetória nominal e no deslocamento sintético por caixas estáticas declaradas e segmentos lineares; também se verifica a saída sintética do volume XYZ, sem modelar fins de curso físicos, homing ou geometria real. A deposição opcional registra cápsulas XY com envelope Z de trechos com material entregue e alerta sobre cruzamentos em deslocamentos sem extrusão, sem confirmar contato; não modela geometria de cordões, aderência ou resfriamento. Falhas de fluxo são conhecidas pelo injetor; não há sensor físico nem comando enviado.'}

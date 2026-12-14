@@ -515,6 +515,30 @@ class PlannerTests(unittest.TestCase):
         v=self.deposition_fixture();v.command('M999')
         self.assertEqual(v.deposited_boxes,[])
 
+    def test_capsule_diagonal_avoids_box_false_positive(self):
+        from virtual_planner import capsule_entry
+        self.assertIsNone(capsule_entry([2,8,1],[3,8,1],[0,0,1],[10,10,1],.2,.8,1))
+    def test_capsule_crossing_and_caps(self):
+        from virtual_planner import capsule_entry
+        self.assertAlmostEqual(capsule_entry([5,0,1],[5,10,1],[0,5,1],[10,5,1],.2,.8,1),.48)
+        self.assertAlmostEqual(capsule_entry([11,5,1],[9,5,1],[0,5,1],[10,5,1],.2,.8,1),.4)
+        self.assertIsNone(capsule_entry([5,0,2],[5,10,2],[0,5,1],[10,5,1],.2,.8,1))
+    def test_capsule_vertical_and_point(self):
+        from virtual_planner import capsule_entry
+        self.assertAlmostEqual(capsule_entry([5,5,2],[5,5,0],[0,5,1],[10,5,1],.2,.8,1),.5)
+        self.assertAlmostEqual(capsule_entry([0,0,1],[2,0,1],[1,0,1],[1,0,1],.2,.8,1),.4)
+    def test_deposition_gap_starts_new_road(self):
+        v=VirtualPlanner(deposition=(.4,.2))
+        for c in ('G28','G92 E0','M109 S200','M83','G1 Z1 F600','M400','G1 X10 E1 F60'):self.assertTrue(v.command(c)['ok'])
+        v.advance(2);v.jam=True;v.advance(2);v.jam=False;v.drain()
+        self.assertEqual(len(v.deposited_roads),2)
+        self.assertAlmostEqual(v.deposited_roads[0][1][0],2)
+        self.assertAlmostEqual(v.deposited_roads[1][0][0],4)
+    def test_deposition_diagonal_travel(self):
+        v=VirtualPlanner(deposition=(.4,.2))
+        for c in ('G28','G92 E0','M109 S200','M83','G1 Z1 F600','G1 X10 Y10 E1','M400','G1 Z2','G1 X2 Y8','G1 Z1','M400','G1 X3','M400'):self.assertTrue(v.command(c)['ok'])
+        self.assertIsNone(v.deposition_warning)
+
     def test_unknown_lab_case(self):
         with self.assertRaises(ValueError):run_planner_case('custom-gcode',[235,235,280])
 
