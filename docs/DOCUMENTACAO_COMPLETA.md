@@ -1,5 +1,10 @@
 # Mesa 3D — documentação completa
 
+## 14/12/2026 — Continuidade v3: vibração e ressonância no laboratório virtual
+
+A rodada anterior confirmou aprovação da regressão (175 testes registrados no log consultado), nove ambientes visuais, PrusaSlicer real e Pages. Foi acrescentado um módulo analítico isolado de oscilador massa-mola-amortecedor subamortecido, excitado pela aceleração nominal do cabeçote. O cenário selecionável compara dois amortecimentos sintéticos durante aceleração, cruzeiro, desaceleração e acomodação, com série temporal, picos amostrados, índice de energia modal e resposta harmônica de 10 a 100 Hz. Cinco novos métodos de teste verificam repouso, sinal, independência da subdivisão temporal, dissipação, ressonância e parâmetros inválidos. O cenário não interfere nas trajetórias nem no controle físico. Frequência de 40 Hz e amortecimentos de 0,05 e 0,25 são exemplos, não medições da máquina; a estimativa não modela acoplamentos, torque, correias ou colisões nem recomenda configuração real de firmware. Nova matriz pendente de confirmação; biblioteca e instaladores preservados.
+
+
 ## 14/12/2026 — Continuidade v3: limites físicos sintéticos após perda de passos
 
 A rodada anterior confirmou sucesso na regressão multiplataforma, nove ambientes visuais, PrusaSlicer real e Pages. O planejador virtual agora verifica o primeiro ponto de saída do volume XYZ durante a execução, mesmo quando o comando nominal permanece dentro da mesa. A saída compete com colisões de obstáculos pelo primeiro evento, interrompe a trajetória, registra eixo e limite, descarta a fila e invalida o referencial. O contato nominal com a borda sem tentativa de ultrapassagem permanece permitido. Um novo cenário mostra o deslocamento residual após perda de passos no retorno e o bloqueio de uma trajetória nominalmente válida. Cinco novos métodos de teste cobrem limites positivos e negativos, bordas válidas, primeiro limite e consistência com aceleração. O modelo continua estritamente virtual, sem sensores, fins de curso reais ou verificação física do equipamento. A matriz desta rodada ainda precisa de confirmação. Biblioteca e instaladores não foram alterados.

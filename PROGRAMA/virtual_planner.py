@@ -349,12 +349,15 @@ class VirtualPlanner:
         return {'ok': True}
 
 
-PLANNER_CASES = ('planner-queue', 'planner-heat', 'planner-flow', 'planner-power', 'planner-acceleration', 'planner-collision', 'planner-axis-loss', 'planner-runtime-collision', 'planner-travel-limit')
+PLANNER_CASES = ('planner-queue', 'planner-heat', 'planner-flow', 'planner-power', 'planner-acceleration', 'planner-collision', 'planner-axis-loss', 'planner-runtime-collision', 'planner-travel-limit', 'planner-vibration')
 
 
 def run_planner_case(case, mesa):
     if case not in PLANNER_CASES:
         raise ValueError('Cenário de planejador desconhecido.')
+    if case=='planner-vibration':
+        from virtual_vibration import run_vibration_case
+        return run_vibration_case()
     obstacles=[{'min':[8,0,0],'max':[12,4,4]}] if case in ('planner-collision','planner-runtime-collision') else []
     v = VirtualPlanner(mesa, acceleration=100. if case=='planner-acceleration' else None, obstacles=obstacles, head_minus=(1,1,1) if obstacles else (0,0,0), head_plus=(1,1,1) if obstacles else (0,0,0))
     trace = []

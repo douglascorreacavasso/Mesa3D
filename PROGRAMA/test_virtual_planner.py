@@ -357,6 +357,42 @@ class PlannerTests(unittest.TestCase):
         self.assertAlmostEqual(a.runtime_collision['clock_s'],b.runtime_collision['clock_s'])
         self.assertAlmostEqual(a.physical_xyz[0],b.physical_xyz[0])
 
+    def test_vibration_zero_and_sign(self):
+        from virtual_vibration import VibrationMode
+        a,b=VibrationMode(),VibrationMode()
+        a.advance(1);self.assertEqual(a.x,0)
+        a.advance(.025,1000);b.advance(.025,-1000)
+        self.assertAlmostEqual(a.x,-b.x)
+        self.assertAlmostEqual(a.v,-b.v)
+    def test_vibration_partition(self):
+        from virtual_vibration import VibrationMode
+        a,b=VibrationMode(),VibrationMode()
+        a.advance(.1,1000)
+        for _ in range(100):b.advance(.001,1000)
+        self.assertAlmostEqual(a.x,b.x,places=12)
+        self.assertAlmostEqual(a.v,b.v,places=10)
+    def test_vibration_free_decay(self):
+        from virtual_vibration import VibrationMode
+        v=VibrationMode(40,.05);v.advance(.01,1000)
+        energy=v.snapshot()['modal_energy_index_mm2']
+        for _ in range(50):
+            state=v.advance(.01)
+            self.assertLessEqual(state['modal_energy_index_mm2'],energy+1e-14)
+            energy=state['modal_energy_index_mm2']
+        self.assertLess(abs(v.x),.001)
+    def test_vibration_resonance(self):
+        from virtual_vibration import VibrationMode
+        a,b=VibrationMode(40,.05),VibrationMode(40,.25)
+        self.assertAlmostEqual(a.harmonic_amplitude(40,100)/b.harmonic_amplitude(40,100),5)
+        self.assertEqual(a.harmonic_amplitude(40,0),0)
+    def test_vibration_invalid_inputs(self):
+        from virtual_vibration import VibrationMode
+        for f,d in ((0,.1),(40,0),(40,1),(float('nan'),.1),(True,.1)):
+            with self.assertRaises(ValueError):VibrationMode(f,d)
+        v=VibrationMode()
+        for t,a in ((-1,0),(61,0),(.1,float('inf'))):
+            with self.assertRaises(ValueError):v.advance(t,a)
+
     def test_unknown_lab_case(self):
         with self.assertRaises(ValueError):run_planner_case('custom-gcode',[235,235,280])
 
