@@ -237,20 +237,21 @@ class VirtualPlanner:
                 best={'obstacle':index+1,'fraction':t,'xyz_mm':[a+(b-a)*t for a,b in zip(start[:3],end[:3])]}
         return best
 
-    def _record_deposition(self,move,old,delivered):
+    def _record_deposition(self,move,old,delivered,end=None):
+        end=self.physical_xyz if end is None else end
         # Conservative box around the actually traversed base path of this move.
         # No material geometry is inferred for stationary extrusion.
-        if self.deposition_config is None or delivered<=0 or math.dist(old,self.physical_xyz)<=1e-12:return
+        if self.deposition_config is None or delivered<=0 or math.dist(old,end)<=1e-12:return
         width,height=self.deposition_config
-        low=[min(old[i],self.physical_xyz[i])-width/2 for i in range(2)]+[min(old[2],self.physical_xyz[2])-height]
-        high=[max(old[i],self.physical_xyz[i])+width/2 for i in range(2)]+[max(old[2],self.physical_xyz[2])]
+        low=[min(old[i],end[i])-width/2 for i in range(2)]+[min(old[2],end[2])-height]
+        high=[max(old[i],end[i])+width/2 for i in range(2)]+[max(old[2],end[2])]
         # Merge only contiguous, collinear physical spans. A change in axis
         # efficiency or a material gap starts a distinct road.
         index=move.get('deposit_index')
         if index is not None:
             a,b=self.deposited_roads[index]
             u=[y-x for x,y in zip(a,b)]
-            v=[y-x for x,y in zip(old,self.physical_xyz)]
+            v=[y-x for x,y in zip(old,end)]
             cross=math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])
             if math.dist(b,old)>1e-9 or cross>1e-9*math.hypot(*u)*math.hypot(*v) or sum(x*y for x,y in zip(u,v))<=0:
                 index=None
@@ -261,9 +262,9 @@ class VirtualPlanner:
             index=len(self.deposited_boxes)
             move['deposit_index']=index
             self.deposited_boxes.append((low,high))
-            self.deposited_roads.append((old[:],self.physical_xyz[:]))
+            self.deposited_roads.append((old[:],end[:]))
         else:
-            self.deposited_roads[index]=(self.deposited_roads[index][0],self.physical_xyz[:])
+            self.deposited_roads[index]=(self.deposited_roads[index][0],end[:])
             a,b=self.deposited_boxes[index]
             self.deposited_boxes[index]=([min(x,y) for x,y in zip(a,low)],[max(x,y) for x,y in zip(b,high)])
 
@@ -366,6 +367,7 @@ class VirtualPlanner:
                 self.extrusion_executed_mm += de
                 # Linear thermal model: only the warm fraction can deliver material.
                 warm = 1.0
+                warm_start,warm_end=0.,1.
                 if self.jam or max(temperature_before, self.nozzle) < 170:
                     warm = 0.0
                 elif min(temperature_before, self.nozzle) < 170:
@@ -374,7 +376,10 @@ class VirtualPlanner:
                     crossing_ratio=motion_ratio(move['profile'],elapsed_before+min(used,crossing))
                     span=ratio-before_ratio
                     if span>0:
-                        warm=(ratio-crossing_ratio)/span if temperature_before<170 else (crossing_ratio-before_ratio)/span
+                        cut=max(0.,min(1.,(crossing_ratio-before_ratio)/span))
+                        if temperature_before<170:warm_start=cut
+                        else:warm_end=cut
+                        warm=warm_end-warm_start
                     else:
                         warm=0.
                     warm = max(0.,min(1.,warm))
@@ -384,7 +389,12 @@ class VirtualPlanner:
                 paid = min(self.retract_debt, delivered)
                 self.retract_debt -= paid
                 self.material += delivered-paid
-                self._record_deposition(move,old_physical,delivered-paid)
+                if delivered>paid:
+                    # Only the subspan after warming and retraction repayment deposits material.
+                    first=warm_start+(warm_end-warm_start)*(paid/delivered)
+                    a=[x+(y-x)*first for x,y in zip(old_physical,self.physical_xyz)]
+                    b=[x+(y-x)*warm_end for x,y in zip(old_physical,self.physical_xyz)]
+                    self._record_deposition(move,a,delivered-paid,b)
             if hit is not None:
                 self.runtime_collision={'kind':hit['kind'],'obstacle':hit['obstacle'],'xyz_mm':self.physical_xyz[:],
                     'logical_xyz_mm':self.executed[:3],'clock_s':self.clock,'discarded_moves':len(self.queue)}

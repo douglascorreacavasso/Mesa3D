@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 concurrency:
@@ -33,5 +34,19 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+      - name: Confirmar visibilidade do artefato Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in $(seq 1 12); do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.name == "github-pages" and .expired == false) | .id' | grep -qE '^[0-9]+        uses: actions/deploy-pages@v4
+; then
+              exit 0
+            fi
+            echo "Artefato ainda não visível (tentativa $attempt/12)"
+            sleep 5
+          done
+          echo "::error::Artefato Pages não visível na API após 12 tentativas."
+          exit 1
       - id: deployment
         uses: actions/deploy-pages@v4

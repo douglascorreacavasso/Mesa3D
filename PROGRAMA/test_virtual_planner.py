@@ -539,6 +539,32 @@ class PlannerTests(unittest.TestCase):
         for c in ('G28','G92 E0','M109 S200','M83','G1 Z1 F600','G1 X10 Y10 E1','M400','G1 Z2','G1 X2 Y8','G1 Z1','M400','G1 X3','M400'):self.assertTrue(v.command(c)['ok'])
         self.assertIsNone(v.deposition_warning)
 
+    def test_deposition_repayment_clips_start(self):
+        v=VirtualPlanner(deposition=(.4,.2))
+        for c in ('G28','G92 E0','M109 S200','M83','G1 Z1 F600','G1 E-1 F60','M400','G1 X10 E2 F60','M400'):self.assertTrue(v.command(c)['ok'])
+        self.assertAlmostEqual(v.deposited_roads[0][0][0],5)
+        self.assertAlmostEqual(v.deposited_roads[0][1][0],10)
+        self.assertAlmostEqual(v.material,1)
+    def test_deposition_repayment_partition_invariant(self):
+        def run(parts):
+            v=VirtualPlanner(deposition=(.4,.2))
+            for c in ('G28','G92 E0','M109 S200','M83','G1 Z1 F600','G1 E-1 F60','M400','G1 X10 E2 F60'):self.assertTrue(v.command(c)['ok'])
+            for t in parts:v.advance(t)
+            return v
+        a,b=run([10]),run([.25]*40)
+        self.assertEqual(len(a.deposited_roads),1)
+        self.assertEqual(len(b.deposited_roads),1)
+        for x,y in zip(a.deposited_roads[0][0],b.deposited_roads[0][0]):self.assertAlmostEqual(x,y)
+        self.assertAlmostEqual(a.material,b.material)
+    def test_deposition_cold_tail_clipped(self):
+        v=VirtualPlanner(deposition=(.4,.2))
+        for c in ('G28','G92 E0','M109 S176','M83','G1 Z1 F600','M400','G1 X10 E2 F60'):self.assertTrue(v.command(c)['ok'])
+        # Synthetic temperature fault after queue acceptance; cooling at 6 C/s.
+        v.nozzle_target=0
+        v.drain()
+        self.assertAlmostEqual(v.deposited_roads[0][1][0],1)
+        self.assertAlmostEqual(v.material,.2)
+
     def test_unknown_lab_case(self):
         with self.assertRaises(ValueError):run_planner_case('custom-gcode',[235,235,280])
 
