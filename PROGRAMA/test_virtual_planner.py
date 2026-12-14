@@ -220,6 +220,42 @@ class PlannerTests(unittest.TestCase):
             with self.assertRaises(ValueError):VirtualPlanner(obstacles=b)
         with self.assertRaises(ValueError):VirtualPlanner(head_plus=(101,0,0))
 
+    def test_axis_loss_midmove_and_report(self):
+        self.ok('G1 X10 F60');self.v.advance(4)
+        self.v.inject_axis_loss('X',.5)
+        self.ok('M400')
+        self.assertEqual(self.v.executed,[10,0,0,0])
+        self.assertAlmostEqual(self.v.physical_xyz[0],7)
+        self.assertEqual(self.v.position_error(),[-3,0,0])
+        self.assertEqual(self.v.command('M114')['reported'],[10,0,0,0])
+    def test_axis_loss_negative_and_persistent(self):
+        self.ok('G1 X10 F60','M400')
+        self.v.inject_axis_loss('X',1)
+        self.ok('G1 X6','M400')
+        self.assertEqual(self.v.position_error(),[4,0,0])
+        self.v.inject_axis_loss('X',0)
+        self.ok('G1 X8','M400')
+        self.assertEqual(self.v.physical_xyz,[12,0,0])
+        self.assertEqual(self.v.max_position_error_mm,4)
+    def test_loss_only_selected_axis(self):
+        self.v.inject_axis_loss('Y',.25)
+        self.ok('G1 X8 Y8 F600','M400')
+        self.assertEqual(self.v.physical_xyz,[8,6,0])
+        self.assertAlmostEqual(self.v.physical_motion_mm,10)
+    def test_homing_and_boot(self):
+        self.v.inject_axis_loss('X',.5)
+        self.ok('G1 X10 F60','M400','G28')
+        self.assertEqual(self.v.position_error(),[0,0,0])
+        self.assertEqual(self.v.max_position_error_mm,5)
+        self.v.boot()
+        self.assertIsNone(self.v.position_error())
+        self.assertEqual(self.v.snapshot()['physical_xyz_simulated'],[None]*3)
+    def test_invalid_loss_and_snapshot_copy(self):
+        for axis,frac in [('E',.5),('X',True),('Y',-1),('Z',1.1),('X',float('nan'))]:
+            with self.assertRaises(ValueError):self.v.inject_axis_loss(axis,frac)
+        state=self.v.snapshot();state['physical_xyz_simulated'][0]=99
+        self.assertEqual(self.v.physical_xyz,[0,0,0])
+
     def test_unknown_lab_case(self):
         with self.assertRaises(ValueError):run_planner_case('custom-gcode',[235,235,280])
 

@@ -1,5 +1,10 @@
 # Mesa 3D — documentação completa
 
+## 14/12/2026 — Continuidade v3: perda de passos no laboratório virtual
+
+A rodada anterior confirmou aprovação da matriz de regressão, nove ambientes visuais, PrusaSlicer real e Pages. O planejador virtual distingue agora coordenadas lógicas de deslocamento físico sintético. A injeção determinística de perda parcial ou total por eixo contabiliza deslocamento efetivo, erro XYZ e maior desvio acumulado; a diferença persiste após desativar a falha, e o homing virtual restaura a origem nominal. O cenário de laboratório mostra uma perda de 3 mm que não aparece no M114 nominal. Cinco métodos de teste adicionais verificam perda durante movimento, inversão de sentido, isolamento de eixo, persistência, homing/reinício e validação dos dados. A injeção não representa eletrônica, vibração ou torque reais; a triagem de colisões permanece nominal, sem considerar o deslocamento físico injetado. Nenhum comando físico é enviado. A nova matriz ainda precisa de confirmação; sem reconstrução de instaladores nem alterações na biblioteca.
+
+
 ## 14/12/2026 — Continuidade v3: triagem contínua de colisões no planejador virtual
 
 A rodada anterior confirmou aprovação da regressão Windows/Linux/macOS, nove ambientes visuais, PrusaSlicer real e Pages. O planejador virtual agora admite até 64 obstáculos estáticos em caixas XYZ e dimensões assimétricas do cabeçote. A interseção segmento-caixa expandida detecta cruzamentos e contatos mesmo quando os extremos do movimento estão livres, informa o primeiro obstáculo e ponto nominal de contato e rejeita a trajetória antes de modificar a fila. O laboratório oferece um cenário de trajetória bloqueada e desvio elevado, exclusivamente virtual. Cinco novos métodos de regressão cobrem cruzamento, preservação de fila, folga do cabeçote, contatos, primeiro obstáculo e limites de entrada. O modo sem obstáculos permanece compatível. Não há detecção física, malha integral da máquina, modelagem de homing ou peças em crescimento; a triagem não autoriza movimentos reais. A nova matriz ainda precisa de confirmação. Não houve reconstrução dos instaladores ou alteração da biblioteca.

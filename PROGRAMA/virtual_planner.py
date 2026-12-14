@@ -78,6 +78,10 @@ class VirtualPlanner:
         self.queue = deque()
         self.planned = [None, None, None, None]
         self.executed = self.planned[:]
+        self.physical_xyz = [None,None,None]
+        self.axis_efficiency = [1.,1.,1.]
+        self.physical_motion_mm = 0.
+        self.max_position_error_mm = 0.
         self.relative = False
         self.e_relative = None
         self.feed = None
@@ -94,6 +98,17 @@ class VirtualPlanner:
         self.flow_fault = False
         self.collision_rejections = 0
         self.last_collision = None
+
+    def inject_axis_loss(self, axis, fraction):
+        """Synthetic fault only: lose a fraction of subsequent displacement on one axis."""
+        if axis not in ('X','Y','Z') or isinstance(fraction,bool) or not isinstance(fraction,(int,float)) or not math.isfinite(fraction) or not 0<=fraction<=1:
+            raise ValueError('Falha virtual de eixo inválida.')
+        self.axis_efficiency['XYZ'.index(axis)]=1.-fraction
+
+    def position_error(self):
+        if any(v is None for v in self.physical_xyz+self.executed[:3]):
+            return None
+        return [p-l for p,l in zip(self.physical_xyz,self.executed[:3])]
 
     def collision(self,start,end):
         # Minkowski expansion: translate the head envelope into tip coordinates.
@@ -131,6 +146,10 @@ class VirtualPlanner:
             if move['elapsed'] >= move['duration']:
                 self.executed = move['end'][:]
             self.motion_xyz_mm += math.dist(old[:3], self.executed[:3])
+            delta_xyz=[(b-a)*gain for a,b,gain in zip(old[:3],self.executed[:3],self.axis_efficiency)]
+            self.physical_xyz=[p+d for p,d in zip(self.physical_xyz,delta_xyz)]
+            self.physical_motion_mm+=math.hypot(*delta_xyz)
+            self.max_position_error_mm=max(self.max_position_error_mm,math.hypot(*self.position_error()))
             de = self.executed[3] - old[3]
             # Integrate actual virtual progress, not the full queued move.
             if de < 0:
@@ -168,7 +187,7 @@ class VirtualPlanner:
             self.advance(move['duration']-move['elapsed'])
 
     def snapshot(self):
-        return {'clock_s': round(self.clock, 6), 'planned': self.planned[:], 'executed': self.executed[:], 'pending': len(self.queue), 'homed': self.homed, 'halted': self.halted, 'nozzle': self.nozzle, 'bed': self.bed, 'nozzle_target': self.nozzle_target, 'bed_target': self.bed_target, 'material_mm': self.material, 'retract_debt_mm': self.retract_debt, 'flow_fault': self.flow_fault, 'motion_xyz_mm': self.motion_xyz_mm, 'extrusion_executed_mm': self.extrusion_executed_mm, 'retraction_executed_mm': self.retraction_executed_mm, 'acceleration_mm_s2': self.acceleration, 'obstacle_count': len(self.obstacles), 'collision_rejections': self.collision_rejections, 'last_collision': None if self.last_collision is None else {**self.last_collision,'xyz_mm':self.last_collision['xyz_mm'][:]}}
+        return {'clock_s': round(self.clock, 6), 'planned': self.planned[:], 'executed': self.executed[:], 'pending': len(self.queue), 'homed': self.homed, 'halted': self.halted, 'nozzle': self.nozzle, 'bed': self.bed, 'nozzle_target': self.nozzle_target, 'bed_target': self.bed_target, 'material_mm': self.material, 'retract_debt_mm': self.retract_debt, 'flow_fault': self.flow_fault, 'motion_xyz_mm': self.motion_xyz_mm, 'extrusion_executed_mm': self.extrusion_executed_mm, 'retraction_executed_mm': self.retraction_executed_mm, 'acceleration_mm_s2': self.acceleration, 'physical_xyz_simulated': self.physical_xyz[:], 'position_error_xyz_mm': self.position_error(), 'axis_efficiency_simulated':self.axis_efficiency[:], 'physical_motion_simulated_mm':self.physical_motion_mm, 'max_position_error_mm':self.max_position_error_mm, 'obstacle_count': len(self.obstacles), 'collision_rejections': self.collision_rejections, 'last_collision': None if self.last_collision is None else {**self.last_collision,'xyz_mm':self.last_collision['xyz_mm'][:]}}
 
     def command(self, line):
         if not isinstance(line, str) or len(line) > 256:
@@ -201,6 +220,7 @@ class VirtualPlanner:
         elif cmd == 'G28':
             self.drain()
             self.planned[:3] = self.executed[:3] = [0., 0., 0.]
+            self.physical_xyz=[0.,0.,0.]
             self.homed = True
         elif cmd in ('G90', 'G91'):
             self.relative = cmd == 'G91'
@@ -265,7 +285,7 @@ class VirtualPlanner:
         return {'ok': True}
 
 
-PLANNER_CASES = ('planner-queue', 'planner-heat', 'planner-flow', 'planner-power', 'planner-acceleration', 'planner-collision')
+PLANNER_CASES = ('planner-queue', 'planner-heat', 'planner-flow', 'planner-power', 'planner-acceleration', 'planner-collision', 'planner-axis-loss')
 
 
 def run_planner_case(case, mesa):
@@ -298,6 +318,18 @@ def run_planner_case(case, mesa):
         trace.append({'fault': 'filament-jam-injected'})
         cmd('G1 E2'); cmd('M400')
         checks = {'retraction_not_counted_as_material': before == 2, 'logical_e_advanced_without_material': v.executed[3] == 4 and v.material == before, 'fault_injected': v.flow_fault}
+    elif case=='planner-axis-loss':
+        cmd('G1 X10 F60'); tick(4)
+        v.inject_axis_loss('X',.5)
+        trace.append({'fault':'axis-loss-injected','state':v.snapshot()})
+        cmd('M400'); report=cmd('M114')
+        first_error=v.position_error()
+        v.inject_axis_loss('X',0.)
+        cmd('G1 X15 F60'); cmd('M400')
+        checks={'logical_position_unchanged_by_fault':report['reported'][0]==10 and report['executed'][0]==10,
+                'physical_error_visible_in_simulation':abs(first_error[0]+3)<1e-8,
+                'offset_persists_after_fault_clears':abs(v.physical_xyz[0]-12)<1e-8,
+                'max_error_recorded':abs(v.max_position_error_mm-3)<1e-8}
     elif case=='planner-collision':
         blocked=cmd('G1 X20 F600')
         preserved=v.planned==[0.,0.,0.,0.] and not v.queue
@@ -314,4 +346,4 @@ def run_planner_case(case, mesa):
         v.boot(); trace.append({'fault': 'power-cycle', 'state': v.snapshot()})
         retry = cmd('G1 X10 F60')
         checks = {'queue_lost': not v.queue, 'position_unknown': v.executed == [None]*4, 'unreferenced_move_rejected': not retry['ok']}
-    return {'cenario': case, 'somente_simulacao': True, 'verificacoes': checks, 'teste_aprovado': all(checks.values()), 'estado_final': v.snapshot(), 'eventos': trace, 'retomada_autorizada': False, 'aviso': 'Modelo virtual determinístico, não firmware real. A aceleração opcional assume parada entre segmentos, sem lookahead nem dinâmica mecânica. Colisões são triadas apenas por caixas estáticas declaradas e segmentos lineares; homing, peças em crescimento e geometria real não são modelados. Falhas de fluxo são conhecidas pelo injetor; não há sensor físico nem comando enviado.'}
+    return {'cenario': case, 'somente_simulacao': True, 'verificacoes': checks, 'teste_aprovado': all(checks.values()), 'estado_final': v.snapshot(), 'eventos': trace, 'retomada_autorizada': False, 'aviso': 'Modelo virtual determinístico, não firmware real. A aceleração opcional assume parada entre segmentos, sem lookahead nem dinâmica mecânica. Perda de passos é injeção sintética de deslocamento, sem modelo elétrico. Colisões são triadas apenas em trajetórias nominais por caixas estáticas declaradas e segmentos lineares; homing, peças em crescimento e geometria real não são modelados. Falhas de fluxo são conhecidas pelo injetor; não há sensor físico nem comando enviado.'}
