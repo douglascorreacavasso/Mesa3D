@@ -307,6 +307,56 @@ class PlannerTests(unittest.TestCase):
         self.assertIsNone(v.runtime_collision)
         self.assertFalse(v.homed)
 
+    def test_physical_positive_limit_after_loss(self):
+        v=VirtualPlanner(mesa=(30,30,30))
+        for c in ('G28','G92 E0','G1 X10 F600','M400'):self.assertTrue(v.command(c)['ok'])
+        v.inject_axis_loss('X',1.)
+        for c in ('G1 X0','M400'):self.assertTrue(v.command(c)['ok'])
+        v.inject_axis_loss('X',0.)
+        self.assertTrue(v.command('G1 X30')['ok'])
+        self.assertEqual(v.command('M400')['error'],'virtual-runtime-collision')
+        self.assertAlmostEqual(v.physical_xyz[0],30)
+        self.assertAlmostEqual(v.executed[0],20)
+        self.assertEqual(v.runtime_collision['kind'],'travel-limit')
+        self.assertEqual(v.runtime_collision['axis'],'X')
+        self.assertEqual(v.runtime_collision['boundary_mm'],30)
+        self.assertFalse(v.homed)
+    def test_physical_negative_limit_after_loss(self):
+        self.v.inject_axis_loss('Y',1.)
+        self.ok('G1 Y10 F600','M400')
+        self.v.inject_axis_loss('Y',0.)
+        self.ok('G1 Y0')
+        self.assertFalse(self.v.command('M400')['ok'])
+        self.assertEqual(self.v.runtime_collision['axis'],'Y')
+        self.assertAlmostEqual(self.v.physical_xyz[1],0)
+        self.assertAlmostEqual(self.v.executed[1],10)
+    def test_nominal_boundary_is_allowed(self):
+        self.ok('G1 X235 F600','M400','G1 X0','M400')
+        self.assertFalse(self.v.halted)
+        self.assertIsNone(self.v.runtime_collision)
+    def test_earliest_physical_limit(self):
+        hit=self.v.physical_limit([230,230,10],[240,250,10])
+        self.assertEqual(hit['axis'],'Y')
+        self.assertAlmostEqual(hit['fraction'],.25)
+        self.assertIsNone(self.v.physical_limit([235,0,0],[234,0,0]))
+    def test_accelerated_physical_limit_partition(self):
+        def fixture():
+            v=VirtualPlanner(mesa=(30,30,30),acceleration=100)
+            for c in ('G28','G92 E0','G1 X10 F600','M400'):self.assertTrue(v.command(c)['ok'])
+            v.inject_axis_loss('X',1)
+            for c in ('G1 X0','M400'):self.assertTrue(v.command(c)['ok'])
+            v.inject_axis_loss('X',0)
+            self.assertTrue(v.command('G1 X30')['ok'])
+            return v
+        a,b=fixture(),fixture()
+        a.drain()
+        for _ in range(80):
+            if b.halted:break
+            b.advance(.05)
+        self.assertTrue(b.halted)
+        self.assertAlmostEqual(a.runtime_collision['clock_s'],b.runtime_collision['clock_s'])
+        self.assertAlmostEqual(a.physical_xyz[0],b.physical_xyz[0])
+
     def test_unknown_lab_case(self):
         with self.assertRaises(ValueError):run_planner_case('custom-gcode',[235,235,280])
 

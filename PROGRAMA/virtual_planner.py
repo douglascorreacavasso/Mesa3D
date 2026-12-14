@@ -133,6 +133,29 @@ class VirtualPlanner:
                 best={'obstacle':index+1,'fraction':t,'xyz_mm':[a+(b-a)*t for a,b in zip(start[:3],end[:3])]}
         return best
 
+    def physical_limit(self,start,end):
+        """First exit of the synthetic nozzle from its configured XYZ travel volume.
+
+        Exact boundary contact alone is allowed; only a path attempting to leave
+        the volume triggers a stop. Head clearance is handled by obstacle boxes.
+        """
+        best=None
+        eps=1e-9
+        for i,(p,q,limit) in enumerate(zip(start,end,self.mesa)):
+            if p < -eps or p > limit+eps:
+                t=0.
+                boundary=0. if p<0 else limit
+            elif q < -eps or q > limit+eps:
+                boundary=0. if q<0 else limit
+                t=max(0.,min(1.,(boundary-p)/(q-p)))
+            else:
+                continue
+            if best is None or t<best['fraction']:
+                best={'kind':'travel-limit','obstacle':None,'axis':'XYZ'[i],
+                      'boundary_mm':boundary,'fraction':t,
+                      'xyz_mm':[a+(b-a)*t for a,b in zip(start,end)]}
+        return best
+
     def _heat(self, seconds):
         for name, target, rate in [('nozzle', self.nozzle_target, 6), ('bed', self.bed_target, 1.5)]:
             value = getattr(self, name)
@@ -154,6 +177,11 @@ class VirtualPlanner:
             end_ratio=motion_ratio(move['profile'],elapsed_before+used)
             physical_end=[p+(b-a)*(end_ratio-before_ratio)*gain for p,a,b,gain in zip(self.physical_xyz,move['start'][:3],move['end'][:3],self.axis_efficiency)]
             hit=self.collision(self.physical_xyz,physical_end)
+            if hit is not None:
+                hit={**hit,'kind':'obstacle'}
+            boundary=self.physical_limit(self.physical_xyz,physical_end)
+            if boundary is not None and (hit is None or boundary['fraction']<hit['fraction']):
+                hit=boundary
             if hit is not None:
                 # Stop at the first contact on the actual synthetic path, not the next tick.
                 contact_ratio=before_ratio+(end_ratio-before_ratio)*hit['fraction']
@@ -199,8 +227,10 @@ class VirtualPlanner:
                 self.retract_debt -= paid
                 self.material += delivered-paid
             if hit is not None:
-                self.runtime_collision={'obstacle':hit['obstacle'],'xyz_mm':self.physical_xyz[:],
+                self.runtime_collision={'kind':hit['kind'],'obstacle':hit['obstacle'],'xyz_mm':self.physical_xyz[:],
                     'logical_xyz_mm':self.executed[:3],'clock_s':self.clock,'discarded_moves':len(self.queue)}
+                if hit['kind']=='travel-limit':
+                    self.runtime_collision.update(axis=hit['axis'],boundary_mm=hit['boundary_mm'])
                 self.queue.clear()
                 self.planned=self.executed[:]
                 self.homed=False
@@ -319,7 +349,7 @@ class VirtualPlanner:
         return {'ok': True}
 
 
-PLANNER_CASES = ('planner-queue', 'planner-heat', 'planner-flow', 'planner-power', 'planner-acceleration', 'planner-collision', 'planner-axis-loss', 'planner-runtime-collision')
+PLANNER_CASES = ('planner-queue', 'planner-heat', 'planner-flow', 'planner-power', 'planner-acceleration', 'planner-collision', 'planner-axis-loss', 'planner-runtime-collision', 'planner-travel-limit')
 
 
 def run_planner_case(case, mesa):
@@ -364,6 +394,18 @@ def run_planner_case(case, mesa):
                 'physical_error_visible_in_simulation':abs(first_error[0]+3)<1e-8,
                 'offset_persists_after_fault_clears':abs(v.physical_xyz[0]-12)<1e-8,
                 'max_error_recorded':abs(v.max_position_error_mm-3)<1e-8}
+    elif case=='planner-travel-limit':
+        cmd('G1 X10 F600');cmd('M400')
+        v.inject_axis_loss('X',1.)
+        cmd('G1 X0 F600');cmd('M400')
+        v.inject_axis_loss('X',0.)
+        accepted=cmd('G1 X%g F600'%v.mesa[0]);stopped=cmd('M400')
+        event=v.runtime_collision or {}
+        checks={'nominal_path_accepted':accepted['ok'],
+                'physical_limit_detected':stopped.get('error')=='virtual-runtime-collision' and event.get('kind')=='travel-limit',
+                'physical_boundary':abs(v.physical_xyz[0]-v.mesa[0])<1e-8,
+                'logical_offset':abs(v.executed[0]-(v.mesa[0]-10))<1e-8,
+                'queue_discarded':not v.queue and v.halted and not v.homed}
     elif case=='planner-runtime-collision':
         v.inject_axis_loss('Z',.5)
         cmd('G1 Z6 F600'); cmd('M400')
@@ -391,4 +433,4 @@ def run_planner_case(case, mesa):
         v.boot(); trace.append({'fault': 'power-cycle', 'state': v.snapshot()})
         retry = cmd('G1 X10 F60')
         checks = {'queue_lost': not v.queue, 'position_unknown': v.executed == [None]*4, 'unreferenced_move_rejected': not retry['ok']}
-    return {'cenario': case, 'somente_simulacao': True, 'verificacoes': checks, 'teste_aprovado': all(checks.values()), 'estado_final': v.snapshot(), 'eventos': trace, 'retomada_autorizada': False, 'aviso': 'Modelo virtual determinístico, não firmware real. A aceleração opcional assume parada entre segmentos, sem lookahead nem dinâmica mecânica. Perda de passos é injeção sintética de deslocamento, sem modelo elétrico. Colisões são triadas na trajetória nominal e no deslocamento sintético por caixas estáticas declaradas e segmentos lineares; homing, peças em crescimento e geometria real não são modelados. Falhas de fluxo são conhecidas pelo injetor; não há sensor físico nem comando enviado.'}
+    return {'cenario': case, 'somente_simulacao': True, 'verificacoes': checks, 'teste_aprovado': all(checks.values()), 'estado_final': v.snapshot(), 'eventos': trace, 'retomada_autorizada': False, 'aviso': 'Modelo virtual determinístico, não firmware real. A aceleração opcional assume parada entre segmentos, sem lookahead nem dinâmica mecânica. Perda de passos é injeção sintética de deslocamento, sem modelo elétrico. Colisões são triadas na trajetória nominal e no deslocamento sintético por caixas estáticas declaradas e segmentos lineares; também se verifica a saída sintética do volume XYZ, sem modelar fins de curso físicos, homing, peças em crescimento ou geometria real. Falhas de fluxo são conhecidas pelo injetor; não há sensor físico nem comando enviado.'}
