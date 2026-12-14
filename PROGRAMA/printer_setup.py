@@ -15,6 +15,23 @@ def ack(conn, cmd, timeout=8):
         raise RuntimeError("Sem confirmação válida de "+cmd.split()[0]+". Interrompa e verifique a máquina.")
     return lines
 
+def reported_xyz(lines):
+    """Read the reported logical coordinates, never the trailing motor Count values."""
+    pattern = r'(?:^|\s)X:\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))\s+Y:\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))\s+Z:\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))(?=\s|$)'
+    candidates = []
+    for line in lines:
+        logical = re.split(r'\bCount\b', str(line), maxsplit=1, flags=re.I)[0]
+        match = re.search(pattern, logical, re.I)
+        if match:
+            xyz = tuple(map(float, match.groups()))
+            if not all(math.isfinite(v) for v in xyz):
+                raise ValueError("Coordenadas não finitas.")
+            candidates.append(xyz)
+    if not candidates or any(c != candidates[0] for c in candidates[1:]):
+        raise ValueError("Coordenadas atuais ausentes ou contraditórias.")
+    return candidates[0]
+
+
 def setup_action(conn, data):
     state=conn.situacao()
     if not state.get("conectado") or state.get("imprimindo") or (getattr(conn,"trab",None) and conn.trab.is_alive()):
@@ -33,10 +50,7 @@ def setup_action(conn, data):
         if data.get("homing_confirmado") is not True:
             raise ValueError("Faça o homing pelo painel da máquina com a mesa vazia e confirme posição livre.")
         lines=ack(conn,"M114")
-        raw=" ".join(lines)
-        m=re.search(r"X:\s*(-?\d+(?:\.\d+)?)\s+Y:\s*(-?\d+(?:\.\d+)?)\s+Z:\s*(-?\d+(?:\.\d+)?)",raw,re.I)
-        if not m: raise ValueError("Coordenadas atuais não confirmadas.")
-        xyz=list(map(float,m.groups()))
+        xyz=reported_xyz(lines)
         if xyz[2]<5 or any(not 0<=x<=lim for x,lim in zip(xyz,mesa)):
             raise ValueError("Posição fora dos limites ou bico abaixo de 5 mm. Eleve pelo painel da máquina.")
         axis=data.get("eixo")
@@ -46,7 +60,15 @@ def setup_action(conn, data):
             if axis=="Z":raise ValueError("Sem margem para elevar Z.")
             target=xyz[i]-2
         if not 0<=target<=mesa[i]-1:raise ValueError("Sem margem de movimento.")
-        return {"resposta":lines+ack(conn,"G90")+ack(conn,"G1 %s%.3f F%d"%(axis,target,120 if axis=="Z" else 300))+ack(conn,"M400")+ack(conn,"M114"),"simulacao":state["info"].get("porta")=="VIRTUAL"}
+        expected=list(xyz)
+        expected[i]=round(target,3)
+        lines+=ack(conn,"G90")+ack(conn,"G1 %s%.3f F%d"%(axis,target,120 if axis=="Z" else 300))+ack(conn,"M400")
+        final=ack(conn,"M114")
+        observed=reported_xyz(final)
+        errors=[round(abs(x-y),6) for x,y in zip(expected,observed)]
+        if any(not 0<=v<=lim for v,lim in zip(observed,mesa)) or max(errors)>.15:
+            raise RuntimeError("Posição reportada diverge do movimento nominal; não repita o teste sem examinar a máquina. Esperada %s; reportada %s."%(expected,list(observed)))
+        return {"resposta":lines+final,"simulacao":state["info"].get("porta")=="VIRTUAL","verificacao_movimento":{"antes_mm":list(xyz),"esperado_mm":expected,"reportado_mm":list(observed),"desvio_mm":errors,"tolerancia_mm":.15,"posicao_fisica_confirmada":False,"aviso":"Coordenadas lógicas compatíveis; não comprovam deslocamento mecânico."}}
     if action=="extrusao":
         if data.get("bico_livre") is not True:
             raise ValueError("Confirme bico livre, filamento inserido e área desobstruída.")
