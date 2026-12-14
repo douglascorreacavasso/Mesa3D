@@ -28,6 +28,9 @@ class VirtualPlanner:
         self.nozzle_target = self.bed_target = 0.0
         self.material = 0.0
         self.retract_debt = 0.0
+        self.motion_xyz_mm = 0.0
+        self.extrusion_executed_mm = 0.0
+        self.retraction_executed_mm = 0.0
         self.jam = False
         self.flow_fault = False
 
@@ -45,6 +48,8 @@ class VirtualPlanner:
         while self.queue and remaining > 0:
             move = self.queue[0]
             used = min(remaining, move['duration'] - move['elapsed'])
+            old = self.executed[:]
+            temperature_before = self.nozzle
             self._heat(used)
             move['elapsed'] += used
             remaining -= used
@@ -52,16 +57,29 @@ class VirtualPlanner:
             self.executed = [a + (b-a)*ratio for a,b in zip(move['start'], move['end'])]
             if move['elapsed'] >= move['duration']:
                 self.executed = move['end'][:]
-                de = move['end'][3] - move['start'][3]
-                if de < 0:
-                    self.retract_debt += -de
-                elif de > 0:
-                    if self.jam or self.nozzle < 170:
-                        self.flow_fault = True
-                    else:
-                        paid = min(self.retract_debt, de)
-                        self.retract_debt -= paid
-                        self.material += de-paid
+            self.motion_xyz_mm += math.dist(old[:3], self.executed[:3])
+            de = self.executed[3] - old[3]
+            # Integrate actual virtual progress, not the full queued move.
+            if de < 0:
+                self.retraction_executed_mm -= de
+                self.retract_debt -= de
+            elif de > 0:
+                self.extrusion_executed_mm += de
+                # Linear thermal model: only the warm fraction can deliver material.
+                warm = 1.0
+                if self.jam or max(temperature_before, self.nozzle) < 170:
+                    warm = 0.0
+                elif min(temperature_before, self.nozzle) < 170:
+                    crossing = abs(170-temperature_before)/6
+                    warm = (used-crossing)/used if temperature_before < 170 else crossing/used
+                    warm = max(0.,min(1.,warm))
+                if warm < 1.0:
+                    self.flow_fault = True
+                delivered = de*warm
+                paid = min(self.retract_debt, delivered)
+                self.retract_debt -= paid
+                self.material += delivered-paid
+            if move['elapsed'] >= move['duration']:
                 self.queue.popleft()
         self._heat(remaining)
 
@@ -71,7 +89,7 @@ class VirtualPlanner:
             self.advance(move['duration']-move['elapsed'])
 
     def snapshot(self):
-        return {'clock_s': round(self.clock, 6), 'planned': self.planned[:], 'executed': self.executed[:], 'pending': len(self.queue), 'homed': self.homed, 'halted': self.halted, 'nozzle': self.nozzle, 'bed': self.bed, 'nozzle_target': self.nozzle_target, 'bed_target': self.bed_target, 'material_mm': self.material, 'retract_debt_mm': self.retract_debt, 'flow_fault': self.flow_fault}
+        return {'clock_s': round(self.clock, 6), 'planned': self.planned[:], 'executed': self.executed[:], 'pending': len(self.queue), 'homed': self.homed, 'halted': self.halted, 'nozzle': self.nozzle, 'bed': self.bed, 'nozzle_target': self.nozzle_target, 'bed_target': self.bed_target, 'material_mm': self.material, 'retract_debt_mm': self.retract_debt, 'flow_fault': self.flow_fault, 'motion_xyz_mm': self.motion_xyz_mm, 'extrusion_executed_mm': self.extrusion_executed_mm, 'retraction_executed_mm': self.retraction_executed_mm}
 
     def command(self, line):
         if not isinstance(line, str) or len(line) > 256:
@@ -149,10 +167,10 @@ class VirtualPlanner:
             de = end[3]-self.planned[3]
             if abs(de)>100 or (abs(de)>1e-9 and self.nozzle<170):
                 return {'ok': False, 'error': 'extrusion-limit-or-cold'}
-            if len(self.queue) >= self.capacity:
-                return {'ok': False, 'error': 'queue-full'}
             distance = math.dist(end[:3], self.planned[:3]) or abs(de)
             if distance:
+                if len(self.queue) >= self.capacity:
+                    return {'ok': False, 'error': 'queue-full'}
                 duration = max(.0001, distance*60/feed)
                 if duration > 86400:
                     return {'ok': False, 'error': 'duration-limit'}

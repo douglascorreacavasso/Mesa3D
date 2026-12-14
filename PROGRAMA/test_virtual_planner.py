@@ -105,6 +105,56 @@ class PlannerTests(unittest.TestCase):
                 self.assertTrue(q['teste_aprovado'])
                 self.assertFalse(q['retomada_autorizada'])
 
+    def test_partial_extrusion_emergency(self):
+        self.ok('M109 S200','M83','G1 X10 E4 F60')
+        self.v.advance(2.5)
+        self.assertAlmostEqual(self.v.material,1)
+        self.assertAlmostEqual(self.v.motion_xyz_mm,2.5)
+        self.ok('M112')
+        self.assertAlmostEqual(self.v.material,1)
+        self.assertAlmostEqual(self.v.extrusion_executed_mm,1)
+        self.assertEqual(self.v.executed,[2.5,0,0,1])
+        self.assertFalse(self.v.queue)
+
+    def test_partial_retraction_and_repayment(self):
+        self.ok('M109 S200','M83','G1 E-2 F60')
+        self.v.advance(.5)
+        self.assertAlmostEqual(self.v.retract_debt,.5)
+        self.ok('M400','G1 E3','M400')
+        self.assertAlmostEqual(self.v.retraction_executed_mm,2)
+        self.assertAlmostEqual(self.v.extrusion_executed_mm,3)
+        self.assertAlmostEqual(self.v.material,1)
+        self.assertAlmostEqual(self.v.retract_debt,0)
+
+    def test_jam_mid_move(self):
+        self.ok('M109 S200','M83','G1 E4 F60')
+        self.v.advance(1)
+        self.v.jam=True
+        self.ok('M400')
+        self.assertAlmostEqual(self.v.material,1)
+        self.assertAlmostEqual(self.v.extrusion_executed_mm,4)
+        self.assertTrue(self.v.flow_fault)
+
+    def test_tick_partition_invariance(self):
+        def scenario(parts):
+            v=VirtualPlanner()
+            for cmd in ('G28','G92 E0','M109 S200','M83','G1 E-1 F60','G1 X10 E3 F60'):
+                self.assertTrue(v.command(cmd)['ok'])
+            for t in parts:v.advance(t)
+            return v.snapshot()
+        a,b=scenario([11]),scenario([.25]*44)
+        for key in ('motion_xyz_mm','material_mm','extrusion_executed_mm','retraction_executed_mm','clock_s'):
+            self.assertAlmostEqual(a[key],b[key])
+        self.assertEqual(a['executed'],b['executed'])
+
+    def test_feed_only_with_full_queue(self):
+        self.v.capacity=1
+        self.ok('G1 X10 F60','G1 F120')
+        self.assertEqual(len(self.v.queue),1)
+        self.assertEqual(self.v.feed,120)
+        self.ok('M400','G1 X20','M400')
+        self.assertAlmostEqual(self.v.clock,15)
+
     def test_unknown_lab_case(self):
         with self.assertRaises(ValueError):run_planner_case('custom-gcode',[235,235,280])
 
