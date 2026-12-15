@@ -1,0 +1,97 @@
+name: Mesa 3D - reconstruir e testar instaladores
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/rebuild-installers.yml'
+      - 'DISTRIBUICAO/build.py'
+      - 'DISTRIBUICAO/build_unix.py'
+      - 'DISTRIBUICAO/verify_fresh_packages.py'
+      - 'DISTRIBUICAO/native_health.py'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Preparar ferramentas de empacotamento
+        run: python -m pip install Pillow
+      - name: Reconstruir instaladores a partir deste commit
+        run: |
+          python DISTRIBUICAO/build.py
+          python DISTRIBUICAO/build_unix.py
+          python DISTRIBUICAO/verify_fresh_packages.py
+          python DISTRIBUICAO/test_package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mesa3d-installers-${{ github.sha }}
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            Mesa3D.exe
+            downloads/Mesa3D-Setup-Windows-x64.exe
+            downloads/Mesa3D-Linux.deb
+            downloads/Mesa3D-macOS.zip
+            downloads/SHA256SUMS.txt
+  native:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        with:
+          name: mesa3d-installers-${{ github.sha }}
+          path: .
+      - name: Conferir integridade dos instaladores reconstruídos
+        run: |
+          python -c "from pathlib import Path; import hashlib; p=Path('downloads'); assert Path('Mesa3D.exe').read_bytes()==(p/'Mesa3D-Setup-Windows-x64.exe').read_bytes(); assert all(hashlib.sha256((p/n).read_bytes()).hexdigest()==h for h,n in (line.split() for line in (p/'SHA256SUMS.txt').read_text().splitlines())); print('SHA256 OK')"
+          python DISTRIBUICAO/stress_startup.py
+      - name: Windows - instalar e testar executável
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $tokens=$null; $errors=$null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'DISTRIBUICAO/install.ps1').Path,[ref]$tokens,[ref]$errors) | Out-Null
+          if ($errors.Count) { throw ($errors | Out-String) }
+          $p=Start-Process -FilePath (Resolve-Path 'Mesa3D.exe') -ArgumentList '--silent' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { Get-Content "$env:LOCALAPPDATA\Mesa3D\mesa3d-instalacao.log"; exit 1 }
+          $p=Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Mesa3D\Mesa3D.exe" -ArgumentList '--check' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { exit 1 }
+          $p=Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Mesa3D\Mesa3D.exe" -ArgumentList '--no-ui' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Linux - instalar DEB e inicializar
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get install -y ./downloads/Mesa3D-Linux.deb
+          /opt/mesa3d/launch.sh --check
+          /opt/mesa3d/launch.sh --no-ui
+      - name: macOS - instalar bundle e inicializar
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/mesa3d"
+          ditto -x -k downloads/Mesa3D-macOS.zip "$RUNNER_TEMP/mesa3d"
+          MESA3D_NO_UI=1 bash "$RUNNER_TEMP/mesa3d/Instalar Mesa 3D.command"
+          "$HOME/Applications/Mesa 3D.app/Contents/MacOS/Mesa3D" --check
+          "$HOME/Applications/Mesa 3D.app/Contents/MacOS/Mesa3D" --no-ui
+      - name: Health check e encerramento seguro (sem impressora)
+        run: python DISTRIBUICAO/native_health.py --lab
