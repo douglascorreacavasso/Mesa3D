@@ -23,6 +23,13 @@ def files():
    if digest.hexdigest()!=item['git_blob']:raise ValueError('Hash do original divergente: '+name)
    yield source,Path('PARA_IMPRESSORA')/name
 
+def powershell_bytes(raw):
+ # Windows PowerShell 5.1 expects a single UTF-8 BOM for non-ASCII text.
+ # Strip repeated leading marks; reject invalid encodings rather than silently replacing bytes.
+ text=raw.decode('utf-8').lstrip('\ufeff')
+ if not text.strip() or '\x00' in text:raise ValueError('Script PowerShell vazio ou inválido.')
+ return b'\xef\xbb\xbf'+text.encode('utf-8')
+
 def pack(z):
  for p,n in files():z.write(p,n.as_posix())
  for name in ['Mesa3D.ico','docs/DOCUMENTACAO_COMPLETA.md']:
@@ -36,8 +43,8 @@ if __name__=='__main__':
   run(['go','build','-ldflags=-H windowsgui -s -w','-o',str(launcher),'.'],cwd=R/'WINDOWS',env=env)
   run([sys.executable,str(R/'WINDOWS/fix_resources.py'),str(launcher)])
   with zipfile.ZipFile(S/'payload.zip','w',zipfile.ZIP_DEFLATED) as z:
-   pack(z);z.write(launcher,'Mesa3D.exe');z.write(D/'uninstall.ps1','uninstall.ps1')
- shutil.copy(D/'install.ps1',S/'install.ps1');shutil.copy(R/'WINDOWS/resource.syso',S/'resource.syso')
+   pack(z);z.write(launcher,'Mesa3D.exe');z.writestr('uninstall.ps1',powershell_bytes((D/'uninstall.ps1').read_bytes()))
+ (S/'install.ps1').write_bytes(powershell_bytes((D/'install.ps1').read_bytes()));shutil.copy(R/'WINDOWS/resource.syso',S/'resource.syso')
  env={**os.environ,'GO111MODULE':'off','GOOS':'windows','GOARCH':'amd64','CGO_ENABLED':'0'}
  run(['go','build','-ldflags=-H windowsgui -s -w','-o',str(O/'Mesa3D-Setup-Windows-x64.exe'),'.'],cwd=S,env=env)
  run([sys.executable,str(R/'WINDOWS/fix_resources.py'),str(O/'Mesa3D-Setup-Windows-x64.exe')]);(S/'payload.zip').unlink();(S/'install.ps1').unlink();(S/'resource.syso').unlink()

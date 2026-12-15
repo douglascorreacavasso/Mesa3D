@@ -1,5 +1,8 @@
-﻿﻿param([string]$Payload,[string]$Work,[switch]$Silent)
+﻿param([string]$Payload,[string]$Work,[switch]$Silent)
 $ErrorActionPreference='Stop'
+# Reject missing setup inputs before opening UI or touching an existing installation.
+if([string]::IsNullOrWhiteSpace($Payload) -or !(Test-Path -LiteralPath $Payload -PathType Leaf)){throw 'Pacote do instalador ausente ou invalido.'}
+if([string]::IsNullOrWhiteSpace($Work) -or !(Test-Path -LiteralPath $Work -PathType Container)){throw 'Diretorio temporario do instalador ausente ou invalido.'}
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $form=New-Object Windows.Forms.Form

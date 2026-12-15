@@ -10,7 +10,7 @@ import struct
 import subprocess
 import tempfile
 import zipfile
-from build import R, O, files
+from build import R, D, O, files, powershell_bytes
 
 NAMES=('Mesa3D-Setup-Windows-x64.exe','Mesa3D-Linux.deb','Mesa3D-macOS.zip')
 
@@ -56,9 +56,13 @@ def main():
     expected=expected_files()
     exe=(O/NAMES[0]).read_bytes()
     require(exe[:2]==b'MZ' and exe==(R/'Mesa3D.exe').read_bytes(),'EXE raiz divergente')
+    script=powershell_bytes((D/'install.ps1').read_bytes())
+    require(script.startswith(b'\xef\xbb\xbfparam('),'Cabeçalho PowerShell inválido')
+    require(script in exe,'Script de instalação atualizado não encontrado no EXE')
     with windows_payload(exe) as z:
         require(z.testzip() is None,'ZIP Windows corrompido')
         check_contents(z.read,expected,'Windows')
+        require(z.read('uninstall.ps1')==powershell_bytes((D/'uninstall.ps1').read_bytes()),'Script de desinstalação divergente')
         require(z.read('Mesa3D.exe')[:2]==b'MZ' and z.read('Mesa3D.exe')!=exe,'Inicializador Windows inválido')
     with tempfile.TemporaryDirectory() as temp:
         root=Path(temp)
