@@ -625,6 +625,39 @@ class PlannerTests(unittest.TestCase):
             with self.assertRaises(ValueError):VirtualPlanner(**args)
         self.assertIsNone(self.v.shrinkage_snapshot())
 
+    def support_fixture(self,lower='G1 X5 E1',upper_y=5):
+        v=VirtualPlanner(deposition=(.4,.2),cooling=10,layer_support=True)
+        for c in ('G28','G92 E0','M109 S200','M83','G1 Z1 F600','G1 Y5',lower,'M400','G1 Z1.2','G1 X0 Y'+str(upper_y),'G1 X10 E2','M400'):
+            self.assertTrue(v.command(c)['ok'])
+        return v
+    def test_layer_support_partial_and_temperature(self):
+        v=self.support_fixture()
+        s=v.layer_support_snapshot()
+        self.assertAlmostEqual(s['supported_fraction'],.52)
+        self.assertAlmostEqual(s['supported_centerline_mm'],5.2)
+        self.assertEqual(s['candidate_roads'],1)
+        self.assertFalse(s['bond_strength_estimated'])
+        self.assertLess(s['support_endpoint_temperature_range_c'][1],200)
+    def test_layer_support_full_and_offset(self):
+        self.assertAlmostEqual(self.support_fixture('G1 X10 E1').layer_support_snapshot()['supported_fraction'],1)
+        self.assertEqual(self.support_fixture(upper_y=7).layer_support_snapshot()['supported_fraction'],0)
+    def test_layer_support_overlapping_roads_not_double_counted(self):
+        v=VirtualPlanner(deposition=(.4,.2),layer_support=True)
+        for c in ('G28','G92 E0','M109 S200','M83','G1 Z1 F600','G1 X10 E1','G1 X0 E1','M400','G1 Z1.2','G1 X10 E1','M400'):
+            self.assertTrue(v.command(c)['ok'])
+        s=v.layer_support_snapshot()
+        self.assertEqual(s['candidate_roads'],2)
+        self.assertAlmostEqual(s['supported_fraction'],1)
+    def test_layer_support_excludes_same_layer_and_reset(self):
+        v=VirtualPlanner(deposition=(.4,.2),layer_support=True)
+        for c in ('G28','G92 E0','M109 S200','M83','G1 Z1 F600','G1 X10 E1','G1 X0 E1','M400'):
+            self.assertTrue(v.command(c)['ok'])
+        self.assertEqual(v.layer_support_snapshot()['candidate_roads'],0)
+        v.command('M999')
+        self.assertIsNone(v.layer_support_snapshot()['supported_fraction'])
+        self.assertIsNone(self.v.layer_support_snapshot())
+        with self.assertRaises(ValueError):VirtualPlanner(layer_support=True)
+
     def test_unknown_lab_case(self):
         with self.assertRaises(ValueError):run_planner_case('custom-gcode',[235,235,280])
 
