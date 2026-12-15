@@ -658,6 +658,46 @@ class PlannerTests(unittest.TestCase):
         self.assertIsNone(self.v.layer_support_snapshot())
         with self.assertRaises(ValueError):VirtualPlanner(layer_support=True)
 
+    def fan_cooling_fixture(self):
+        v=VirtualPlanner(deposition=(.4,.2),cooling=10,fan_cooling=2)
+        for c in ('G28','G92 E0','M109 S200','M83','G1 Z1 F600','G1 X10 E1','M400'):self.assertTrue(v.command(c)['ok'])
+        return v
+    def test_fan_cooling_piecewise(self):
+        import math
+        v=self.fan_cooling_fixture()
+        v.advance(5);self.assertTrue(v.command('M106 S255')['ok']);v.advance(5)
+        self.assertAlmostEqual(v.cooling_snapshot()['latest_endpoint_c'],22+178*math.exp(-2))
+        self.assertTrue(v.command('M107')['ok']);v.advance(5)
+        self.assertAlmostEqual(v.cooling_snapshot()['latest_endpoint_c'],22+178*math.exp(-2.5))
+        self.assertEqual(v.nozzle,200)
+        self.assertAlmostEqual(v.material,1)
+    def test_fan_cooling_partition(self):
+        a,b=self.fan_cooling_fixture(),self.fan_cooling_fixture()
+        for v in (a,b):self.assertTrue(v.command('M106 S128')['ok'])
+        a.advance(10)
+        for _ in range(40):b.advance(.25)
+        self.assertAlmostEqual(a.cooling_snapshot()['latest_endpoint_c'],b.cooling_snapshot()['latest_endpoint_c'])
+    def test_fan_cooling_barrier_and_new_road(self):
+        v=VirtualPlanner(deposition=(.4,.2),cooling=10,fan_cooling=2)
+        for c in ('G28','G92 E0','M109 S200','M83','G1 Z1 F600','G1 X10 E1 F60','M106 S255'):
+            self.assertTrue(v.command(c)['ok'])
+        self.assertEqual(len(v.queue),0)
+        self.assertAlmostEqual(v.cooling_snapshot()['latest_endpoint_c'],200)
+        self.assertTrue(v.command('G1 X20 E1')['ok']);v.drain()
+        self.assertAlmostEqual(v.cooling_snapshot()['latest_endpoint_c'],200)
+        self.assertLess(v.cooling_snapshot()['min_endpoint_c'],40)
+    def test_fan_invalid_and_reset(self):
+        v=self.fan_cooling_fixture()
+        for c in ('M106 S256','M106 S-1','M106 S2.5','M107 S0'):
+            self.assertFalse(v.command(c)['ok'])
+        self.assertEqual(v.fan_pwm,0)
+        self.assertTrue(v.command('M106')['ok'])
+        self.assertEqual(v.fan_pwm,255)
+        v.command('M112');self.assertEqual(v.fan_pwm,0)
+        v.command('M999');self.assertEqual(v.cooling_clock,0)
+        with self.assertRaises(ValueError):VirtualPlanner(fan_cooling=2)
+        with self.assertRaises(ValueError):VirtualPlanner(deposition=(.4,.2),cooling=10,fan_cooling=-1)
+
     def test_unknown_lab_case(self):
         with self.assertRaises(ValueError):run_planner_case('custom-gcode',[235,235,280])
 

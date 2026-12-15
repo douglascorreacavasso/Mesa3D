@@ -98,7 +98,7 @@ def checked_box_vector(value, limit=2000):
 
 
 class VirtualPlanner:
-    def __init__(self, mesa=(235, 235, 280), capacity=16, acceleration=None, obstacles=(), head_minus=(0,0,0), head_plus=(0,0,0), vibration=None, deposition=None, cooling=None, shrinkage=None, layer_support=False):
+    def __init__(self, mesa=(235, 235, 280), capacity=16, acceleration=None, obstacles=(), head_minus=(0,0,0), head_plus=(0,0,0), vibration=None, deposition=None, cooling=None, shrinkage=None, layer_support=False, fan_cooling=None):
         if len(mesa) != 3 or any(not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v) or not 20 <= v <= 2000 for v in mesa):
             raise ValueError('Volume virtual inválido.')
         if type(capacity) is not int or not 1 <= capacity <= 64:
@@ -118,6 +118,9 @@ class VirtualPlanner:
         if cooling is not None and (deposition is None or isinstance(cooling,bool) or not isinstance(cooling,(int,float)) or not math.isfinite(cooling) or not .1<=cooling<=3600):
             raise ValueError('Resfriamento requer deposição e constante de tempo válida.')
         self.cooling_tau=cooling
+        if fan_cooling is not None and (cooling is None or isinstance(fan_cooling,bool) or not isinstance(fan_cooling,(int,float)) or not math.isfinite(fan_cooling) or not 0<=fan_cooling<=10):
+            raise ValueError('Ventilação requer resfriamento e ganho válido.')
+        self.fan_cooling_gain=fan_cooling
         if shrinkage is not None and (cooling is None or isinstance(shrinkage,bool) or not isinstance(shrinkage,(int,float)) or not math.isfinite(shrinkage) or not 0<=shrinkage<=.001):
             raise ValueError('Contração requer resfriamento e coeficiente linear válido.')
         self.shrinkage_alpha=shrinkage
@@ -171,6 +174,8 @@ class VirtualPlanner:
         self.deposited_boxes=[]
         self.deposited_roads=[]
         self.road_thermal=[]
+        self.fan_pwm=0
+        self.cooling_clock=0.
         self.deposition_overflow=False
         self.deposition_warning=None
         self._reset_vibration()
@@ -283,9 +288,9 @@ class VirtualPlanner:
     def cooling_snapshot(self):
         if self.cooling_tau is None:return None
         # Latest deposited point of each road; not a uniform road temperature.
-        temperatures=[22.+(temp-22.)*math.exp(-max(0.,self.clock-t)/self.cooling_tau)
+        temperatures=[22.+(temp-22.)*math.exp(-max(0.,self.cooling_clock-t)/self.cooling_tau)
                       for item in self.road_thermal if item is not None for t,temp in [item]]
-        return {'ambient_c':22.,'time_constant_s':self.cooling_tau,'tracked_endpoints':len(temperatures),
+        return {'ambient_c':22.,'time_constant_s':self.cooling_tau,'fan_pwm':self.fan_pwm,'effective_cooling_rate_multiplier':self.cooling_rate(),'fan_gain':self.fan_cooling_gain,'tracked_endpoints':len(temperatures),
                 'min_endpoint_c':min(temperatures,default=None),'max_endpoint_c':max(temperatures,default=None),
                 'latest_endpoint_c':temperatures[-1] if temperatures else None,
                 'coverage_complete':not self.deposition_overflow,'model':'independent-exponential-endpoint'}
@@ -301,7 +306,7 @@ class VirtualPlanner:
         for (a,b),thermal in zip(self.deposited_roads,self.road_thermal):
             if thermal is None:continue
             t,temp=thermal
-            drop=(temp-22.)*(-math.expm1(-max(0.,self.clock-t)/self.cooling_tau))
+            drop=(temp-22.)*(-math.expm1(-max(0.,self.cooling_clock-t)/self.cooling_tau))
             strain=self.shrinkage_alpha*max(0.,drop)
             length=math.dist(a,b)
             estimates.append((strain,length*strain))
@@ -344,7 +349,7 @@ class VirtualPlanner:
             thermal=self.road_thermal[j]
             if thermal is not None and self.cooling_tau is not None:
                 t,temp=thermal
-                temperatures.append(22.+(temp-22.)*math.exp(-max(0.,self.clock-t)/self.cooling_tau))
+                temperatures.append(22.+(temp-22.)*math.exp(-max(0.,self.cooling_clock-t)/self.cooling_tau))
         total=0.;right=0.
         for lo,hi in sorted(intervals):
             total+=max(0.,hi-max(lo,right))
@@ -398,11 +403,15 @@ class VirtualPlanner:
                       'xyz_mm':[a+(b-a)*t for a,b in zip(start,end)]}
         return best
 
+    def cooling_rate(self):
+        return 1.+(self.fan_cooling_gain or 0.)*self.fan_pwm/255.
+
     def _heat(self, seconds):
         for name, target, rate in [('nozzle', self.nozzle_target, 6), ('bed', self.bed_target, 1.5)]:
             value = getattr(self, name)
             goal = target or 22.0
             setattr(self, name, value + max(-rate * seconds, min(rate * seconds, goal - value)))
+        self.cooling_clock += seconds*self.cooling_rate()
         self.clock += seconds
 
     def advance(self, seconds):
@@ -488,7 +497,7 @@ class VirtualPlanner:
                         dt=t-elapsed_before
                         goal=self.nozzle_target or 22.
                         temp=temperature_before+max(-6*dt,min(6*dt,goal-temperature_before))
-                        thermal=(self.clock-used+dt,temp)
+                        thermal=(self.cooling_clock-(used-dt)*self.cooling_rate(),temp)
                     self._record_deposition(move,a,delivered-paid,b,thermal)
             if hit is not None:
                 self.runtime_collision={'kind':hit['kind'],'obstacle':hit['obstacle'],'xyz_mm':self.physical_xyz[:],
@@ -500,6 +509,7 @@ class VirtualPlanner:
                 self.homed=False
                 self.halted=True
                 self.nozzle_target=self.bed_target=0.
+                self.fan_pwm=0
                 break
             if move['elapsed'] >= move['duration']:
                 self.queue.popleft()
@@ -514,7 +524,7 @@ class VirtualPlanner:
             self.advance(move['duration']-move['elapsed'])
 
     def snapshot(self):
-        return {'clock_s': round(self.clock, 6), 'planned': self.planned[:], 'executed': self.executed[:], 'pending': len(self.queue), 'homed': self.homed, 'halted': self.halted, 'nozzle': self.nozzle, 'bed': self.bed, 'nozzle_target': self.nozzle_target, 'bed_target': self.bed_target, 'material_mm': self.material, 'retract_debt_mm': self.retract_debt, 'flow_fault': self.flow_fault, 'motion_xyz_mm': self.motion_xyz_mm, 'extrusion_executed_mm': self.extrusion_executed_mm, 'retraction_executed_mm': self.retraction_executed_mm, 'acceleration_mm_s2': self.acceleration, 'vibration': self.vibration_snapshot(), 'vibration_clearance_warning': None if self.vibration_clearance_warning is None else {**self.vibration_clearance_warning,'base_xyz_mm':self.vibration_clearance_warning['base_xyz_mm'][:],'bound_xyz_mm':self.vibration_clearance_warning['bound_xyz_mm'][:]}, 'physical_xyz_simulated': self.physical_xyz[:], 'position_error_xyz_mm': self.position_error(), 'axis_efficiency_simulated':self.axis_efficiency[:], 'physical_motion_simulated_mm':self.physical_motion_mm, 'max_position_error_mm':self.max_position_error_mm, 'deposition_boxes':len(self.deposited_boxes), 'cooling':self.cooling_snapshot(), 'shrinkage':self.shrinkage_snapshot(), 'layer_support':self.layer_support_snapshot(), 'deposition_geometry':'xy-capsule-z-envelope' if self.deposition_config else None, 'deposition_overflow':self.deposition_overflow, 'deposition_warning':None if self.deposition_warning is None else {**self.deposition_warning,'base_xyz_mm':self.deposition_warning['base_xyz_mm'][:]}, 'obstacle_count': len(self.obstacles), 'collision_rejections': self.collision_rejections, 'runtime_collision': None if self.runtime_collision is None else {**self.runtime_collision,'xyz_mm':self.runtime_collision['xyz_mm'][:],'logical_xyz_mm':self.runtime_collision['logical_xyz_mm'][:]}, 'last_collision': None if self.last_collision is None else {**self.last_collision,'xyz_mm':self.last_collision['xyz_mm'][:]}}
+        return {'clock_s': round(self.clock, 6), 'planned': self.planned[:], 'executed': self.executed[:], 'pending': len(self.queue), 'homed': self.homed, 'halted': self.halted, 'nozzle': self.nozzle, 'bed': self.bed, 'nozzle_target': self.nozzle_target, 'bed_target': self.bed_target, 'fan_pwm':self.fan_pwm, 'material_mm': self.material, 'retract_debt_mm': self.retract_debt, 'flow_fault': self.flow_fault, 'motion_xyz_mm': self.motion_xyz_mm, 'extrusion_executed_mm': self.extrusion_executed_mm, 'retraction_executed_mm': self.retraction_executed_mm, 'acceleration_mm_s2': self.acceleration, 'vibration': self.vibration_snapshot(), 'vibration_clearance_warning': None if self.vibration_clearance_warning is None else {**self.vibration_clearance_warning,'base_xyz_mm':self.vibration_clearance_warning['base_xyz_mm'][:],'bound_xyz_mm':self.vibration_clearance_warning['bound_xyz_mm'][:]}, 'physical_xyz_simulated': self.physical_xyz[:], 'position_error_xyz_mm': self.position_error(), 'axis_efficiency_simulated':self.axis_efficiency[:], 'physical_motion_simulated_mm':self.physical_motion_mm, 'max_position_error_mm':self.max_position_error_mm, 'deposition_boxes':len(self.deposited_boxes), 'cooling':self.cooling_snapshot(), 'shrinkage':self.shrinkage_snapshot(), 'layer_support':self.layer_support_snapshot(), 'deposition_geometry':'xy-capsule-z-envelope' if self.deposition_config else None, 'deposition_overflow':self.deposition_overflow, 'deposition_warning':None if self.deposition_warning is None else {**self.deposition_warning,'base_xyz_mm':self.deposition_warning['base_xyz_mm'][:]}, 'obstacle_count': len(self.obstacles), 'collision_rejections': self.collision_rejections, 'runtime_collision': None if self.runtime_collision is None else {**self.runtime_collision,'xyz_mm':self.runtime_collision['xyz_mm'][:],'logical_xyz_mm':self.runtime_collision['logical_xyz_mm'][:]}, 'last_collision': None if self.last_collision is None else {**self.last_collision,'xyz_mm':self.last_collision['xyz_mm'][:]}}
 
     def command(self, line):
         if not isinstance(line, str) or len(line) > 256:
@@ -523,7 +533,7 @@ class VirtualPlanner:
         if not parts:
             return {'ok': True}
         cmd = parts[0]
-        allowed = {'G28':'', 'G90':'', 'G91':'', 'G92':'E', 'G0':'XYZEF', 'G1':'XYZEF', 'M82':'', 'M83':'', 'M104':'S', 'M109':'S', 'M140':'S', 'M190':'S', 'M400':'', 'M114':'', 'M105':'', 'M112':'', 'M999':''}
+        allowed = {'G28':'', 'G90':'', 'G91':'', 'G92':'E', 'G0':'XYZEF', 'G1':'XYZEF', 'M82':'', 'M83':'', 'M104':'S', 'M109':'S', 'M140':'S', 'M190':'S', 'M400':'', 'M114':'', 'M105':'', 'M106':'S', 'M107':'', 'M112':'', 'M999':''}
         if cmd not in allowed:
             return {'ok': False, 'error': 'unsupported-command'}
         if self.halted and cmd != 'M999':
@@ -542,6 +552,7 @@ class VirtualPlanner:
             self.homed = False
             self.halted = True
             self.nozzle_target = self.bed_target = 0.
+            self.fan_pwm=0
         elif cmd == 'M999':
             self.boot()
         elif cmd == 'G28':
@@ -573,6 +584,12 @@ class VirtualPlanner:
             if cmd in ('M109','M190'):
                 value = self.nozzle if nozzle else self.bed
                 self.advance(max(0., (target-value)/(6 if nozzle else 1.5)))
+        elif cmd in ('M106','M107'):
+            speed=args.get('S',255.) if cmd=='M106' else 0.
+            if not 0<=speed<=255 or not speed.is_integer():return {'ok':False,'error':'fan-limit'}
+            self.drain()
+            if self.halted:return {'ok':False,'error':'virtual-runtime-collision'}
+            self.fan_pwm=int(speed)
         elif cmd == 'M400':
             self.drain()
             if self.halted:return {'ok':False,'error':'virtual-runtime-collision'}
@@ -617,7 +634,7 @@ class VirtualPlanner:
         return {'ok': True}
 
 
-PLANNER_CASES = ('planner-queue', 'planner-heat', 'planner-flow', 'planner-power', 'planner-acceleration', 'planner-collision', 'planner-axis-loss', 'planner-runtime-collision', 'planner-travel-limit', 'planner-vibration', 'planner-motion-vibration', 'planner-vibration-clearance', 'planner-deposition', 'planner-cooling', 'planner-shrinkage', 'planner-layer-support')
+PLANNER_CASES = ('planner-queue', 'planner-heat', 'planner-flow', 'planner-power', 'planner-acceleration', 'planner-collision', 'planner-axis-loss', 'planner-runtime-collision', 'planner-travel-limit', 'planner-vibration', 'planner-motion-vibration', 'planner-vibration-clearance', 'planner-deposition', 'planner-cooling', 'planner-shrinkage', 'planner-layer-support', 'planner-fan-cooling')
 
 
 def run_planner_case(case, mesa):
@@ -630,7 +647,7 @@ def run_planner_case(case, mesa):
     if case=='planner-vibration-clearance':obstacles=[{'min':[10.005,0,0],'max':[11,2,2]}]
     modal=case in ('planner-motion-vibration','planner-vibration-clearance')
     envelope=(1,1,1) if case in ('planner-collision','planner-runtime-collision') else (0,0,0)
-    v = VirtualPlanner(mesa, acceleration=1000. if modal else 100. if case=='planner-acceleration' else None, vibration=(40.,.05) if modal else None, obstacles=obstacles, head_minus=envelope, head_plus=envelope, deposition=(.4,.2) if case in ('planner-deposition','planner-cooling','planner-shrinkage','planner-layer-support') else None, cooling=10. if case in ('planner-cooling','planner-shrinkage','planner-layer-support') else None, shrinkage=.00008 if case=='planner-shrinkage' else None, layer_support=case=='planner-layer-support')
+    v = VirtualPlanner(mesa, acceleration=1000. if modal else 100. if case=='planner-acceleration' else None, vibration=(40.,.05) if modal else None, obstacles=obstacles, head_minus=envelope, head_plus=envelope, deposition=(.4,.2) if case in ('planner-deposition','planner-cooling','planner-shrinkage','planner-layer-support','planner-fan-cooling') else None, cooling=10. if case in ('planner-cooling','planner-shrinkage','planner-layer-support','planner-fan-cooling') else None, shrinkage=.00008 if case=='planner-shrinkage' else None, layer_support=case=='planner-layer-support', fan_cooling=2. if case=='planner-fan-cooling' else None)
     trace = []
     def cmd(line):
         result = v.command(line)
@@ -656,6 +673,15 @@ def run_planner_case(case, mesa):
         trace.append({'fault': 'filament-jam-injected'})
         cmd('G1 E2'); cmd('M400')
         checks = {'retraction_not_counted_as_material': before == 2, 'logical_e_advanced_without_material': v.executed[3] == 4 and v.material == before, 'fault_injected': v.flow_fault}
+    elif case=='planner-fan-cooling':
+        cmd('M109 S200');cmd('M83');cmd('G1 Z1 F600');cmd('G1 X10 E1');cmd('M400')
+        tick(5);passive=v.cooling_snapshot()['latest_endpoint_c']
+        cmd('M106 S255');tick(5);forced=v.cooling_snapshot()['latest_endpoint_c']
+        cmd('M107');tick(5);after=v.cooling_snapshot()['latest_endpoint_c']
+        checks={'passive_decay':abs(passive-(22+178*math.exp(-.5)))<1e-8,
+                'forced_decay':abs(forced-(22+178*math.exp(-2)))<1e-8,
+                'fan_off_retains_history':abs(after-(22+178*math.exp(-2.5)))<1e-8,
+                'material_preserved':abs(v.material-1)<1e-8 and v.fan_pwm==0}
     elif case=='planner-layer-support':
         cmd('M109 S200');cmd('M83');cmd('G1 Z1 F600');cmd('G1 Y5');cmd('G1 X5 E1');cmd('M400')
         tick(10)
@@ -764,4 +790,4 @@ def run_planner_case(case, mesa):
         v.boot(); trace.append({'fault': 'power-cycle', 'state': v.snapshot()})
         retry = cmd('G1 X10 F60')
         checks = {'queue_lost': not v.queue, 'position_unknown': v.executed == [None]*4, 'unreferenced_move_rejected': not retry['ok']}
-    return {'cenario': case, 'somente_simulacao': True, 'verificacoes': checks, 'teste_aprovado': all(checks.values()), 'estado_final': v.snapshot(), 'eventos': trace, 'retomada_autorizada': False, 'aviso': 'Modelo virtual determinístico, não firmware real. A aceleração opcional assume parada entre segmentos, sem lookahead nem dinâmica mecânica. Vibração opcional estima resposta à aceleração nominal e sinaliza possível falta de folga contra obstáculos durante movimento e repouso referenciado; o envelope conservador não confirma contato nem altera a geometria de colisão. Perda de passos é injeção sintética de deslocamento, sem modelo elétrico. Colisões são triadas na trajetória nominal e no deslocamento sintético por caixas estáticas declaradas e segmentos lineares; também se verifica a saída sintética do volume XYZ, sem modelar fins de curso físicos, homing ou geometria real. A deposição opcional registra cápsulas XY com envelope Z de trechos com material entregue e alerta sobre cruzamentos em deslocamentos sem extrusão, sem confirmar contato; não modela aderência ou deformação. Resfriamento opcional estima apenas a temperatura do último ponto de cada cordão, sem transferência entre camadas. Contração opcional usa coeficiente linear sintético e temperatura terminal como aproximação de encurtamento livre; não modifica geometria nem calcula tensão ou empenamento. Suporte opcional estima cobertura da linha central do último cordão horizontal por cordões da camada imediatamente anterior; não calcula aderência ou resistência. Falhas de fluxo são conhecidas pelo injetor; não há sensor físico nem comando enviado.'}
+    return {'cenario': case, 'somente_simulacao': True, 'verificacoes': checks, 'teste_aprovado': all(checks.values()), 'estado_final': v.snapshot(), 'eventos': trace, 'retomada_autorizada': False, 'aviso': 'Modelo virtual determinístico, não firmware real. A aceleração opcional assume parada entre segmentos, sem lookahead nem dinâmica mecânica. Vibração opcional estima resposta à aceleração nominal e sinaliza possível falta de folga contra obstáculos durante movimento e repouso referenciado; o envelope conservador não confirma contato nem altera a geometria de colisão. Perda de passos é injeção sintética de deslocamento, sem modelo elétrico. Colisões são triadas na trajetória nominal e no deslocamento sintético por caixas estáticas declaradas e segmentos lineares; também se verifica a saída sintética do volume XYZ, sem modelar fins de curso físicos, homing ou geometria real. A deposição opcional registra cápsulas XY com envelope Z de trechos com material entregue e alerta sobre cruzamentos em deslocamentos sem extrusão, sem confirmar contato; não modela aderência ou deformação. Resfriamento opcional estima apenas a temperatura do último ponto de cada cordão, sem transferência entre camadas. Ventilação opcional multiplica a taxa de resfriamento por ganho sintético proporcional ao PWM, sem afetar temperaturas do bico ou mesa e sem modelar escoamento de ar. Contração opcional usa coeficiente linear sintético e temperatura terminal como aproximação de encurtamento livre; não modifica geometria nem calcula tensão ou empenamento. Suporte opcional estima cobertura da linha central do último cordão horizontal por cordões da camada imediatamente anterior; não calcula aderência ou resistência. Falhas de fluxo são conhecidas pelo injetor; não há sensor físico nem comando enviado.'}
