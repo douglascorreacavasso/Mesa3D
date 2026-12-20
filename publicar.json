@@ -1,0 +1,10 @@
+{
+  "nome": "Mesa 3D",
+  "versao": "0.1.0",
+  "fonte": "rebuild-installers.yml",
+  "artefato": "mesa3d-installers-*",
+  "arquivos": [
+    "Mesa3D-Setup-Windows-x64.exe"
+  ],
+  "prerelease": false
+}
