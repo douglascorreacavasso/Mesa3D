@@ -6,5 +6,6 @@
   "arquivos": [
     "Mesa3D-Setup-Windows-x64.exe"
   ],
-  "prerelease": false
+  "prerelease": false,
+  "revisao": 2
 }
