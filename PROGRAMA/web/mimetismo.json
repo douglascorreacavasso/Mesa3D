@@ -232,5 +232,35 @@
     "funcao": "Estado, temperaturas e ventiladores reportados",
     "url": "https://github.com/prusa3d/Prusa-Link-Web/blob/master/spec/openapi.yaml",
     "estado": "API estudada; adaptador somente leitura testado com mocks; Digest pendente"
+  },
+  {
+    "nome": "G-Code Viewer & Editor (lakesidedigital)",
+    "funcao": "Arcos G2/G3 e ciclos G81–G89, dicionário G/M por firmware, estrutura, renumerar N/checksum, formatador seguro, tempo CNC por rapid rate",
+    "url": "https://marketplace.visualstudio.com/items?itemName=lakesidedigital.gcode-toolpath-viewer",
+    "estado": "mimetismo pelo RIP em 21/12/2026: comportamento reproduzido com código próprio em gcode-ferramentas.mjs (exceto STEP/IGES)"
+  },
+  {
+    "nome": "GCode Viewer (thingraph)",
+    "funcao": "Prévia 3D de G-code e modelos STL/3MF/STEP/IGES (OCCT wasm)",
+    "url": "https://marketplace.visualstudio.com/items?itemName=thingraph.gcode-viewer",
+    "estado": "mimetismo pelo RIP em 21/12/2026: comportamento reproduzido com código próprio em gcode-ferramentas.mjs (exceto STEP/IGES)"
+  },
+  {
+    "nome": "Zovo GCode Viewer",
+    "funcao": "Identificação de fatiador, estimativa do fatiador, peso por densidade, pico de fluxo, comparação e resumo CSV",
+    "url": "https://marketplace.visualstudio.com/items?itemName=zovo.zovo-gcode-viewer",
+    "estado": "mimetismo pelo RIP em 21/12/2026: comportamento reproduzido com código próprio em gcode-ferramentas.mjs (exceto STEP/IGES)"
+  },
+  {
+    "nome": "G-code Genius (pavver)",
+    "funcao": "Validação com correções rápidas, formatação, transformações (mover/escalar/girar/espelhar)",
+    "url": "https://marketplace.visualstudio.com/items?itemName=pavver.gcode-genius",
+    "estado": "mimetismo pelo RIP em 21/12/2026: comportamento reproduzido com código próprio em gcode-ferramentas.mjs (exceto STEP/IGES)"
+  },
+  {
+    "nome": "3MF G-code Preview (mm-lab)",
+    "funcao": "3MF fatiado (Bambu/Orca): placas, miniaturas, configurações; comparação de dois arquivos",
+    "url": "https://marketplace.visualstudio.com/items?itemName=mm-lab.3mf-gcode-preview",
+    "estado": "mimetismo pelo RIP em 21/12/2026: comportamento reproduzido com código próprio em gcode-ferramentas.mjs (exceto STEP/IGES)"
   }
 ]

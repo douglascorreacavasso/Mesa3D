@@ -2,6 +2,7 @@
 // impressora de verdade (aceleração e "jerk" da máquina, planejamento para frente e para trás) e monta a Visualização
 // no jeito do PrusaSlicer: tipos de recurso com as cores dele, camadas, deslocamentos, retrações e costuras.
 import * as THREE from 'three';
+import { arco } from './gcode-ferramentas.mjs';   // arcos G2/G3 (mimetismo RIP, 21/12/2026)
 
 // ---------------------------------------------------------------- tipos de recurso (nomes da tradução oficial do PrusaSlicer)
 export const TIPOS = [
@@ -43,20 +44,8 @@ export function ler(texto, maq = {}) {
   let x = 0, y = 0, z = 0, e = 0, f = 1800, rel = false, relXYZ = false, tipo = 12, largura = 0, altura = 0;
   let fan = 0, temp = 0, aExt = M.acel, aVia = M.acel_viagem, aRet = M.acel_retracao, idx = 0, depoisDeViagem = true;
   const linhas = texto.split('\n');
-  for (let li = 0; li < linhas.length; li++) {
-    let l = linhas[li];
-    const pv = l.indexOf(';');
-    if (pv >= 0) {
-      const c = l.slice(pv + 1).trim();
-      if (c.startsWith('TYPE:')) { const k = MAPA_TIPO[c.slice(5).trim().toLowerCase()]; tipo = k === undefined ? 12 : k; }
-      else if (c.startsWith('WIDTH:')) largura = parseFloat(c.slice(6));
-      else if (c.startsWith('HEIGHT:')) altura = parseFloat(c.slice(7));
-      l = l.slice(0, pv);
-    }
-    l = l.trim();
-    if (!l) continue;
-    const p = l.split(/\s+/), g = p[0].toUpperCase();
-    if (g === 'G0' || g === 'G1') {
+  let li = 0, plano = 17;
+  const g1 = p => {
       let nx = x, ny = y, nz = z, de = 0;
       for (let k = 1; k < p.length; k++) {
         const c = p[k][0].toUpperCase(), val = parseFloat(p[k].slice(1));
@@ -90,6 +79,27 @@ export function ler(texto, maq = {}) {
       }
       if (nz !== z) linhaZ = li;
       x = nx; y = ny; z = nz;
+  };
+  for (li = 0; li < linhas.length; li++) {
+    let l = linhas[li];
+    const pv = l.indexOf(';');
+    if (pv >= 0) {
+      const c = l.slice(pv + 1).trim();
+      if (c.startsWith('TYPE:')) { const k = MAPA_TIPO[c.slice(5).trim().toLowerCase()]; tipo = k === undefined ? 12 : k; }
+      else if (c.startsWith('WIDTH:')) largura = parseFloat(c.slice(6));
+      else if (c.startsWith('HEIGHT:')) altura = parseFloat(c.slice(7));
+      l = l.slice(0, pv);
+    }
+    l = l.trim();
+    if (!l) continue;
+    const p = l.split(/\s+/), g = p[0].toUpperCase();
+    if (g === 'G0' || g === 'G1') g1(p);
+    else if (g === 'G17' || g === 'G18' || g === 'G19') plano = +g.slice(1);
+    else if (g === 'G2' || g === 'G3' || g === 'G02' || g === 'G03') {
+      const q = {}; for (let k = 1; k < p.length; k++) { const c = p[k][0].toUpperCase(), val = parseFloat(p[k].slice(1)); if (!isNaN(val)) q[c] = val; }
+      const fimA = [q.X != null ? (relXYZ ? x + q.X : q.X) : x, q.Y != null ? (relXYZ ? y + q.Y : q.Y) : y, q.Z != null ? (relXYZ ? z + q.Z : q.Z) : z];
+      const ptsArco = arco([x, y, z], fimA, q, g === 'G2' || g === 'G02', plano), e0 = e;
+      ptsArco.forEach((pt, i) => { const tk = ['G1', 'X' + pt[0], 'Y' + pt[1], 'Z' + pt[2]]; if (q.E != null) tk.push('E' + (rel ? q.E / ptsArco.length : e0 + (q.E - e0) * (i + 1) / ptsArco.length)); if (i === 0 && q.F != null) tk.push('F' + q.F); g1(tk); });
     } else if (g === 'G90') relXYZ = false;
     else if (g === 'G91') relXYZ = true;
     else if (g === 'M83') rel = true;
