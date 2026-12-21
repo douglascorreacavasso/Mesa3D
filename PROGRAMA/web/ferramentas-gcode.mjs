@@ -78,9 +78,10 @@ async function tudo(extra) {
 // vista de cima simples (canvas 2D) com arcos expandidos e régua de camadas
 let camadasZ = [];
 function desenhar() {
-  const g = G.expandirArcos(texto), cv = $('vista'), ctx = cv.getContext('2d');
-  const segs = [], cnc = !/^\s*G0?1\b[^;\n]*\bE-?[\d.]/m.test(g); let x = 0, y = 0, z = 0, e = 0, rel = false, eRel = false;
+  const g = G.expandirArcos(texto, 0.5, true), cv = $('vista'), ctx = cv.getContext('2d');
+  const segs = [], cnc = !/^\s*G0?1\b[^;\n]*\bE-?[\d.]/m.test(g); let x = 0, y = 0, z = 0, e = 0, rel = false, eRel = false, orig = 0;
   for (const l of g.split('\n')) {
+    const mk = /;@L(\d+)/.exec(l); orig = mk ? +mk[1] : orig + 1;
     const c = l.split(';')[0].replace(/\([^)]*\)/g, '').toUpperCase(); if (!c.trim()) continue;
     if (/\bG91\b/.test(c)) rel = true; if (/\bG90\b/.test(c)) rel = false; if (/\bM83\b/.test(c)) eRel = true; if (/\bM82\b/.test(c)) eRel = false;
     if (/\bG92\b/.test(c)) { const m = /E(-?[\d.]+)/.exec(c); if (m) e = +m[1]; continue; }
@@ -88,16 +89,19 @@ function desenhar() {
     const v = k => { const m = new RegExp(k + '(-?[\\d.]+)').exec(c); return m ? +m[1] : null; };
     const nx = v('X') != null ? (rel ? x + v('X') : v('X')) : x, ny = v('Y') != null ? (rel ? y + v('Y') : v('Y')) : y, nz = v('Z') != null ? (rel ? z + v('Z') : v('Z')) : z;
     let de = 0; if (v('E') != null) { de = eRel ? v('E') : v('E') - e; e = eRel ? e + v('E') : v('E'); }
-    if (nx !== x || ny !== y) segs.push([x, y, nx, ny, nz, cnc ? /\bG0?1\b/.test(c) : de > 0]);
+    if (nx !== x || ny !== y) segs.push([x, y, nx, ny, nz, cnc ? /\bG0?1\b/.test(c) : de > 0, orig]);
     x = nx; y = ny; z = nz;
   }
   camadasZ = [...new Set(segs.filter(s => s[5]).map(s => Math.round(s[4] * 1000) / 1000))].sort((a, b) => a - b);
   const r = $('camada'); r.max = Math.max(0, camadasZ.length - 1); if (+r.value > +r.max || +r.value === 0) r.value = r.max;
+  vista = { segs, ate: null, escala: null };
   const pinta = () => {
     const ate = camadasZ[+r.value] ?? Infinity; $('camadaTxt').textContent = camadasZ.length ? (+r.value + 1) + '/' + camadasZ.length + ' (Z ' + ate + ')' : '';
-    const vis = segs.filter(s => s[4] <= ate + 1e-6); if (!vis.length) { ctx.clearRect(0, 0, cv.width, cv.height); return; }
+    const limite = tocando ? passoAtual : segs.length;
+    const vis = segs.slice(0, limite).filter(s => s[4] <= ate + 1e-6); if (!vis.length) { ctx.clearRect(0, 0, cv.width, cv.height); return; }
     let a = Infinity, b = Infinity, c2 = -Infinity, d = -Infinity; for (const s of segs) { a = Math.min(a, s[0], s[2]); b = Math.min(b, s[1], s[3]); c2 = Math.max(c2, s[0], s[2]); d = Math.max(d, s[1], s[3]); }
     const k = Math.min((cv.width - 40) / Math.max(c2 - a, 1e-6), (cv.height - 40) / Math.max(d - b, 1e-6)), X = v => 20 + (v - a) * k, Y = v => cv.height - 20 - (v - b) * k;
+    vista.escala = { a, b, k, h: cv.height, ate };
     ctx.clearRect(0, 0, cv.width, cv.height); ctx.lineWidth = 1;
     for (const s of vis) {
       const i = camadasZ.indexOf(Math.round(s[4] * 1000) / 1000), atual = Math.abs(s[4] - ate) < 1e-6;
@@ -106,9 +110,33 @@ function desenhar() {
       ctx.beginPath(); ctx.moveTo(X(s[0]), Y(s[1])); ctx.lineTo(X(s[2]), Y(s[3])); ctx.stroke();
     }
     ctx.setLineDash([]);
+    if (marcado) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(marcado[0]), Y(marcado[1])); ctx.lineTo(X(marcado[2]), Y(marcado[3])); ctx.stroke(); ctx.lineWidth = 1; }
+    if (tocando && vis.length) { const s = vis[vis.length - 1]; ctx.fillStyle = '#ff5c5c'; ctx.beginPath(); ctx.arc(X(s[2]), Y(s[3]), 4, 0, 7); ctx.fill(); }
   };
+  repintar = pinta;
   r.oninput = pinta; pinta();
 }
+// ações da vista (mimetizadas das extensões: reproduzir a impressão, captura de tela, clicar no movimento → linha do G-code)
+let vista = null, repintar = () => {}, tocando = false, passoAtual = 0, timer = null, marcado = null;
+$('vPlay').onclick = () => {
+  if (!vista) return;
+  if (tocando) { tocando = false; clearInterval(timer); $('vPlay').textContent = '▶ Reproduzir'; repintar(); return; }
+  tocando = true; passoAtual = 0; $('camada').value = $('camada').max; $('vPlay').textContent = '⏸ Pausar';
+  const vel = () => Math.max(1, Math.round(vista.segs.length / (40 * (+$('vVel').value || 1) ** -1 * 25)));
+  timer = setInterval(() => { passoAtual += vel(); if (passoAtual >= vista.segs.length) { passoAtual = vista.segs.length; tocando = false; clearInterval(timer); $('vPlay').textContent = '▶ Reproduzir'; } const s = vista.segs[Math.max(0, passoAtual - 1)]; $('vInfo').textContent = s ? 'linha ' + s[6] + ' · Z ' + s[4] + ' · ' + Math.round(100 * passoAtual / vista.segs.length) + '%' : ''; repintar(); }, 40);
+};
+$('vFoto').onclick = () => { const a = el('a'); a.href = $('vista').toDataURL('image/png'); a.download = nome.replace(/\.\w+$/, '') + '_vista.png'; a.click(); };
+$('vista').onclick = ev => {
+  if (!vista || !vista.escala) return;
+  const cv = $('vista'), rc = cv.getBoundingClientRect(), px = (ev.clientX - rc.left) * cv.width / rc.width, py = (ev.clientY - rc.top) * cv.height / rc.height;
+  const { a, b, k, h, ate } = vista.escala, mx = (px - 20) / k + a, my = (h - 20 - py) / k + b;
+  let best = null, bd = Infinity;
+  for (const s of vista.segs) { if (s[4] > ate + 1e-6) continue; const dx = s[2] - s[0], dy = s[3] - s[1], L = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, ((mx - s[0]) * dx + (my - s[1]) * dy) / L)), d = Math.hypot(s[0] + t * dx - mx, s[1] + t * dy - my); if (d < bd) { bd = d; best = s; } }
+  if (!best || bd * k > 12) { marcado = null; $('vInfo').textContent = 'Clique perto de um movimento.'; repintar(); return; }
+  marcado = best; const linha = texto.split('\n')[best[6] - 1] || '', ex = G.explicar(linha);
+  $('vInfo').textContent = 'linha ' + best[6] + ': ' + linha.trim() + '  →  ' + ex.comandos.map(c => c.codigo + ' — ' + c.texto).join(' | ');
+  repintar();
+};
 // edição
 const salvar = (novo, sufixo, info) => { baixar(novo, nome.replace(/(\.\w+)?$/, '_' + sufixo + '$1'), 'text/plain'); $('editInfo').textContent = info + ' Arquivo salvo como cópia (o original não muda).'; };
 $('bCorrigir').onclick = () => { const antes = G.validar(texto).length, novo = G.corrigir(texto); salvar(novo, 'corrigido', antes + ' problema(s) → ' + G.validar(novo).length + '.'); };

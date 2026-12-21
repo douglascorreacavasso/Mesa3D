@@ -43,3 +43,9 @@ Relatório: `RIP STUDIO…/documentos/dossies/mimetismo-gcode-mesa3d.md`.
 **Arena com arquivos reais** (29 G-codes em `PARA_IMPRESSORA`): 29/29 lidos sem erro, todos identificados como Mesa 3D;
 camadas e filamento iguais aos do visualizador em 29/29; tempo só pelo avanço fica em média 34% abaixo do tempo com
 aceleração — por isso a página mostra os dois. Testes: 38/38.
+
+## Rodada 3 — ações da vista (equivalente às ações por item do Video Hunter)
+Nas extensões: reproduzir a impressão (Zovo, Genius, G-Code Viewer & Editor), captura de tela (thingraph), clicar no
+movimento e ir para a linha (Zovo, Genius). Na página Ferramentas de G-code → 4:
+▶ Reproduzir / ⏸ Pausar (com velocidade e marcador do bico), 📷 Captura (PNG), e clique num movimento → linha original do
+G-code (inclusive dentro de arcos G2/G3) com a explicação do comando. Conferido em teste de tela (arco → linha 9).

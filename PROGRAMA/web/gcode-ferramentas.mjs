@@ -121,10 +121,12 @@ export function arco(ini, fim, p, horario, plano = 17, passo = 0.5) {
   return pts;
 }
 // Troca G2/G3 por G1 equivalentes (mesma linha original vira várias; comentário marca a origem).
-export function expandirArcos(texto, passo = 0.5) {
+export function expandirArcos(texto, passo = 0.5, marcarLinha = false) {
   let x = 0, y = 0, z = 0, e = 0, rel = false, eRel = false, plano = 17;
   const out = [];
+  let ln = 0;
   for (const linha of texto.split('\n')) {
+    ln++;
     const { cmd, p } = palavras(linha);
     const g = cmd.find(c => c[0] === 'G');
     if (g === 'G90') rel = false; else if (g === 'G91') rel = true; else if (g === 'G17' || g === 'G18' || g === 'G19') plano = +g.slice(1);
@@ -136,7 +138,7 @@ export function expandirArcos(texto, passo = 0.5) {
       const f = p.F != null ? ' F' + p.F : '';
       pts.forEach((q, i) => {
         const eAbs = de ? (eRel ? +(de / pts.length).toFixed(5) : +(e + de * (i + 1) / pts.length).toFixed(5)) : null;
-        out.push('G1 X' + q[0].toFixed(4) + ' Y' + q[1].toFixed(4) + ' Z' + q[2].toFixed(4) + (eAbs != null ? ' E' + eAbs : '') + (i === 0 ? f : '') + (i === 0 ? ' ; arco ' + g : ''));
+        out.push('G1 X' + q[0].toFixed(4) + ' Y' + q[1].toFixed(4) + ' Z' + q[2].toFixed(4) + (eAbs != null ? ' E' + eAbs : '') + (i === 0 ? f : '') + (i === 0 ? ' ; arco ' + g : '') + (marcarLinha ? ' ;@L' + ln : ''));
       });
       x = fim[0]; y = fim[1]; z = fim[2]; if (p.E != null) e = eRel ? e + p.E : p.E;
       continue;
