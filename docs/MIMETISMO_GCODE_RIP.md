@@ -29,3 +29,17 @@ Relatório: `RIP STUDIO…/documentos/dossies/mimetismo-gcode-mesa3d.md`.
 
 ## Testes
 `node PROGRAMA/web/gcode-ferramentas.test.mjs` → 37/37. O visualizador `gcode.js` foi conferido com um arco G2 (32 segmentos, Y máx 5,00).
+
+## Reverificação (21/12, noite) — bibliotecas e técnicas das extensões
+| Técnica/biblioteca nas extensões | Quem usa | Mesa 3D |
+|---|---|---|
+| three.js r180 + InstancedMesh (milhões de segmentos) | 3MF Preview, Zovo, Genius, thingraph | já tinha (gcode.js usa InstancedMesh) |
+| Análise em Web Worker (tela não trava) | 3MF Preview, Zovo, thingraph | **acrescentado**: `gcode-ferramentas-worker.mjs` para arquivos > 2 MB |
+| ZIP do 3MF (fflate / JSZip / pako) | 3MF Preview, thingraph | leitor próprio com DecompressionStream (sem biblioteca) |
+| Tempo com aceleração | (as extensões usam só o avanço F — o Zovo avisa isso) | a página agora mostra os dois: planejador do Mesa 3D (aceleração/jerk) e só avanço |
+| Linhas grossas (LineSegments2/LineMaterial) | thingraph | não (o visualizador desenha tubos próprios) |
+| OCCT em WebAssembly (STEP/IGES) | thingraph | **não** — continua de fora (7,6 MB de wasm) |
+
+**Arena com arquivos reais** (29 G-codes em `PARA_IMPRESSORA`): 29/29 lidos sem erro, todos identificados como Mesa 3D;
+camadas e filamento iguais aos do visualizador em 29/29; tempo só pelo avanço fica em média 34% abaixo do tempo com
+aceleração — por isso a página mostra os dois. Testes: 38/38.

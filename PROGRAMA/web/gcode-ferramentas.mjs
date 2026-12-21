@@ -35,7 +35,7 @@ export const RECEITAS = [
   { nome: 'Mastercam', re: /MASTERCAM/i },
   { nome: 'Estlcam', re: /Estlcam/i },
   { nome: 'Carbide Create', re: /Carbide Create/i },
-  { nome: 'Mesa 3D', re: /Mesa ?3D/i },
+  { nome: 'Mesa 3D', re: /G-code gerado pelo (?:SCAN3D|Mesa ?3D|Impressora 3D)[^(\n]*\(([^)]*)\)|Mesa ?3D/i },
 ];
 export function identificar(texto) {
   const cab = texto.slice(0, 60000) + '\n' + texto.slice(-60000);

@@ -5,6 +5,16 @@ const el = (t, txt, cls) => { const e = document.createElement(t); if (txt != nu
 const hms = s => { if (s == null) return '—'; s = Math.round(s); return Math.floor(s / 3600) + 'h ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + 'm ' + String(s % 60).padStart(2, '0') + 's'; };
 const cfg = () => ({ diametro: +$('diam').value || 1.75, densidade: +$('dens').value || 1.24, rapido: +$('rapido').value || 5000, limite: +$('limite').value || 15 });
 let texto = '', nome = 'arquivo.gcode';
+// arquivos acima de 2 MB: análise num Web Worker (a tela não trava); se o navegador não deixar, roda aqui mesmo
+let trabalhador = null, seq = 0;
+function analisar(texto, c) {
+  const local = () => ({ s: G.estatisticas(texto, c), est: G.estimativaFatiador(texto), id: G.identificar(texto), fl: G.picoFluxo(texto, c), es: G.estrutura(texto), v: G.validar(texto), mins: G.miniaturas(texto) });
+  if (texto.length < 2e6 || typeof Worker === 'undefined') return Promise.resolve(local());
+  try { trabalhador = trabalhador || new Worker(new URL('./gcode-ferramentas-worker.mjs', import.meta.url), { type: 'module' }); } catch { return Promise.resolve(local()); }
+  const id = ++seq;
+  return new Promise((ok, no) => { const f = e => { if (e.data.id !== id) return; trabalhador.removeEventListener('message', f); e.data.ok ? ok(e.data.r) : no(new Error(e.data.erro)); }; trabalhador.addEventListener('message', f); trabalhador.postMessage({ id, texto, cfg: c }); });
+}
+
 function baixar(conteudo, nomeArq, tipo = 'text/plain') { const a = el('a'); a.href = URL.createObjectURL(new Blob([conteudo], { type: tipo })); a.download = nomeArq; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 function cartao(host, rotulo, valor) { const k = el('div', null, 'k'); k.append(el('small', rotulo), el('b', valor == null || valor === '' ? '—' : String(valor))); host.append(k); }
 async function lerArquivo(f) {
@@ -18,20 +28,24 @@ async function lerArquivo(f) {
 $('arquivo').onchange = async () => {
   const f = $('arquivo').files[0]; if (!f) return;
   $('estado').textContent = 'Lendo ' + f.name + '…';
-  try { const r = await lerArquivo(f); texto = r.texto; nome = f.name.replace(/\.3mf$/i, '.gcode'); $('nomeArq').textContent = f.name + (r.extra ? ' · 3MF com ' + r.extra.gcodes.length + ' placa(s)' : ''); tudo(r.extra); $('estado').textContent = ''; }
+  try { const r = await lerArquivo(f); texto = r.texto; nome = f.name.replace(/\.3mf$/i, '.gcode'); $('nomeArq').textContent = f.name + (r.extra ? ' · 3MF com ' + r.extra.gcodes.length + ' placa(s)' : ''); $('estado').textContent = texto.length >= 2e6 ? 'Analisando ' + (texto.length / 1048576).toFixed(1) + ' MB fora da tela…' : ''; await tudo(r.extra); $('estado').textContent = ''; }
   catch (e) { $('estado').textContent = '✖ ' + e.message; }
 };
 for (const id of ['diam', 'dens', 'rapido', 'limite']) $(id).onchange = () => texto && tudo(null);
-function tudo(extra) {
+async function tudo(extra) {
   const c = cfg();
+  const A = await analisar(texto, c);
   for (const s of ['secId', 'secStats', 'secVista', 'secFluxo', 'secEstr', 'secEdit']) $(s).hidden = false;
   // identificação
-  const id = G.identificar(texto), est = G.estimativaFatiador(texto), host = $('ident'); host.replaceChildren();
+  const id = A.id, est = A.est, host = $('ident'); host.replaceChildren();
   cartao(host, 'Programa', id.fatiador ? id.fatiador + (id.versao ? ' ' + id.versao : '') : 'não identificado');
   cartao(host, 'Máquina', id.maquina); cartao(host, 'Firmware / flavor', id.firmware); cartao(host, 'Sinais', id.sinais.join(' · ') || '—');
   // estatísticas
-  const s = G.estatisticas(texto, c), st = $('stats'); st.replaceChildren();
-  cartao(st, 'Tempo calculado', hms(s.tempo_s)); cartao(st, 'Estimativa do fatiador', est ? hms(est.segundos) + ' (' + est.origem + ')' : '—');
+  const s = A.s, st = $('stats'); st.replaceChildren();
+  let acel = null;
+  if (id.maquina.startsWith('impressão') && texto.length < 60e6) { try { const V = await import('./gcode.js'); acel = V.ler(texto).total; } catch { acel = null; } }
+  cartao(st, 'Tempo com aceleração (planejador do Mesa 3D)', acel != null ? hms(acel) : '—');
+  cartao(st, 'Tempo só pelo avanço F', hms(s.tempo_s)); cartao(st, 'Estimativa do fatiador', est ? hms(est.segundos) + ' (' + est.origem + ')' : '—');
   cartao(st, 'Camadas', s.camadas); cartao(st, 'Filamento', s.filamento_m + ' m · ' + s.filamento_g + ' g');
   cartao(st, 'Tamanho X×Y×Z (mm)', s.tamanho.map(v => v ?? '—').join(' × ')); cartao(st, 'Movimentos / arcos', s.movimentos + ' / ' + s.arcos);
   cartao(st, 'Corte/plástico (mm)', s.corte_mm); cartao(st, 'Deslocamento (mm)', s.viagem_mm || s.rapidos_mm); cartao(st, 'Retrações', s.retracoes);
@@ -40,23 +54,23 @@ function tudo(extra) {
   const fe = $('ferr'); fe.replaceChildren();
   if (Object.keys(s.ferramentas).length) { const tb = el('table'); tb.append(el('tr')); tb.firstChild.append(el('th', 'Ferramenta'), el('th', 'Descrição')); for (const [k, v] of Object.entries(s.ferramentas)) { const tr = el('tr'); tr.append(el('td', k), el('td', v || '—')); tb.append(tr); } fe.append(el('h3', 'Tabela de ferramentas'), tb); }
   // miniaturas (G-code e 3MF)
-  const th = $('thumbs'); th.replaceChildren(); const mins = G.miniaturas(texto);
+  const th = $('thumbs'); th.replaceChildren(); const mins = A.mins;
   for (const m of mins) { const img = el('img'); img.src = 'data:image/' + (m.formato === 'jpg' ? 'jpeg' : m.formato === 'qoi' ? 'qoi' : 'png') + ';base64,' + m.base64; img.title = m.largura + '×' + m.altura + ' ' + m.formato.toUpperCase() + (m.ok ? '' : ' (tamanho não confere)'); th.append(img); }
   if (extra) for (const m of extra.miniaturas) { const img = el('img'); img.src = URL.createObjectURL(new Blob([m.bytes])); img.title = m.nome; th.append(img); }
   $('secThumb').hidden = !th.childElementCount;
   // fluxo
-  const fl = G.picoFluxo(texto, c), fh = $('fluxo'); fh.replaceChildren();
+  const fl = A.fl, fh = $('fluxo'); fh.replaceChildren();
   fh.append(el('p', 'Pico: ' + fl.pico.toFixed(1) + ' mm³/s (limite ' + fl.limite + ')', fl.pico > fl.limite ? 'ruim' : 'bom'));
   const tt = el('table'); tt.append(el('tr')); tt.firstChild.append(el('th', 'Tipo'), el('th', 'Pico mm³/s'));
   for (const [k, v] of Object.entries(fl.porTipo).sort((a, b) => b[1] - a[1])) { const tr = el('tr'); tr.append(el('td', k), el('td', v, v > fl.limite ? 'ruim' : '')); tt.append(tr); }
   fh.append(tt); if (fl.acima.length) fh.append(el('pre', fl.acima.slice(0, 20).map(a => 'linha ' + a.linha + ' · camada ' + a.camada + ' · ' + a.tipo + ' · ' + a.fluxo + ' mm³/s').join('\n')));
   // estrutura
-  const es = G.estrutura(texto), eh = $('estr'); eh.replaceChildren();
+  const es = A.es, eh = $('estr'); eh.replaceChildren();
   const rot = { programa: 'programa(s)', ferramenta: 'ferramenta(s)', operacao: 'operação(ões) CAM', camada: 'camada(s)' };
   const resumo = Object.keys(rot).map(k => es.filter(x => x.tipo === k).length + ' ' + rot[k]).join(' · ');
   eh.append(el('p', resumo), el('pre', es.filter(x => x.tipo !== 'camada').concat(es.filter(x => x.tipo === 'camada').slice(0, 5)).slice(0, 200).map(x => 'linha ' + x.linha + ' · ' + x.nome).join('\n') || '—'));
   // validação
-  const v = G.validar(texto), vh = $('valid'); vh.replaceChildren();
+  const v = A.v, vh = $('valid'); vh.replaceChildren();
   const porTipo = {}; for (const p of v) porTipo[p.msg] = (porTipo[p.msg] || 0) + 1;
   vh.append(el('p', v.length ? v.length + ' problema(s): ' + Object.entries(porTipo).map(([k, n]) => k + ' (' + n + ')').join(' · ') : '✔ Nenhum problema de escrita encontrado.', v.length ? 'ruim' : 'bom'));
   desenhar(s);

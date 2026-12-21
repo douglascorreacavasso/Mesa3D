@@ -19,6 +19,7 @@ const cnc = ['%', 'O1001 (SUPORTE)', 'G21 G90 G17', 'T1 M6 (FRESA 6MM)', 'S12000
 await t('identifica PrusaSlicer e versão', () => { const r = G.identificar(prusa); return r.fatiador === 'PrusaSlicer' && r.versao === '2.8.1+win64' && r.maquina.startsWith('impressão'); });
 await t('identifica Cura e flavor', () => { const r = G.identificar(cura); return r.fatiador === 'UltiMaker Cura' && r.firmware === 'Marlin'; });
 await t('identifica CNC Fanuc/Haas', () => { const r = G.identificar(cnc); return r.maquina.startsWith('CNC') && r.sinais.some(s => /Fanuc/.test(s)); });
+await t('identifica o fatiador do próprio Mesa 3D/SCAN3D', () => G.identificar('; G-code gerado pelo SCAN3D / Impressora 3D (Claude, fatiador próprio) - 2026\nG1 X1 E1').fatiador === 'Mesa 3D');
 await t('Klipper pelas macros', () => G.identificar('PRINT_START BED=60\nG1 X1 E1').sinais.includes('Klipper (macros)'));
 await t('estimativa PrusaSlicer 1h2m3s', () => G.estimativaFatiador(prusa).segundos === 3723);
 await t('estimativa Cura ;TIME:', () => G.estimativaFatiador(cura).segundos === 3723);
