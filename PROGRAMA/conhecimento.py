@@ -1,5 +1,6 @@
 """Local evidence ledger and deterministic, advisory-only diagnosis; no machine commands."""
 import sqlite3, json, hashlib, uuid, datetime, pathlib, contextlib, re
+from aprendizado_diagnostico import estimate
 SCHEMA='mesa3d.knowledge.v1'
 RULES={
  'aderencia':('Primeira camada não adere','https://help.prusa3d.com/article/first-layer-issues_1804', [('mesa_suja','Superfície contaminada',['superficie_suja'],'Verifique o procedimento de limpeza recomendado pelo fabricante.'),('z_offset','Distância inicial incorreta',['linha_solteira','linha_esmagada'],'Compare a primeira camada com o padrão de calibração do fabricante.'),('mesa_irregular','Superfície irregular',['altura_variavel'],'Compare o mapa da bancada e a calibração.')]),
@@ -47,11 +48,12 @@ class Knowledge:
         name,source,rules=RULES[symptom];matched=set(evidence)
         with self.db() as c:
             history=[json.loads(r[0]) for r in c.execute("SELECT payload FROM events WHERE kind='caso' ORDER BY rowid DESC LIMIT 2000")]
-        printer=field(d,'impressora'); material=field(d,'material')
+        printer=field(d,'impressora'); material=field(d,'material'); profile=field(d,'perfil')
         rows=[]
         for ident,label,ev,action in rules:
             subset=[h for h in history if h['sintoma']==symptom and h['hipotese']==ident and printer and material and h['impressora'].casefold()==printer.casefold() and h['material'].casefold()==material.casefold()]
-            rows.append({'id':ident,'hipotese':label,'evidencias_compativeis':sorted(matched.intersection(ev)),'pontuacao':len(matched.intersection(ev)),'verificacao':action,'fonte':source,'historico':{r:sum(h['resultado']==r for h in subset) for r in sorted(RESULTS)}})
+            rows.append({'id':ident,'hipotese':label,'evidencias_compativeis':sorted(matched.intersection(ev)),'pontuacao':len(matched.intersection(ev)),'verificacao':action,'fonte':source,'historico':{r:sum(h['resultado']==r for h in subset) for r in sorted(RESULTS)},
+                         'aprendizado_relato':estimate(subset,matched=matched,profile=profile)})
         return {'sintoma':name,'hipoteses':sorted(rows,key=lambda r:-r['pontuacao']),'aviso':'Hipóteses, não diagnóstico confirmado. Pontuação é quantidade de evidências coincidentes, não probabilidade. Nenhuma configuração é alterada.'}
     def record(self,d):
         result=self.diagnose(d); symptom=d['sintoma']; hyp=field(d,'hipotese',50,True);out=field(d,'resultado',30,True)
