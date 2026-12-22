@@ -610,7 +610,7 @@ POST.update({"/api/autosave":CONT.save,"/api/vinculo/novo":CONT.issue,"/api/vinc
 POST["/api/frota/diagnostico"] = frota_api.probe
 POST.update({"/api/sensores/consulta":sensores.query,"/api/sensores/calibracao":sensores.calibrate})
 GET.update({"/api/conhecimento":KNOW.summary,"/api/conhecimento/catalogo":KNOW.catalog})
-POST.update({"/api/conhecimento/diagnostico":KNOW.diagnose,"/api/conhecimento/caso":KNOW.record,"/api/conhecimento/exportar":KNOW.export})
+POST.update({"/api/conhecimento/diagnostico":KNOW.diagnose,"/api/conhecimento/caso":KNOW.record,"/api/conhecimento/exportar":KNOW.export,"/api/conhecimento/sugestoes":KNOW.suggestions,"/api/conhecimento/exportar-mnemos":KNOW.export_mnemos})
 
 def encerrar(_d):
     if CON.situacao().get("imprimindo") or CON.situacao().get("conectado"):

@@ -1,5 +1,6 @@
 """Local evidence ledger and deterministic, advisory-only diagnosis; no machine commands."""
 import sqlite3, json, hashlib, uuid, datetime, pathlib, contextlib, re
+from uso_do_grafo import UsoDoGrafo
 SCHEMA='mesa3d.knowledge.v1'
 RULES={
  'aderencia':('Primeira camada não adere','https://help.prusa3d.com/article/first-layer-issues_1804', [('mesa_suja','Superfície contaminada',['superficie_suja'],'Verifique o procedimento de limpeza recomendado pelo fabricante.'),('z_offset','Distância inicial incorreta',['linha_solteira','linha_esmagada'],'Compare a primeira camada com o padrão de calibração do fabricante.'),('mesa_irregular','Superfície irregular',['altura_variavel'],'Compare o mapa da bancada e a calibração.')]),
@@ -17,6 +18,7 @@ def key(kind,label):return kind+':'+hashlib.sha256(label.casefold().encode()).he
 class Knowledge:
     def __init__(self,root):
         self.path=pathlib.Path(root)/'conhecimento.sqlite';self.path.parent.mkdir(parents=True,exist_ok=True)
+        self.uso=UsoDoGrafo(self.path.with_name('grafo-aprendizado.sqlite'),'Mesa3D')
         with self.db() as c:
             c.executescript('''CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, kind TEXT NOT NULL, payload TEXT NOT NULL, created TEXT NOT NULL); CREATE TABLE IF NOT EXISTS nodes(id TEXT PRIMARY KEY, label TEXT NOT NULL, kind TEXT NOT NULL, count INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS edges(src TEXT NOT NULL REFERENCES nodes(id), dst TEXT NOT NULL REFERENCES nodes(id), relation TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY(src,dst,relation));''')
     @contextlib.contextmanager
@@ -63,7 +65,15 @@ class Knowledge:
             i=self._event(c,'caso',data);ep=self._node(c,'episodio',i)
             for typ,label,rel in [('impressora',data['impressora'],'usa_impressora'),('material',data['material'],'usa_material'),('sintoma',symptom,'relata_sintoma'),('hipotese',hyp,'avalia_hipotese'),('resultado',out,'relata_resultado')]:self._edge(c,ep,self._node(c,typ,label),rel)
             if data['correcao']:self._edge(c,ep,self._node(c,'correcao',data['correcao']),'relata_correcao')
+        # Grafo de aprendizado: só conta o que foi testado; melhorou = acerto, sem mudança ou piorou = erro.
+        if out!='nao_testado':self.uso.passo('correcao:'+hyp,out=='melhorou',origem='sintoma:'+symptom,destino=out,evento_id=i)
         return {'ok':True,'id':i}
+    def suggestions(self,d):
+        symptom=field(d,'sintoma',50,True)
+        if symptom not in RULES:raise ValueError('Sintoma inválido.')
+        names={r[0]:r[1] for r in RULES[symptom][2]}
+        return {'sintoma':symptom,'sugestoes':[dict(s,hipotese=names.get(s['acao'][9:],s['acao'])) for s in self.uso.sugerir('sintoma:'+symptom)],'aviso':'Ordem pelo que já deu certo nesta instalação. Não altera a máquina.'}
+    def export_mnemos(self,d=None):return {'eventos':self.uso.exportar_mnemos()}
     def summary(self,d=None):
         with self.db() as c:
             return {'schema':SCHEMA,'episodios':c.execute('SELECT count(*) FROM events').fetchone()[0],'nos':c.execute('SELECT count(*) FROM nodes').fetchone()[0],'arestas':c.execute('SELECT count(*) FROM edges').fetchone()[0],'casos':c.execute("SELECT count(*) FROM events WHERE kind='caso'").fetchone()[0]}
