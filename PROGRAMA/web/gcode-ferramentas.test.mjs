@@ -68,5 +68,14 @@ await t('ler 3MF fatiado (zip deflate)', async () => {
   return r.gcodes.length === 1 && r.gcodes[0].texto === prusa && r.miniaturas.length === 1 && r.miniaturas[0].bytes[1] === 80 && r.configuracoes['Metadata/slice_info.config'] === '<config/>' && r.modelos.length === 1;
 });
 await t('arquivo que não é zip é recusado', async () => { try { await G.ler3MF(new Uint8Array(100)); return false; } catch (e) { return /ZIP/.test(e.message); } });
+{ // retomar da camada (equivalente ao Zovo "Resume from a layer")
+  const gc = ['M140 S60', 'M104 S210', 'M190 S60', 'M109 S210', 'G28', 'G90', 'M82', 'G92 E0', ';LAYER_CHANGE', 'G1 Z0.2 F600', 'G1 X10 Y10 F3000', 'G1 X20 Y10 E1 F1200', ';LAYER_CHANGE', 'G1 Z0.4 F600', 'G1 X10 Y20 F3000', 'G1 X20 Y20 E2 F1200', 'G1 X30 Y20 E3', 'M104 S0'].join('\n');
+  const r = G.retomarDaCamada(gc, 0.4);
+  await t('retomar: começa na camada pedida, sem home de Z', () => r.z === 0.4 && !/^G28\s*$/m.test(r.texto) && /G28 X Y/.test(r.texto) && /G92 Z0\.4/.test(r.texto));
+  await t('retomar: mantém temperaturas e posição de E', () => /M109 S210/.test(r.texto) && /M190 S60/.test(r.texto) && /G92 E1\.0/.test(r.texto));
+  await t('retomar: não repete a primeira camada', () => !/X20 Y10 E1/.test(r.texto) && /X20 Y20 E2/.test(r.texto));
+  await t('retomar: Z além da peça dá erro claro', () => { try { G.retomarDaCamada(gc, 9); return false; } catch { return true; } });
+}
+
 console.log((n - falhas) + '/' + n + ' testes das ferramentas de G-code');
 process.exit(falhas ? 1 : 0);

@@ -446,3 +446,44 @@ export async function ler3MF(buf) {
   }
   return res;
 }
+
+/* Retomar a impressão a partir de uma camada (equivalente ao "Resume from a layer" do Zovo, achado pela visão do RIP).
+   Mantém temperaturas, ventoinha, ferramenta e modo de extrusão do arquivo; NÃO faz home do Z (o bico continua na altura
+   em que parou); levanta, vai ao ponto de retomada, desce e segue o arquivo dali. Devolve {texto, linha, z, avisos}. */
+export function retomarDaCamada(texto, alvoZ, o = {}) {
+  const L = texto.split(/\r?\n/), avisos = [];
+  let hot = null, bed = null, fan = null, ferr = null, eRel = false, rel = false, e = 0, f = 0, x = null, y = null, z = 0, ini = -1, zIni = null;
+  const num = (c, k) => { const m = new RegExp('\\b' + k + '(-?[\\d.]+)').exec(c); return m ? +m[1] : null; };
+  for (let i = 0; i < L.length; i++) {
+    const c = L[i].split(';')[0].toUpperCase(); if (!c.trim()) continue;
+    if (/\bM10[49]\b/.test(c) && num(c, 'S') != null && num(c, 'S') > 0) hot = num(c, 'S');
+    if (/\bM1(40|90)\b/.test(c) && num(c, 'S') != null) bed = num(c, 'S');
+    if (/\bM106\b/.test(c)) fan = c.trim(); if (/\bM107\b/.test(c)) fan = 'M107';
+    const t = /^\s*T(\d+)/.exec(c); if (t) ferr = +t[1];
+    if (/\bM83\b/.test(c)) eRel = true; if (/\bM82\b/.test(c)) eRel = false; if (/\bG91\b/.test(c)) rel = true; if (/\bG90\b/.test(c)) rel = false;
+    if (/\bG92\b/.test(c) && num(c, 'E') != null) e = num(c, 'E');
+    if (/\bG0?[0-3]\b/.test(c)) {
+      if (num(c, 'F') != null) f = num(c, 'F');
+      const nz = num(c, 'Z'); if (nz != null) z = rel ? z + nz : nz;
+      if (ini < 0 && z >= alvoZ - 1e-6 && /\bG0?1\b/.test(c) && num(c, 'E') != null && (eRel ? num(c, 'E') > 0 : num(c, 'E') > e)) {
+        // começa no movimento anterior que leva ao primeiro trecho com plástico nesta altura
+        let k = i; while (k > 0 && !/;\s*LAYER|;\s*Z:|LAYER_CHANGE/i.test(L[k - 1]) && /\bG0?[01]\b/i.test(L[k - 1]) && num(L[k - 1].toUpperCase(), 'E') == null) k--;
+        ini = k; zIni = z; break;
+      }
+      if (num(c, 'X') != null) x = rel ? (x || 0) + num(c, 'X') : num(c, 'X'); if (num(c, 'Y') != null) y = rel ? (y || 0) + num(c, 'Y') : num(c, 'Y');
+      if (num(c, 'E') != null) e = eRel ? e : num(c, 'E');
+    }
+  }
+  if (ini < 0) throw new Error('Não achei camada com plástico em Z ≥ ' + alvoZ);
+  if (hot == null) avisos.push('Temperatura do bico não encontrada no arquivo: ajuste antes de imprimir.');
+  if (bed == null) avisos.push('Temperatura da mesa não encontrada no arquivo.');
+  const z0 = zIni, lev = o.levantar ?? 5;
+  const pre = ['; Retomada pelo Mesa 3D (RIP) a partir de Z ' + z0 + ' (linha ' + (ini + 1) + ' do original)',
+    '; Antes: NÃO desligue os motores do Z; a peça precisa continuar presa na mesa.',
+    bed != null ? 'M140 S' + bed : null, hot != null ? 'M104 S' + hot : null, bed != null ? 'M190 S' + bed : null, hot != null ? 'M109 S' + hot : null,
+    'G21', 'G90', eRel ? 'M83' : 'M82', ferr != null ? 'T' + ferr : null,
+    'G92 Z' + z0 + ' ; o bico está na altura onde parou (Z sem home)', 'G1 Z' + (z0 + lev).toFixed(3) + ' F600',
+    'G28 X Y ; home só de X e Y', fan, eRel ? null : 'G92 E' + e.toFixed(5),
+    x != null && y != null ? 'G1 X' + x.toFixed(3) + ' Y' + y.toFixed(3) + ' F3000' : null, 'G1 Z' + z0 + ' F600', f ? 'G1 F' + f : null, '; --- continua o arquivo original ---'].filter(Boolean);
+  return { texto: pre.concat(L.slice(ini)).join('\n'), linha: ini + 1, z: z0, avisos };
+}

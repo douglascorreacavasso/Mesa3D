@@ -28,14 +28,18 @@ async function lerArquivo(f) {
 $('arquivo').onchange = async () => {
   const f = $('arquivo').files[0]; if (!f) return;
   $('estado').textContent = 'Lendo ' + f.name + '…';
-  try { const r = await lerArquivo(f); texto = r.texto; nome = f.name.replace(/\.3mf$/i, '.gcode'); $('nomeArq').textContent = f.name + (r.extra ? ' · 3MF com ' + r.extra.gcodes.length + ' placa(s)' : ''); $('estado').textContent = texto.length >= 2e6 ? 'Analisando ' + (texto.length / 1048576).toFixed(1) + ' MB fora da tela…' : ''; await tudo(r.extra); $('estado').textContent = ''; }
+  try { const r = await lerArquivo(f); texto = r.texto; nome = f.name.replace(/\.3mf$/i, '.gcode'); $('nomeArq').textContent = f.name + (r.extra ? ' · 3MF com ' + r.extra.gcodes.length + ' placa(s)' : ''); const pl = $('placa'); pl.replaceChildren(); pl.hidden = !(r.extra && r.extra.gcodes.length > 1); if (r.extra) r.extra.gcodes.forEach((g, i) => pl.append(Object.assign(el('option', 'Placa ' + (i + 1) + ' · ' + g.nome.split('/').pop()), { value: i }))); placas = r.extra; $('estado').textContent = texto.length >= 2e6 ? 'Analisando ' + (texto.length / 1048576).toFixed(1) + ' MB fora da tela…' : ''; await tudo(r.extra); $('estado').textContent = ''; }
   catch (e) { $('estado').textContent = '✖ ' + e.message; }
 };
 for (const id of ['diam', 'dens', 'rapido', 'limite']) $(id).onchange = () => texto && tudo(null);
+// placas de um 3MF (equivalente ao seletor de placa do 3MF G-code Preview)
+let placas = null; $('placa').onchange = async () => { if (!placas) return; texto = placas.gcodes[+$('placa').value].texto; await tudo(placas); };
+// retomar da camada (equivalente ao "Resume from a layer" do Zovo)
+$('bRetomar').onclick = () => { if (!texto) return; try { const r = G.retomarDaCamada(texto, +$('rZ').value, { levantar: +$('rLev').value || 5 }); baixar(r.texto, nome.replace(/\.\w+$/, '') + '_retomar_Z' + r.z + '.gcode'); $('rInfo').textContent = '✔ Começa na linha ' + r.linha + ' do original (Z ' + r.z + '). ' + r.avisos.join(' ') + ' Confira antes: o Z não faz home; a peça precisa estar presa na mesa.'; } catch (e) { $('rInfo').textContent = '✖ ' + e.message; } };
 async function tudo(extra) {
   const c = cfg();
   const A = await analisar(texto, c);
-  for (const s of ['secId', 'secStats', 'secVista', 'secFluxo', 'secEstr', 'secEdit']) $(s).hidden = false;
+  for (const s of ['secId', 'secStats', 'secVista', 'secRetomar', 'secFluxo', 'secEstr', 'secEdit']) $(s).hidden = false;
   // identificação
   const id = A.id, est = A.est, host = $('ident'); host.replaceChildren();
   cartao(host, 'Programa', id.fatiador ? id.fatiador + (id.versao ? ' ' + id.versao : '') : 'não identificado');
@@ -79,17 +83,18 @@ async function tudo(extra) {
 let camadasZ = [];
 function desenhar() {
   const g = G.expandirArcos(texto, 0.5, true), cv = $('vista'), ctx = cv.getContext('2d');
-  const segs = [], cnc = !/^\s*G0?1\b[^;\n]*\bE-?[\d.]/m.test(g); let x = 0, y = 0, z = 0, e = 0, rel = false, eRel = false, orig = 0;
+  const segs = [], autoCnc = !/^\s*G0?1\b[^;\n]*\bE-?[\d.]/m.test(g), cnc = $('vLer').value === 'cnc' ? true : $('vLer').value === 'impressora' ? false : autoCnc; let x = 0, y = 0, z = 0, e = 0, rel = false, eRel = false, orig = 0, f = 0, ferr = 0;
   for (const l of g.split('\n')) {
     const mk = /;@L(\d+)/.exec(l); orig = mk ? +mk[1] : orig + 1;
     const c = l.split(';')[0].replace(/\([^)]*\)/g, '').toUpperCase(); if (!c.trim()) continue;
     if (/\bG91\b/.test(c)) rel = true; if (/\bG90\b/.test(c)) rel = false; if (/\bM83\b/.test(c)) eRel = true; if (/\bM82\b/.test(c)) eRel = false;
     if (/\bG92\b/.test(c)) { const m = /E(-?[\d.]+)/.exec(c); if (m) e = +m[1]; continue; }
+    { const mt = /\bT(\d+)/.exec(c); if (mt) ferr = +mt[1]; const mf = /\bF([\d.]+)/.exec(c); if (mf) f = +mf[1]; }
     if (!/\bG0?[01]\b/.test(c)) continue;
     const v = k => { const m = new RegExp(k + '(-?[\\d.]+)').exec(c); return m ? +m[1] : null; };
     const nx = v('X') != null ? (rel ? x + v('X') : v('X')) : x, ny = v('Y') != null ? (rel ? y + v('Y') : v('Y')) : y, nz = v('Z') != null ? (rel ? z + v('Z') : v('Z')) : z;
     let de = 0; if (v('E') != null) { de = eRel ? v('E') : v('E') - e; e = eRel ? e + v('E') : v('E'); }
-    if (nx !== x || ny !== y) segs.push([x, y, nx, ny, nz, cnc ? /\bG0?1\b/.test(c) : de > 0, orig]);
+    if (nx !== x || ny !== y) segs.push([x, y, nx, ny, nz, cnc ? /\bG0?1\b/.test(c) : de > 0, orig, f, ferr]);
     x = nx; y = ny; z = nz;
   }
   camadasZ = [...new Set(segs.filter(s => s[5]).map(s => Math.round(s[4] * 1000) / 1000))].sort((a, b) => a - b);
@@ -97,16 +102,20 @@ function desenhar() {
   vista = { segs, ate: null, escala: null };
   const pinta = () => {
     const ate = camadasZ[+r.value] ?? Infinity; $('camadaTxt').textContent = camadasZ.length ? (+r.value + 1) + '/' + camadasZ.length + ' (Z ' + ate + ')' : '';
-    const limite = tocando ? passoAtual : segs.length;
-    const vis = segs.slice(0, limite).filter(s => s[4] <= ate + 1e-6); if (!vis.length) { ctx.clearRect(0, 0, cv.width, cv.height); return; }
+    const limite = tocando || pausadoNoMeio ? passoAtual : segs.length;
+    const so = $('vSo').checked, desl = $('vDesl').checked;
+    const vis = segs.slice(0, limite).filter(s => (so ? Math.abs(s[4] - ate) < 1e-6 : s[4] <= ate + 1e-6) && (desl || s[5])); if (!vis.length) { ctx.clearRect(0, 0, cv.width, cv.height); return; }
     let a = Infinity, b = Infinity, c2 = -Infinity, d = -Infinity; for (const s of segs) { a = Math.min(a, s[0], s[2]); b = Math.min(b, s[1], s[3]); c2 = Math.max(c2, s[0], s[2]); d = Math.max(d, s[1], s[3]); }
-    const k = Math.min((cv.width - 40) / Math.max(c2 - a, 1e-6), (cv.height - 40) / Math.max(d - b, 1e-6)), X = v => 20 + (v - a) * k, Y = v => cv.height - 20 - (v - b) * k;
-    vista.escala = { a, b, k, h: cv.height, ate };
+    const k = Math.min((cv.width - 40) / Math.max(c2 - a, 1e-6), (cv.height - 40) / Math.max(d - b, 1e-6)) * zoomV, X = v => 20 + (v - a) * k + panV[0], Y = v => cv.height - 20 - (v - b) * k + panV[1];
+    let fMax = 1, zMax = 1e-6; for (const s of segs) { if ((s[7] || 0) > fMax) fMax = s[7]; if (s[4] > zMax) zMax = s[4]; } const modo = $('vCor').value;
+    vista.escala = { a, b, k, h: cv.height, ate, pan: panV.slice() };
     ctx.clearRect(0, 0, cv.width, cv.height); ctx.lineWidth = 1;
     for (const s of vis) {
       const i = camadasZ.indexOf(Math.round(s[4] * 1000) / 1000), atual = Math.abs(s[4] - ate) < 1e-6;
       ctx.setLineDash(s[5] ? [] : [3, 4]);
-      ctx.strokeStyle = s[5] ? (atual ? '#38ff9c' : 'hsl(' + (200 - 160 * (i / Math.max(1, camadasZ.length - 1))) + ',80%,' + (atual ? 60 : 38) + '%)') : 'rgba(150,170,190,.35)';
+      const corCamada = atual ? '#38ff9c' : 'hsl(' + (200 - 160 * (i / Math.max(1, camadasZ.length - 1))) + ',80%,' + (atual ? 60 : 38) + '%)';
+      const cor = modo === 'velocidade' ? 'hsl(' + (240 - 240 * Math.min(1, (s[7] || 0) / fMax)) + ',90%,55%)' : modo === 'altura' ? 'hsl(' + (240 - 240 * s[4] / zMax) + ',85%,55%)' : modo === 'ferramenta' ? ['#38ff9c', '#ff9f43', '#54a0ff', '#ff6b81', '#feca57', '#c56cf0'][s[8] % 6] : modo === 'tipo' ? (s[5] ? '#ffb22e' : '#7f8fa6') : corCamada;
+      ctx.strokeStyle = s[5] ? cor : 'rgba(150,170,190,.35)';
       ctx.beginPath(); ctx.moveTo(X(s[0]), Y(s[1])); ctx.lineTo(X(s[2]), Y(s[3])); ctx.stroke();
     }
     ctx.setLineDash([]);
@@ -118,12 +127,23 @@ function desenhar() {
 }
 // ações da vista (mimetizadas das extensões: reproduzir a impressão, captura de tela, clicar no movimento → linha do G-code)
 let vista = null, repintar = () => {}, tocando = false, passoAtual = 0, timer = null, marcado = null;
+let zoomV = 1, panV = [0, 0], pausadoNoMeio = false;
+for (const id of ['vCor', 'vSo', 'vDesl']) $(id).onchange = () => repintar();
+$('vLer').onchange = () => { if (texto) desenhar(); };
+$('vZoomMais').onclick = () => { zoomV = Math.min(40, zoomV * 1.4); repintar(); };
+$('vZoomMenos').onclick = () => { zoomV = Math.max(0.2, zoomV / 1.4); repintar(); };
+$('vAjustar').onclick = () => { zoomV = 1; panV = [0, 0]; repintar(); };
+$('vista').addEventListener('wheel', ev => { ev.preventDefault(); zoomV = Math.min(40, Math.max(0.2, zoomV * (ev.deltaY < 0 ? 1.15 : 1 / 1.15))); repintar(); }, { passive: false });
+{ let arr = null; $('vista').addEventListener('mousedown', ev => { if (ev.button === 1 || ev.shiftKey) arr = [ev.clientX, ev.clientY]; }); addEventListener('mousemove', ev => { if (!arr) return; panV[0] += ev.clientX - arr[0]; panV[1] += ev.clientY - arr[1]; arr = [ev.clientX, ev.clientY]; repintar(); }); addEventListener('mouseup', () => { arr = null; }); $('vista').addEventListener('dblclick', () => $('vAjustar').click()); }
+$('vBusca').oninput = () => { if (!vista) return; pausadoNoMeio = true; if (tocando) $('vPlay').click(); passoAtual = Math.round(+$('vBusca').value / 1000 * vista.segs.length); const s = vista.segs[Math.max(0, passoAtual - 1)]; $('vInfo').textContent = s ? 'linha ' + s[6] + ' · Z ' + s[4] + ' · ' + Math.round(100 * passoAtual / vista.segs.length) + '%' : ''; repintar(); };
+$('vRelatorio').onclick = () => { if (!texto) return; baixar('\ufeff' + G.resumoCSV([{ nome, texto }], cfg()), nome.replace(/\.\w+$/, '') + '_relatorio.csv', 'text/csv'); };
+$('vRecarregar').onclick = () => { const i = $('arquivo'); if (i && i.files && i.files[0]) i.dispatchEvent(new Event('change')); };
 $('vPlay').onclick = () => {
   if (!vista) return;
   if (tocando) { tocando = false; clearInterval(timer); $('vPlay').textContent = '▶ Reproduzir'; repintar(); return; }
-  tocando = true; passoAtual = 0; $('camada').value = $('camada').max; $('vPlay').textContent = '⏸ Pausar';
+  tocando = true; if (!pausadoNoMeio || passoAtual >= vista.segs.length) passoAtual = 0; pausadoNoMeio = false; $('camada').value = $('camada').max; $('vPlay').textContent = '⏸ Pausar';
   const vel = () => Math.max(1, Math.round(vista.segs.length / (40 * (+$('vVel').value || 1) ** -1 * 25)));
-  timer = setInterval(() => { passoAtual += vel(); if (passoAtual >= vista.segs.length) { passoAtual = vista.segs.length; tocando = false; clearInterval(timer); $('vPlay').textContent = '▶ Reproduzir'; } const s = vista.segs[Math.max(0, passoAtual - 1)]; $('vInfo').textContent = s ? 'linha ' + s[6] + ' · Z ' + s[4] + ' · ' + Math.round(100 * passoAtual / vista.segs.length) + '%' : ''; repintar(); }, 40);
+  timer = setInterval(() => { passoAtual += vel(); if (passoAtual >= vista.segs.length) { passoAtual = vista.segs.length; tocando = false; clearInterval(timer); $('vPlay').textContent = '▶ Reproduzir'; } const s = vista.segs[Math.max(0, passoAtual - 1)]; $('vInfo').textContent = s ? 'linha ' + s[6] + ' · Z ' + s[4] + ' · ' + Math.round(100 * passoAtual / vista.segs.length) + '%' : ''; $('vBusca').value = Math.round(1000 * passoAtual / vista.segs.length); repintar(); }, 40);
 };
 $('vFoto').onclick = () => { const a = el('a'); a.href = $('vista').toDataURL('image/png'); a.download = nome.replace(/\.\w+$/, '') + '_vista.png'; a.click(); };
 $('vista').onclick = ev => {

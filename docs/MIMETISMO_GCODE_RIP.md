@@ -49,3 +49,13 @@ Nas extensões: reproduzir a impressão (Zovo, Genius, G-Code Viewer & Editor), 
 movimento e ir para a linha (Zovo, Genius). Na página Ferramentas de G-code → 4:
 ▶ Reproduzir / ⏸ Pausar (com velocidade e marcador do bico), 📷 Captura (PNG), e clique num movimento → linha original do
 G-code (inclusive dentro de arcos G2/G3) com a explicação do comando. Conferido em teste de tela (arco → linha 9).
+
+## Rodada 4 — visão do RIP sobre as telas reais das extensões
+O RIP abriu os webviews REAIS de 4 extensões (o 5º, G-code Genius, não tem tela: é editor/comandos) com um
+"VS Code de mentira" e o seu cubo.gcode, e a página do Mesa 3D no mesmo navegador; comparou os controles.
+Faltavam no Mesa 3D (e entraram na seção 4/4b): ponto da impressão arrastável, velocidade de reprodução com nome,
+Cor por (camada, tipo de movimento, velocidade/mapa de calor, altura Z, ferramenta T), só a camada atual,
+esconder deslocamentos, Ler como (automático/impressora/CNC), zoom (+/−, roda do mouse, Shift+arrastar), Ajustar,
+Relatório (CSV), Recarregar, seletor de placa do 3MF e **Retomar a impressão a partir de uma camada** (do Zovo Pro).
+A própria visão achou um erro: com arquivo grande, a cor por velocidade estourava a pilha (Math.max(...)) — corrigido.
+Resta só "placa", que aparece apenas com 3MF de várias placas. 42/42 testes.
