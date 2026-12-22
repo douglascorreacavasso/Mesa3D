@@ -6,6 +6,10 @@
   "arquivos": [
     "Mesa3D-Setup-Windows-x64.exe"
   ],
-  "prerelease": false,
-  "revisao": 2
+  "prerelease": true,
+  "revisao": 3,
+  "jobs_obrigatorios": [
+    "build"
+  ],
+  "observacao": "O instalador vem do job build do workflow do repositório. O teste nativo no Windows (job native windows-latest) foi cancelado nas últimas execuções; por isso é pré-release."
 }
