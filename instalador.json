@@ -1,0 +1,17 @@
+{
+  "app_id": "DouglasCorreaCavasso.Mesa3D",
+  "nome": "Mesa3D",
+  "executavel": "Mesa3D.exe",
+  "icone": "Mesa3D.ico",
+  "versao": "1.0.0",
+  "modo": "web",
+  "web": {
+    "raiz": ".",
+    "indice": "index.html",
+    "excluir": [
+      "instalador_gerado",
+      "_build_instalador",
+      "ferramentas_instalador"
+    ]
+  }
+}
