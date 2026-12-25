@@ -1,0 +1,63 @@
+{
+  "gates": {
+    "baseline_caption": true,
+    "synthetic_content_parity": true,
+    "caption_absent": true,
+    "rounded_region": true,
+    "controls": true,
+    "resize_method_actual": true,
+    "max_restore_min_close": true,
+    "baseline_closed": true
+  },
+  "passed": true,
+  "baseline": {
+    "pid": 11396,
+    "caption_absent": false,
+    "fixture_click": true,
+    "capture": [
+      1400,
+      900,
+      324
+    ],
+    "close": true
+  },
+  "candidate": {
+    "pid": 41308,
+    "caption_absent": true,
+    "fixture_click": true,
+    "capture": [
+      1384,
+      861,
+      242
+    ],
+    "region_type": 3,
+    "round_corner_out": true,
+    "center_in": true,
+    "controls": {
+      "min": true,
+      "max": true,
+      "close": true
+    },
+    "resize_api": true,
+    "resize_geometry": true,
+    "resize_rects": [
+      [
+        130,
+        130,
+        1384,
+        861
+      ],
+      [
+        130,
+        130,
+        1432,
+        893
+      ]
+    ],
+    "max": true,
+    "restore": true,
+    "min": true,
+    "close": true
+  },
+  "scope": "synthetic loopback only; drag region provided by helper but physical drag not exercised; no real app/backend/profile or shortcut change"
+}
