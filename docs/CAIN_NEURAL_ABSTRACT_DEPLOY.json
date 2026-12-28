@@ -1,0 +1,29 @@
+{
+  "status": "PASS",
+  "app": "Mesa3D 3.3B + CAIN neural cold virtual",
+  "source_commit": "c017a3a908e17723eddc1808e5dd058815e5c247",
+  "delta": {
+    "cain-mesa-ui.mjs": "233bfc6a2d601de40f81ead38a14bfaa73105d7938061efc9b554d67d54ffa78",
+    "cain-mesa-neural.mjs": "f6f7f16b6afb650e02b7c9c89e52d235f1850f8af3b48d947bbc24f44cef63ed",
+    "cain-mesa-neural-runtime.js": "993fea3311c82d6ff2e58bce2be37bd4d7a435daadbdfbad71d7c1799c8a137e"
+  },
+  "fixed": {
+    "Mesa3D.exe": "5341e91d08711aa0d5c4e574c46c3f308b811115d97b9cf56be541d6ae1cd77e",
+    "Mesa3D.ico": "75fe28ad6784c910d4cba41bb874983333407333f588ea2b7ef793e4a4627a4c",
+    "PROGRAMA/servidor.py": "86f44e9c8e6ddc73d483cd8089605b0438e7b199394a9c1b9edd8e846d18ef2d",
+    "PROGRAMA/desktop_windows.py": "10886e7611cb66d863e3b2b989da30d8b975dc477877267f561645a471ca3acf"
+  },
+  "backup_target_files": 1,
+  "backup_verified": true,
+  "qa_clone": 12,
+  "qa_installed": 12,
+  "node": 17,
+  "guard": {
+    "ram": 13.868270874023438,
+    "cpu": 5.8
+  },
+  "real_profile_accessed": false,
+  "private_library_accessed": false,
+  "hardware_accessed": false,
+  "weights_promoted": false
+}
