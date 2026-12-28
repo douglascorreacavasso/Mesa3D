@@ -1,0 +1,2 @@
+import {generate,validateReceipt} from './cain-mesa-assembly.mjs';
+self.onmessage=e=>{const m=e.data;try{if(!m||!Number.isInteger(m.id)||!['generate','verify'].includes(m.action))throw Error('Contrato de tarefa inválido');const result=m.action==='generate'?generate(m.brief):validateReceipt(m.receipt);self.postMessage({id:m.id,status:'ok',result})}catch(err){self.postMessage({id:m?.id,status:'error',message:String(err.message||err)})}};

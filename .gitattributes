@@ -19,3 +19,5 @@
 *.docx binary
 *.xlsx binary
 # --- fim do bloco ---
+PROGRAMA/web/cain-mesa-planner.js -text
+PROGRAMA/web/cain-mesa-assembly.mjs -text

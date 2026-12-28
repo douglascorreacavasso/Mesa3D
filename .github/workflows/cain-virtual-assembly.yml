@@ -1,0 +1,20 @@
+name: Mesa3D - CAIN virtual assembly candidate
+on:
+  push:
+    branches: ['candidate/mesa3d-cain-virtual-assembly-20261228']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  virtual-assembly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify virtual assembly and native geometry regressions
+        working-directory: PROGRAMA/web
+        run: node --test cain-mesa-assembly.test.mjs assembly-core.test.mjs connector-collision.test.mjs connector-preview.test.mjs
