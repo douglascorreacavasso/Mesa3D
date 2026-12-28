@@ -395,7 +395,7 @@ function excluirPartes(){
  ms.forEach((m,i)=>{const l=document.createElement('label');l.className='chk';const inp=document.createElement('input');inp.type='checkbox';inp.value=i;l.append(inp,document.createTextNode(' '+m.userData.obj.nome+' · instância '+(m.userData.obj.inst.indexOf(m)+1)));c.querySelector('#partsList').append(l,document.createElement('br'));});
  c.querySelector('#partsDelete').onclick=()=>{const selected=[...c.querySelectorAll('input:checked')].map(x=>ms[+x.value]).filter(m=>todosMeshes().includes(m));if(!selected.length)return aviso('Marque as partes.');guardar();for(const m of selected){const o=m.userData.obj;o.inst=o.inst.filter(x=>x!==m);grupoObjetos.remove(m);}S.objetos=S.objetos.filter(o=>o.inst.length);if(selected.includes(S.sel3d))S.sel3d=null;mudouCena();fecharJanela();aviso(`${selected.length} parte(s) excluída(s).`);};
 }
-tools.assembly=abrirMontagem;
+tools.assembly=abrirMontagem;tools.cainAssembly=abrirCainMontagem;
 tools.connectParts=abrirConectoresEntre;
 tools.referenceScale=escalaReferencia;tools.deleteParts=excluirPartes;tools.universalTests=()=>abrirTestesUniversais();
 $('#btReferenceScale').onclick=escalaReferencia;$('#btDeleteParts').onclick=excluirPartes;
@@ -609,6 +609,12 @@ function planoCorte() {
   planoMostrado = new THREE.Mesh(new THREE.PlaneGeometry(t.x + 16, t.y + 16), new THREE.MeshBasicMaterial({ color: 0xe39a58, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }));
   planoMostrado.position.set(c.x, c.y, +inp.value);
   grupoGizmo.add(planoMostrado); pedir();
+}
+function abrirCainMontagem(){
+  let closed=false,dispose=null;
+  const c=janela('CAIN · Laboratório virtual de montagem','<div id="cainMesaHost">Carregando...</div>',()=>{closed=true;dispose?.();});
+  const host=c.querySelector('#cainMesaHost');
+  import('./cain-mesa-ui.mjs').then(ui=>{if(!closed&&host.isConnected)dispose=ui.mountVirtualAssembly(host);}).catch(e=>{if(!closed&&host.isConnected)host.textContent=e.message;});
 }
 function abrirMontagem(){
   let groups;
