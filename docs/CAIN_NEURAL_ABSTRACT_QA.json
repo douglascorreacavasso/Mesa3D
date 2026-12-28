@@ -1,0 +1,37 @@
+{
+  "checks": [
+    "sha-256-runtime",
+    "positive-normal-dfs",
+    "no-result-mutation",
+    "duplicate-idempotent",
+    "negative-native",
+    "negative-recorded",
+    "both-classes",
+    "8-objective-features",
+    "cold-no-weights",
+    "graph-separate",
+    "reopen-same",
+    "new-profile-isolated",
+    "contradictory-label-rejected",
+    "connector-fixture-rejected",
+    "adaptive-not-promoted",
+    "corrupt-profile-preserved",
+    "fallback-no-effect"
+  ],
+  "positive": 2,
+  "negative": 0,
+  "status": {
+    "status": "cold_start",
+    "samples": 3,
+    "cycles": 2,
+    "initialSha": "9bba00ea6603dea84a06872c7e65c21cf3193c7635f3468ab1c132d446f9424e",
+    "examples": 3,
+    "weightsPromoted": false
+  },
+  "labels": [
+    1,
+    1,
+    0
+  ],
+  "scope": "Synthetic abstract virtual volumes only; existing DFS output not changed; no physical geometry or printer invoked"
+}
