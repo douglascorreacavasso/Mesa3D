@@ -28,6 +28,7 @@ import fatiador_avancado
 import prusa_local
 import embedded_scan
 import gcode_preflight
+import primeira_camada
 import calibracao_labirinto
 import printer_setup
 import printer_discovery
@@ -607,6 +608,7 @@ def encerrar(_d):
     threading.Timer(0.5, SERVIDOR.shutdown).start()
     return {"ok": True}
 POST["/api/encerrar"] = encerrar
+POST.update({"/api/teste/primeira-camada":primeira_camada.generate})
 POST.update({"/api/teste/labirinto-gcode":lambda d:calibracao_labirinto.generate(d.get("ajustes") or {},SAIDA),"/api/gcode/preflight":lambda d: gcode_preflight.audit(d.get("gcode", ""), tuple(map(float,d.get("mesa",[235,235,280])))),"/api/teste/iniciar":teste_iniciar,"/api/teste/diagnosticar":teste_diagnosticar})
 GET["/api/prusa/status"] = lambda d: prusa_local.engine_info()
 def assistente_acao(d):

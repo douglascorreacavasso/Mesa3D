@@ -442,10 +442,11 @@ def fatiar(pecas, ajustes=None, ao_progredir=None):
         abaixo = [regioes[j] for j in range(max(0, i - nb), i)]
         solido = Polygon()
         if not dentro.is_empty:
-            cobre_cima = acima[0] if len(acima) == nt else Polygon()
+            # Zero camadas de topo/base desabilita o respectivo sólido.
+            cobre_cima = (acima[0] if len(acima) == nt else Polygon()) if nt else dentro
             for r in acima[1:]:
                 cobre_cima = cobre_cima.intersection(r)
-            cobre_baixo = abaixo[0] if len(abaixo) == nb else Polygon()
+            cobre_baixo = (abaixo[0] if len(abaixo) == nb else Polygon()) if nb else dentro
             for r in abaixo[1:]:
                 cobre_baixo = cobre_baixo.intersection(r)
             solido = dentro.difference(cobre_cima).union(dentro.difference(cobre_baixo)).buffer(0)
