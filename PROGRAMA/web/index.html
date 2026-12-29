@@ -30,7 +30,7 @@
     <button class="bt-topo" id="autoSession" title="Salvamento automático da geometria">Auto: iniciar</button><button class="bt-topo" id="autoRecover">Recuperar auto</button><button class="bt-topo" id="autoPrevious">Auto anterior</button><button class="bt-topo" id="installLocal" onclick="location.href='/distribuicao/'">↓ Instalação</button>
     <button class="bt-topo" onclick="location.href='central.html'">Central universal</button>
     <button id="btPainel" class="bt-topo" aria-expanded="true">Painel</button>
-    <button class="bt-topo" id="btUniversal">Testes universais</button><button id="btDiagnostico" class="bt-topo" title="Verificar ambiente local, versão e portas sem conectar">Diagnóstico do ambiente</button>
+    <button class="bt-topo" id="btUniversal">Testes universais</button><button class="bt-topo" id="btFirstLayer">Primeira camada</button><button id="btDiagnostico" class="bt-topo" title="Verificar ambiente local, versão e portas sem conectar">Diagnóstico do ambiente</button>
     <button id="btExtras" class="bt-topo" title="As ferramentas a mais, feitas para a sua BLU-3">Extras da BLU-3 ▾</button>
     <button id="btTour" class="bt-topo" title="Guia da detecção à preparação da peça e à impressão">Guia passo a passo</button>
     <button id="btManual" class="bt-topo" title="Abrir o manual">Manual</button>
@@ -246,6 +246,7 @@
 <hr><label>Rotação do preenchimento global ° <input id="globalAngle" type="number" min="-360" max="360"></label><label>Direção de carga XY ° <input id="loadAngle" type="number" min="-360" max="360"></label><p>O relatório mede alinhamento geométrico, não resistência estrutural. Salvo no navegador local; os volumes não acompanham automaticamente objetos movidos.</p></dialog>
 <script>window.MESA3D_READY=false;window.addEventListener('DOMContentLoaded',()=>{const show=()=>{if(window.MESA3D_READY)return;const e=document.getElementById('falha3d');e.hidden=false;e.textContent='Bancada 3D não inicializou. Verifique WebGL e os arquivos do programa. Recarregue a página ou consulte o console (F12).';};setTimeout(show,10000);window.addEventListener('unhandledrejection',event=>{if(!window.MESA3D_READY)show();});});</script><script type="module" src="app.js"></script>
 <script src="tour.js"></script>
+<script src="first-layer.js" defer></script>
 <script src="continuidade.js" defer></script>
 <script>if(window.MESA_PREVIEW)document.getElementById("installLocal").onclick=()=>{if(window.parent!==window)window.parent.document.getElementById("download").click();else location.href="../../index.html"};</script><script id="aviso-so-no-computador">/* programa local: fora do proprio PC, manda para o aviso */
 (function(){

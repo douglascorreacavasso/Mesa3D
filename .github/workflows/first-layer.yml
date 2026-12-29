@@ -1,0 +1,24 @@
+name: Primeira camada (contorno isolado)
+on:
+  pull_request:
+    paths:
+      - 'PROGRAMA/primeira_camada.py'
+      - 'PROGRAMA/test_primeira_camada.py'
+      - 'PROGRAMA/motores_embutidos/scan3d/fatiador.py'
+      - 'PROGRAMA/web/first-layer.js'
+      - 'PROGRAMA/web/index.html'
+      - 'PROGRAMA/web/app.js'
+      - 'PROGRAMA/servidor.py'
+      - '.github/workflows/first-layer.yml'
+jobs:
+  static-and-synthetic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy shapely
+      - run: python -m unittest -v test_primeira_camada
+        working-directory: PROGRAMA
+      - run: node --check PROGRAMA/web/first-layer.js

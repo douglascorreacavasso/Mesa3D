@@ -4,6 +4,23 @@ from pathlib import Path
 from contextlib import contextmanager
 from serial_win import valid_ack
 
+
+# Exact, existing read-only queries. A non-Marlin identity/unknown dialect cannot
+# gain an active command route by typing G-code manually. The dedicated stop
+# control remains separate; no firmware is promised an independent emergency parser.
+READONLY_UNHOMOLOGATED = frozenset(("M115", "M105", "M114", "M119", "M503"))
+
+def manual_command_allowed(info, command):
+    if info.get("porta") == "VIRTUAL" or info.get("firmware") == "Marlin":
+        return True
+    return str(command).strip().upper() in READONLY_UNHOMOLOGATED
+
+def active_firmware_error(info):
+    declared = info.get("firmware_declarado") or " / ".join(info.get("firmware_declaracoes") or []) or info.get("firmware") or "não identificado"
+    return ("Firmware reportado: %s. A comunicação não comprova compatibilidade do protocolo "
+            "de movimento/impressão. Adaptador ativo ainda não homologado; mantenha somente consultas de leitura.") % declared
+
+
 def checked_dimensions(value):
     if not isinstance(value, (list,tuple)) or len(value)!=3 or any(isinstance(x,bool) or not isinstance(x,(int,float)) or not math.isfinite(x) or not 20<=x<=2000 for x in value):
         raise ValueError("Confirme as três dimensões físicas da mesa em mm.")
@@ -41,7 +58,9 @@ def setup_action(conn, data):
     action=data.get("acao")
     if action=="identificar":
         return {"resposta":ack(conn,"M115")+ack(conn,"M105")+ack(conn,"M114"),"simulacao":state["info"].get("porta")=="VIRTUAL"}
-    if data.get("confirmado") is not True or data.get("cartesiana") is not True or state["info"].get("firmware")!="Marlin":
+    if state["info"].get("firmware")!="Marlin":
+        raise ValueError(active_firmware_error(state["info"]))
+    if data.get("confirmado") is not True or data.get("cartesiana") is not True:
         raise ValueError("Teste ativo limitado a Marlin cartesiano, com perfil e área livre confirmados.")
     mesa=checked_dimensions(data.get("mesa"))
     if mesa!=tuple(state["info"].get("mesa_configurada",())):
