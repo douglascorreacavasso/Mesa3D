@@ -8,7 +8,7 @@ from pathlib import Path
 from bed_calibration import BedCalibration
 
 CHECKS={"perfil_confirmado":True,"homing_confirmado":True,
-        "area_livre":True,"fins_curso_confirmados":True}
+        "area_livre":True,"fins_curso_confirmados":True,"cartesiana":True}
 
 
 class FakeConn:
@@ -113,6 +113,16 @@ class TestBedCalibration(unittest.TestCase):
         self.assertEqual(self.conn.calls,[])
     def test_robin_no_active_mode(self):
         with self.assertRaises(ValueError):self.start("ativo")
+        self.assertEqual(self.conn.calls,[])
+    def test_marlin_without_cartesian_confirmation_blocked(self):
+        self.conn.info["firmware"]="Marlin"
+        with self.assertRaises(ValueError):self.start("ativo",cartesiana=False)
+        self.assertEqual(self.conn.calls,[])
+    def test_manual_does_not_require_cartesian_motion_homologation(self):
+        self.start("manual",cartesiana=False);self.read();self.no_motion()
+    def test_marlin_step_requires_cartesian_reconfirmation(self):
+        self.active()
+        with self.assertRaises(ValueError):self.action("passo",eixo="X",delta_mm=2,confirmado=True,**{**CHECKS,"cartesiana":False})
         self.assertEqual(self.conn.calls,[])
     def test_robin_manual_step_blocked(self):
         self.start()

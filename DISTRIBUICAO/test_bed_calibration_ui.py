@@ -68,6 +68,8 @@ def run():
                 assert page.locator('#bcMode option[value=ativo]').is_disabled()==(firmware!='Marlin')
                 if firmware=='Marlin':
                     page.locator('#bcMode').select_option('ativo')
+                    assert page.locator('#bcStart').is_disabled()
+                    page.locator('#bcCartesian').check()
                 page.locator('#bcStart').click()
                 page.wait_for_function("document.querySelector('#bcCurrent').textContent.includes('1/4')")
                 assert page.locator('#bcConfirm').is_disabled()

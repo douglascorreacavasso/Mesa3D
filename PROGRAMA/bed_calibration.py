@@ -161,8 +161,8 @@ class BedCalibration:
         mode = data.get("modo")
         if mode not in ("manual", "ativo"):
             raise ValueError("Escolha o painel físico (manual) ou Marlin homologado (incremental).")
-        if mode == "ativo" and info.get("firmware") != "Marlin":
-            raise ValueError("Movimento ativo não homologado para este firmware. Use o painel físico e leia M114.")
+        if mode == "ativo" and (info.get("firmware") != "Marlin" or data.get("cartesiana") is not True):
+            raise ValueError("Movimento ativo limitado a Marlin cartesiano confirmado. Use o painel físico e leia M114.")
         self._port = conn.porta
         self.session = {"schema":"mesa3d.calibracao-mesa.v1", "id":uuid.uuid4().hex,
             "rev":0, "estado":"em_andamento", "modo":mode, "porta":info["porta"],
@@ -212,6 +212,8 @@ class BedCalibration:
             if s["estado"] != "pausada":
                 raise ValueError("A sessão não está pausada.")
             _confirmed(data)
+            if s["modo"] == "ativo" and (info.get("firmware") != "Marlin" or data.get("cartesiana") is not True):
+                raise ValueError("Reconfirme a cinemática Marlin cartesiana.")
             s.update(estado="pronta" if len(s["cantos"]) == 4 else "em_andamento",
                      aviso="Retomada sem movimento; confirme uma nova leitura.")
             s["rev"] += 1
@@ -256,8 +258,8 @@ class BedCalibration:
                 self._invalidate(e)
                 raise
         elif op == "passo":
-            if s["modo"] != "ativo" or info.get("firmware") != "Marlin":
-                raise ValueError("Firmware sem homologação ativa; somente painel físico e leitura.")
+            if s["modo"] != "ativo" or info.get("firmware") != "Marlin" or data.get("cartesiana") is not True:
+                raise ValueError("Movimento ativo limitado a Marlin cartesiano confirmado; somente painel físico e leitura nos demais casos.")
             _confirmed(data)
             if data.get("confirmado") is not True:
                 raise ValueError("Autorize este único incremento e acompanhe a máquina.")

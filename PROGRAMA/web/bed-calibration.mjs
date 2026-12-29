@@ -7,6 +7,7 @@ const gate=c=>({
   homing_confirmado:c.querySelector('#bcHome').checked,
   area_livre:c.querySelector('#bcClear').checked,
   fins_curso_confirmados:c.querySelector('#bcStops').checked,
+  cartesiana:c.querySelector('#bcCartesian').checked,
 });
 export function openBedCalibration({janela,api,mesa,preview=false,openConnection,legacyExport,ask=window.confirm.bind(window)}){
  let closed=false,busy=false,pauseRequested=false,pending=null,s=null,connection=null;
@@ -20,6 +21,7 @@ export function openBedCalibration({janela,api,mesa,preview=false,openConnection
     <label class="chk"><input type="checkbox" id="bcClear"> Área livre; bico com folga segura (no incremental, Z ≥ 5 mm).</label><br>
     <label class="chk"><input type="checkbox" id="bcStops"> Fins de curso conferidos no painel físico; nunca forçar a máquina.</label><br>
     <label>Modo <select id="bcMode"><option value="manual">Painel físico + leitura M114 (sem movimento USB)</option><option value="ativo" disabled>Incremental supervisionado — Marlin homologado</option></select></label>
+    <label id="bcCartesianRow" class="chk" hidden><input type="checkbox" id="bcCartesian"> Confirmei cinemática Marlin cartesiana; não usar modo incremental em outra cinemática.</label><br>
     <button class="principal" id="bcStart" type="button" disabled>Iniciar 4 cantos</button>
    </fieldset>
    <section aria-label="Sequência dos quatro cantos" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px">
@@ -54,7 +56,8 @@ export function openBedCalibration({janela,api,mesa,preview=false,openConnection
    pauseRequested=false;
    try{s=await request('pausar');}catch(error){try{s=await request('status');if(['em_andamento','pronta'].includes(s.estado))s=await request('pausar');}catch(_){/* no follow-up motion; reopening shows actual status */}}
  }
- const allChecked=()=>checks.every(x=>el(x).checked);
+ const modeActive=()=>((s&&['em_andamento','pronta','pausada'].includes(s.estado))?s.modo:el('bcMode').value)==='ativo';
+ const allChecked=()=>checks.every(x=>el(x).checked)&&(!modeActive()||el('bcCartesian').checked);
  function show(){
    if(closed)return;
    const idx=s?.cantos?.length||0, running=s?.estado==='em_andamento', ready=s?.estado==='pronta', paused=s?.estado==='pausada', has=running||ready||paused;
@@ -64,6 +67,7 @@ export function openBedCalibration({janela,api,mesa,preview=false,openConnection
    el('bcMode').querySelector('[value="ativo"]').disabled=firmware!=='Marlin';
    if(firmware!=='Marlin'&&!has)el('bcMode').value='manual';
    el('bcMode').disabled=has||busy||preview;
+   el('bcCartesianRow').hidden=!modeActive();
    el('bcStart').disabled=has||busy||preview||!allChecked()||!profileMatch||!connection?.conectado||!!connection?.imprimindo;
    el('bcProgress').value=idx;
    el('bcCurrent').textContent=idx===4?'4/4 · todos os cantos observados.':has?'Canto '+(idx+1)+'/4 · '+CORNERS[idx]:s?.estado==='salva'?'Levantamento salvo.':'Ainda não iniciado (0/4).';
@@ -106,6 +110,7 @@ export function openBedCalibration({janela,api,mesa,preview=false,openConnection
    busy=false;show();
  }
  checks.forEach(x=>el(x).onchange=show);
+ el('bcMode').onchange=show;el('bcCartesian').onchange=show;
  el('bcVisual').onchange=show;el('bcStep').onchange=show;
  el('bcConnection').onclick=()=>openConnection?.();
  el('bcStart').onclick=()=>{if(!allChecked()||!connection?.conectado)return;void doAction('iniciar',{modo:el('bcMode').value,porta:connection.info.porta,mesa:mesa.slice(),...gate(c)},'Iniciando registro sem mover…');};
