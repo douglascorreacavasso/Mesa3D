@@ -16,7 +16,7 @@ $base=Join-Path $env:LOCALAPPDATA 'Programs\Mesa3D';$data=Join-Path $env:LOCALAP
 function PythonOK($path){
  if(!$path -or !(Test-Path -LiteralPath $path -PathType Leaf)){return $false}
  try{
-  & $path -c 'import sys,sysconfig,ctypes,ssl,sqlite3;sys.exit(0 if sys.implementation.name=="cpython" and sys.version_info[:2] in ((3,13),(3,14)) and sysconfig.get_platform()=="win-amd64" and not sysconfig.get_config_var("Py_GIL_DISABLED") else 1)' 2>$null | Out-Null
+  & $path -c "import sys,sysconfig,ctypes,ssl,sqlite3;sys.exit(0 if sys.implementation.name=='cpython' and sys.version_info[:2] in ((3,13),(3,14)) and sysconfig.get_platform()=='win-amd64' and not sysconfig.get_config_var('Py_GIL_DISABLED') else 1)" 2>$null | Out-Null
   return ($LASTEXITCODE -eq 0)
  }catch{return $false}
 }
@@ -45,7 +45,7 @@ function FindPython {
 }
 function LogPython($label,$path){
  Write-Output ($label+': '+$path)
- & $path -c 'import sys,sysconfig;print(sys.executable,sys.version,sysconfig.get_platform(), "GIL-disabled:", sysconfig.get_config_var("Py_GIL_DISABLED"))'
+ & $path -c "import sys,sysconfig;print(sys.executable,sys.version,sysconfig.get_platform(), 'GIL-disabled:', sysconfig.get_config_var('Py_GIL_DISABLED'))"
  if($LASTEXITCODE -ne 0){throw 'Falha ao identificar interpretador.'}
 }
 $mutex=[System.Threading.Mutex]::new($false,'Local\Mesa3DInstaller');$locked=$false
