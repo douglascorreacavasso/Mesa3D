@@ -97,46 +97,90 @@ jobs:
         run: |
           python -c "from pathlib import Path; import hashlib; p=Path('downloads'); assert Path('Mesa3D.exe').read_bytes()==(p/'Mesa3D-Setup-Windows-x64.exe').read_bytes(); assert all(hashlib.sha256((p/n).read_bytes()).hexdigest()==h for h,n in (line.split() for line in (p/'SHA256SUMS.txt').read_text().splitlines())); print('SHA256 OK')"
           python DISTRIBUICAO/stress_startup.py
-      - name: Windows - instalar e testar executável
+      - name: Windows - instalar pacote reconstruído (sem UI)
         if: runner.os == 'Windows'
+        timeout-minutes: 7
         shell: powershell
         run: |
           $tokens=$null; $errors=$null
           [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'DISTRIBUICAO/install.ps1').Path,[ref]$tokens,[ref]$errors) | Out-Null
           if ($errors.Count) { throw ($errors | Out-String) }
-          $p=Start-Process -FilePath (Resolve-Path 'Mesa3D.exe') -ArgumentList '--silent' -PassThru -Wait
-          if ($p.ExitCode -ne 0) { Get-Content "$env:LOCALAPPDATA\Mesa3D\mesa3d-instalacao.log"; exit 1 }
-          $p=Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Mesa3D\Mesa3D.exe" -ArgumentList '--check' -PassThru -Wait
-          if ($p.ExitCode -ne 0) { exit 1 }
+          $p=Start-Process -FilePath (Resolve-Path 'Mesa3D.exe') -ArgumentList '--silent' -PassThru
+          $finished=$p.WaitForExit(360000)
+          $installLog="$env:LOCALAPPDATA\Mesa3D\mesa3d-instalacao.log"
+          if (Test-Path -LiteralPath $installLog) { Get-Content -LiteralPath $installLog }
+          if (!$finished) { throw 'Timeout instalador Windows (360 s)' }
+          if ($p.ExitCode -ne 0) { throw "Instalador Windows falhou: $($p.ExitCode)" }
+      - name: Windows - checagem CLI sem diálogo e dependências instaladas
+        if: runner.os == 'Windows'
+        timeout-minutes: 3
+        shell: powershell
+        run: |
+          $p=Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Mesa3D\Mesa3D.exe" -ArgumentList '--check' -PassThru
+          $finished=$p.WaitForExit(90000)
+          foreach ($name in @('mesa3d-launcher.log','mesa3d-inicializacao.log')) {
+            $source=Join-Path "$env:LOCALAPPDATA\Mesa3D" $name
+            if(Test-Path -LiteralPath $source){Get-Content -LiteralPath $source -Tail 100}
+          }
+          if (!$finished) { throw 'Timeout do EXE instalado --check (90 s)' }
+          if ($p.ExitCode -ne 0) { throw "EXE instalado --check falhou: $($p.ExitCode)" }
           $venv=(Get-Content -LiteralPath "$env:LOCALAPPDATA\Mesa3D\python-path.txt" -Raw).Trim()
           & $venv "$env:LOCALAPPDATA\Programs\Mesa3D\PROGRAMA\desktop_windows.py" --check
           if ($LASTEXITCODE -ne 0) { throw 'Instalacao sem janela nativa funcional' }
-          & $venv -m unittest discover -s PROGRAMA -p test_desktop.py -v
+          & $venv -m unittest discover -s "$env:LOCALAPPDATA\Programs\Mesa3D\PROGRAMA" -p test_desktop.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Regressao desktop' }
-          # Exercise the installed GUI launcher with real WinForms/WebView2 on a synthetic page.
-          # This path never starts the printing server or opens USB/serial.
+          & $venv -m unittest discover -s "$env:LOCALAPPDATA\Programs\Mesa3D\PROGRAMA" -p test_native_chrome.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Regressao CLI/chrome' }
+      - name: Windows - smoke real WinForms/WebView2 isolado
+        if: runner.os == 'Windows'
+        timeout-minutes: 3
+        shell: powershell
+        run: |
+          # Synthetic page only: no real user profile, no printer server or USB/serial.
           $p=Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Mesa3D\Mesa3D.exe" -ArgumentList '--smoke-native' -PassThru
-          if (!$p.WaitForExit(90000)) { throw 'Timeout smoke desktop' }
-          $smokeLog="$env:LOCALAPPDATA\Mesa3D\mesa3d-native-smoke.log"
-          if (Test-Path $smokeLog) { Get-Content $smokeLog }
-          if ($p.ExitCode -ne 0) { Get-Content "$env:LOCALAPPDATA\Mesa3D\mesa3d-launcher.log"; throw 'Janela nativa falhou' }
+          $finished=$p.WaitForExit(90000)
+          foreach ($name in @('mesa3d-native-smoke.log','mesa3d-launcher.log','mesa3d-inicializacao.log')) {
+            $source=Join-Path "$env:LOCALAPPDATA\Mesa3D" $name
+            if(Test-Path -LiteralPath $source){Get-Content -LiteralPath $source -Tail 100}
+          }
+          if (!$finished) { throw 'Timeout do smoke desktop (90 s)' }
+          if ($p.ExitCode -ne 0) { throw 'Janela nativa falhou' }
           $receipt=Get-Content "$env:LOCALAPPDATA\Mesa3D\mesa3d-native-smoke.json" -Raw | ConvertFrom-Json
           if ($receipt.native_smoke -ne 'PASS' -or $receipt.console -or !$receipt.frameless -or !$receipt.rounded -or !$receipt.min_size_guard) { throw 'Recibo nativo inválido' }
           $receipt | ConvertTo-Json -Depth 5
+      - name: Windows - homologar motores incorporados
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        shell: powershell
+        run: |
+          $venv=(Get-Content -LiteralPath "$env:LOCALAPPDATA\Mesa3D\python-path.txt" -Raw).Trim()
           & $venv -m unittest discover -s "$env:LOCALAPPDATA\Programs\Mesa3D\PROGRAMA" -p test_embedded_engines.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Falha dos motores incorporados' }
           & $venv -m unittest discover -s "$env:LOCALAPPDATA\Programs\Mesa3D\PROGRAMA" -p test_embedded_http.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Falha HTTP dos motores incorporados' }
           & $venv DISTRIBUICAO/test_prusa_native.py --program-root "$env:LOCALAPPDATA\Programs\Mesa3D\PROGRAMA" --require-embedded
           if ($LASTEXITCODE -ne 0) { throw 'PrusaSlicer CLI do pacote nao passou' }
-          $p=Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Mesa3D\Mesa3D.exe" -ArgumentList '--no-ui' -PassThru -Wait
-          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Windows - servidor headless sem sondagem automática
+        if: runner.os == 'Windows'
+        timeout-minutes: 3
+        shell: powershell
+        env:
+          IMP3D_AUTO_SONDA: '0'
+        run: |
+          $p=Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Mesa3D\Mesa3D.exe" -ArgumentList '--no-ui' -PassThru
+          $finished=$p.WaitForExit(90000)
+          foreach ($name in @('mesa3d-launcher.log','mesa3d-inicializacao.log','mesa3d-servidor.log')) {
+            $source=Join-Path "$env:LOCALAPPDATA\Mesa3D" $name
+            if(Test-Path -LiteralPath $source){Get-Content -LiteralPath $source -Tail 100}
+          }
+          if (!$finished) { throw 'Timeout servidor --no-ui (90 s)' }
+          if ($p.ExitCode -ne 0) { throw "EXE --no-ui falhou: $($p.ExitCode)" }
       - name: Recolher evidência da janela nativa
         if: runner.os == 'Windows' && always()
         shell: powershell
         run: |
           New-Item -ItemType Directory -Force native-window-evidence | Out-Null
-          foreach ($name in @('mesa3d-native-smoke.json','mesa3d-native-smoke.log')) {
+          foreach ($name in @('mesa3d-native-smoke.json','mesa3d-native-smoke.log','mesa3d-instalacao.log','mesa3d-launcher.log','mesa3d-inicializacao.log','mesa3d-desktop.log','mesa3d-servidor.log')) {
             $source=Join-Path "$env:LOCALAPPDATA\Mesa3D" $name
             if(Test-Path $source){Copy-Item -LiteralPath $source -Destination native-window-evidence}
           }

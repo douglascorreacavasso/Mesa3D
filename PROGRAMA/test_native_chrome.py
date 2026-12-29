@@ -2,7 +2,7 @@
 import unittest
 from pathlib import Path
 from native_chrome import fit_window, MIN_WINDOW, DEFAULT_WINDOW
-from startup import windows_gui_python
+from startup import windows_gui_python, unattended
 
 class NativeChromeContracts(unittest.TestCase):
     def test_default_fits_desktop(self):
@@ -27,3 +27,9 @@ class NativeChromeContracts(unittest.TestCase):
     def test_absent_gui_interpreter_fails_instead_of_console(self):
         with self.assertRaises(RuntimeError):
             windows_gui_python('python.exe', lambda p:False)
+
+    def test_cli_errors_never_open_interactive_dialogs(self):
+        for mode in ('--check', '--no-ui', '--smoke-native'):
+            self.assertTrue(unattended([mode]))
+        self.assertFalse(unattended([]))
+        self.assertFalse(unattended(['--browser']))

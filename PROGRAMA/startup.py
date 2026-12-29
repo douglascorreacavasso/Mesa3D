@@ -5,6 +5,9 @@ VERSION = '3.3B'
 URL = 'http://127.0.0.1:8862/'
 BASE = Path(__file__).resolve().parent
 
+def unattended(args):
+    return any(flag in args for flag in ('--check', '--no-ui', '--smoke-native'))
+
 def windows_gui_python(executable, exists=lambda p:p.is_file()):
     # Prefer the GUI-subsystem venv redirector, not a console python.exe with hidden flags.
     path = Path(executable).with_name('pythonw.exe')
@@ -165,7 +168,7 @@ if __name__=='__main__':
             d=data_dir();d.mkdir(parents=True,exist_ok=True)
             with (d/'mesa3d-inicializacao.log').open('a',encoding='utf8') as f: traceback.print_exc(file=f)
         except OSError:pass
-        if sys.platform=='win32' and '--smoke-native' not in sys.argv:
+        if sys.platform=='win32' and not unattended(sys.argv[1:]):
             import ctypes
             ctypes.windll.user32.MessageBoxW(0,str(e)+'\nLog: '+str(data_dir()/'mesa3d-inicializacao.log'),'Mesa 3D',16)
         sys.exit(1)

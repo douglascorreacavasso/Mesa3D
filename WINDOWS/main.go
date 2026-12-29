@@ -30,16 +30,35 @@ func guiPython(path string) (string, []string) {
 	}
 }
 
+// CLI/CI contract: diagnostics must finish, not block on invisible message boxes.
+func unattended(args []string) bool {
+	for _, arg := range args {
+		switch arg {
+		case "--check", "--no-ui", "--smoke-native":
+			return true
+		}
+	}
+	return false
+}
+
+func fail(data, detail string, quiet bool) {
+	if f, err := os.OpenFile(filepath.Join(data, "mesa3d-launcher.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600); err == nil {
+		f.WriteString("ERRO: " + detail + "\n")
+		f.Close()
+	}
+	if !quiet { message(detail) }
+	os.Exit(1)
+}
+
 func main() {
-	exe, err := os.Executable()
-	if err != nil { message(err.Error()); os.Exit(1) }
-	base := filepath.Dir(exe)
+	quiet := unattended(os.Args[1:])
 	data := filepath.Join(os.Getenv("LOCALAPPDATA"), "Mesa3D")
 	os.MkdirAll(data, 0700)
+	exe, err := os.Executable()
+	if err != nil { fail(data, err.Error(), quiet); return }
+	base := filepath.Dir(exe)
 	script := filepath.Join(base, "PROGRAMA", "startup.py")
-	if _, err := os.Stat(script); err != nil { message(err.Error()); os.Exit(1) }
-	smoke := false
-	for _, arg := range os.Args[1:] { if arg == "--smoke-native" { smoke = true } }
+	if _, err := os.Stat(script); err != nil { fail(data, err.Error(), quiet); return }
 	candidates := []string{filepath.Join(data, "runtime", "pythonw.exe")}
 	if b, err := os.ReadFile(filepath.Join(data, "python-path.txt")); err == nil {
 		p := strings.TrimSpace(string(b))
@@ -71,11 +90,10 @@ func main() {
 			defer f.Close()
 		}
 		if err := c.Run(); err != nil {
-			if !smoke { message("Inicializacao falhou. Consulte " + filepath.Join(data, "mesa3d-launcher.log")) }
-			os.Exit(1)
+			fail(data, "Inicializacao falhou: " + err.Error() + ". Consulte " + filepath.Join(data, "mesa3d-launcher.log"), quiet)
+			return
 		}
 		return
 	}
-	if !smoke { message("Pythonw 3.10+ nao encontrado. Execute novamente o instalador Mesa3D.exe da raiz.") }
-	os.Exit(1)
+	fail(data, "Pythonw 3.10+ nao encontrado. Execute novamente o instalador Mesa3D.exe da raiz.", quiet)
 }
