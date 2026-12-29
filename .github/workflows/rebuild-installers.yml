@@ -15,6 +15,10 @@ on:
       - 'PROGRAMA/motores_embutidos/**'
       - 'PROGRAMA/embedded_scan.py'
       - 'PROGRAMA/prusa_local.py'
+      - 'PROGRAMA/web/cain-mesa*'
+      - 'PROGRAMA/web/app.js'
+      - 'PROGRAMA/web/index.html'
+      - 'DISTRIBUICAO/test_package.py'
       - '.github/workflows/rebuild-installers.yml'
   push:
     branches: [main]
@@ -39,6 +43,10 @@ on:
       - 'PROGRAMA/motores_embutidos/**'
       - 'PROGRAMA/embedded_scan.py'
       - 'PROGRAMA/prusa_local.py'
+      - 'PROGRAMA/web/cain-mesa*'
+      - 'PROGRAMA/web/app.js'
+      - 'PROGRAMA/web/index.html'
+      - 'DISTRIBUICAO/test_package.py'
 permissions:
   contents: read
 jobs:

@@ -23,6 +23,14 @@ for m in re.finditer(b'PK\x05\x06',b):
    assert z.read('PROGRAMA/sensores.py')==(R/'PROGRAMA/sensores.py').read_bytes()
    assert z.read('PROGRAMA/web/sensores-ui.js')==(R/'PROGRAMA/web/sensores-ui.js').read_bytes()
    assert z.read('PROGRAMA/web/app.js')==(R/'PROGRAMA/web/app.js').read_bytes()
+   required_cain=('cain-mesa-assembly.mjs','cain-mesa-neural-runtime.js','cain-mesa-neural.mjs','cain-mesa-planner.js','cain-mesa-ui.mjs','cain-mesa-worker.mjs','cain-mesa.css')
+   for name in required_cain:
+    path='PROGRAMA/web/'+name
+    assert z.read(path)==(R/path).read_bytes(), 'CAIN package asset absent/divergent: '+path
+   assert z.read('PROGRAMA/web/index.html')==(R/'PROGRAMA/web/index.html').read_bytes()
+   assert b'tools.cainAssembly=abrirCainMontagem;' in z.read('PROGRAMA/web/app.js')
+   assert b'data-tool="cainAssembly"' in z.read('PROGRAMA/web/index.html') and b'cain-mesa.css' in z.read('PROGRAMA/web/index.html')
+   print('PASS CAIN R24: 7 assets + original app/index integration preserved')
    assert z.read('PROGRAMA/web/preview.js')==(R/'PROGRAMA/web/preview.js').read_bytes()
    manifest=R/'PROGRAMA/web/biblioteca-importada.json'
    if manifest.is_file():
