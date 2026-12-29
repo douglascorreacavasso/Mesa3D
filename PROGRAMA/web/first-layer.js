@@ -4,9 +4,9 @@
   dialog.id = 'firstLayerDialog';
   dialog.setAttribute('aria-labelledby','firstLayerTitle');
   dialog.innerHTML = `<h3 id="firstLayerTitle">Primeira camada — quadrado de 20 mm</h3>
-    <p>Uma volta fechada, 0,20 mm de altura, sem enchimento, saia ou purga. Verifica visualmente saída e aderência do filamento.</p>
+    <p>Moldura de 2 ou 3 camadas de 0,20 mm, uma volta por camada, sem enchimento, saia ou purga. Verifica visualmente saída e aderência do filamento.</p>
     <form id="firstLayerForm">
-      <label>Material <select id="flMat" required><option value="">Selecione o material real</option><option>PLA</option><option>PETG</option></select></label>
+      <label>Camadas <select id="flLayers"><option value="2">2 × 0,20 mm (0,40 mm)</option><option value="3" selected>3 × 0,20 mm (0,60 mm)</option></select></label><label>Material <select id="flMat" required><option value="">Selecione o material real</option><option>PLA</option><option>PETG</option></select></label>
       <label>Bico (mm) <input id="flNozzle" type="number" required min=".25" max=".8" step=".01"></label>
       <label>Filamento (mm) <input id="flFil" type="number" min="1.65" max="2.95" step=".01" required></label>
       <label>Temperatura do bico (°C) <input id="flTemp" type="number" min="185" max="250" required></label>
@@ -32,7 +32,7 @@
     invalidate();
     const a=window.IMP3D?.S?.aj || {};
     for(const [id,val] of [['flNozzle',a.bico],['flFil',a.filamento],['flTemp',a.temp_bico_primeira||a.temp_bico],['flBed',a.temp_mesa],['flX',a.mesa?.[0]],['flY',a.mesa?.[1]],['flZ',a.mesa?.[2]]])if(Number.isFinite(Number(val)) && val!==undefined && val!==null)q(id).value=val;
-    q('flConfirm').checked=false;q('flMat').value='';
+    q('flConfirm').checked=false;q('flMat').value='';q('flLayers').value='3';
     if(window.MESA_PREVIEW)q('flResult').textContent='Use a instalação Mesa3D local para gerar e validar o G-code.';
     dialog.showModal();
   };
@@ -43,14 +43,14 @@
     q('flGenerate').disabled=true;q('flProgress').hidden=false;q('flResult').textContent='Fatiando contorno e conferindo comandos…';
     try {
       const number=id=>q(id).valueAsNumber;
-      const body={material:q('flMat').value,bico:number('flNozzle'),filamento:number('flFil'),temp_bico:number('flTemp'),temp_mesa:number('flBed'),vel_primeira:number('flSpeed'),mesa:['flX','flY','flZ'].map(number),perfil_confirmado:q('flConfirm').checked};
+      const body={camadas:Number(q('flLayers').value),material:q('flMat').value,bico:number('flNozzle'),filamento:number('flFil'),temp_bico:number('flTemp'),temp_mesa:number('flBed'),vel_primeira:number('flSpeed'),mesa:['flX','flY','flZ'].map(number),perfil_confirmado:q('flConfirm').checked};
       const res=await fetch('/api/teste/primeira-camada',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-      const r=await res.json();if(!res.ok||r.erro||!r.preflight?.aprovado_estatico||r.resumo?.camadas!==1)throw Error(r.erro||'Trajetória rejeitada.');
+      const r=await res.json();if(!res.ok||r.erro||!r.preflight?.aprovado_estatico||r.resumo?.camadas!==body.camadas)throw Error(r.erro||'Trajetória rejeitada.');
       if(thisGeneration!==generation||!dialog.open)return;
       result=r;const p=r.contorno_xy_mm;const xs=p.map(x=>x[0]),ys=p.map(x=>x[1]);const minX=Math.min(...xs),minY=Math.min(...ys);
       q('flLine').setAttribute('points',p.map(([x,y])=>[10+(x-minX)*10,210-(y-minY)*10].join(',')).join(' '));
       q('flPreview').removeAttribute('hidden');q('flExport').disabled=false;
-      q('flResult').textContent='Pré-checagem estática OK. 1 camada de 0,20 mm; 20 × 20 mm nominais; '+r.comprimento_contorno_mm+' mm de trajetória; '+r.material+'. Bico '+body.temp_bico+' °C, mesa '+body.temp_mesa+' °C. '+r.aviso;
+      q('flResult').textContent='Pré-checagem estática OK. '+r.resumo.camadas+' camadas de 0,20 mm; '+r.alturas_deposicao_mm.join(' / ')+' mm de Z; 20 × 20 mm nominais; '+r.comprimento_total_mm+' mm de trajetória total; '+r.material+'. Bico '+body.temp_bico+' °C, mesa '+body.temp_mesa+' °C. '+r.aviso;
     }catch(e){if(thisGeneration===generation)q('flResult').textContent='Erro: '+e.message;}
     finally{if(thisGeneration===generation){q('flProgress').hidden=true;q('flGenerate').disabled=false;}}
   };
