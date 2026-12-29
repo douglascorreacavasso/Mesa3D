@@ -32,5 +32,8 @@ jobs:
           python -c "import webview, clr, shapely; print('Imports OK')"
           python -m unittest discover -s PROGRAMA -p test_desktop.py -v
           python PROGRAMA/desktop_windows.py --check
-      - name: Conferir instalador publicado e checksums
+      # On pull requests, rebuild-installers.yml reconstructs the package and checks exact files.
+      # The committed release binary is necessarily older until approved publication.
+      - name: Conferir instalador publicado e checksums (auditoria manual)
+        if: github.event_name == 'workflow_dispatch'
         run: python DISTRIBUICAO/test_package.py
