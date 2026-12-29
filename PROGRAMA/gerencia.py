@@ -2,9 +2,10 @@
 import json, os, pathlib, tempfile, time, threading, re, hashlib
 import fatiador_avancado
 import prusa_local
+import embedded_scan
 LOCK=threading.RLock()
 LIMIT=24*1024*1024
-ENGINES=[('prusa','PrusaSlicer instalado','motor externo · revisão obrigatória'),('sensores','Telemetria e calibração','consulta de rede · sem gravação'),('knowledge','Diagnóstico e grafo local','consultivo · relatos não verificados'),('avancado','Fatiador avançado','experimental · requer Shapely'),('local','Fatiador geométrico','experimental · somente prévia'),('scan3d','SCAN3D','externo'),('radial','Radial','experimental'),('belt','Esteira','experimental'),('twin','Gêmeo digital','experimental'),('multiaxis','Cinemáticas multieixos','experimental · amostragem'),('frota','Frota','adaptadores de consulta'),('bancada','Mapa de bancada','experimental')]
+ENGINES=[('prusa','PrusaSlicer integrado (Windows)','componente CLI · revisão obrigatória'),('sensores','Telemetria e calibração','consulta de rede · sem gravação'),('knowledge','Diagnóstico e grafo local','consultivo · relatos não verificados'),('avancado','Fatiador avançado','experimental · requer Shapely'),('local','Fatiador geométrico','experimental · somente prévia'),('scan3d','SCAN3D integrado','motor próprio incorporado'),('radial','Radial','experimental'),('belt','Esteira','experimental'),('twin','Gêmeo digital','experimental'),('multiaxis','Cinemáticas multieixos','experimental · amostragem'),('frota','Frota','adaptadores de consulta'),('bancada','Mapa de bancada','experimental')]
 def atomic(path,data):
     path=pathlib.Path(path);path.parent.mkdir(parents=True,exist_ok=True)
     b=json.dumps(data,ensure_ascii=False,allow_nan=False).encode()
@@ -23,7 +24,7 @@ def load(path,default):
 class Manager:
     def __init__(self,root,scan):self.root=pathlib.Path(root);self.scan=scan
     def info(self,d=None):
-        return {'engines':[dict(id=i,nome=n,estado=s,disponivel=(os.path.isfile(os.path.join(self.scan,'scan3d','fatiador.py')) if i=='scan3d' else bool(prusa_local.executable()) if i=='prusa' else fatiador_avancado.AVAILABLE if i=='avancado' else True)) for i,n,s in ENGINES], 'plugins':load(self.root/'plugins.json',[]),'sessao':(self.root/'session.json').exists(),'version':'3.3B'}
+        return {'engines':[dict(id=i,nome=n,estado=s,disponivel=((os.path.isfile(os.path.join(self.scan,'scan3d','fatiador.py')) and embedded_scan.status()['scan3d']) if i=='scan3d' else bool(prusa_local.executable()) if i=='prusa' else fatiador_avancado.AVAILABLE if i=='avancado' else True)) for i,n,s in ENGINES], 'plugins':load(self.root/'plugins.json',[]),'sessao':(self.root/'session.json').exists(),'version':'3.3B'}
     def save(self,d):
         if d.get('schema')!=1 or not isinstance(d.get('objetos'),list) or len(d['objetos'])>128:raise ValueError('Formato de sessão inválido.')
         with LOCK:

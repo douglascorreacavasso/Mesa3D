@@ -7,6 +7,10 @@ on:
       - 'PROGRAMA/test_desktop.py'
       - 'DISTRIBUICAO/install.ps1'
       - 'DISTRIBUICAO/requirements-windows.txt'
+      - 'DISTRIBUICAO/prepare_prusa.py'
+      - 'PROGRAMA/motores_embutidos/**'
+      - 'PROGRAMA/embedded_scan.py'
+      - 'PROGRAMA/prusa_local.py'
       - '.github/workflows/rebuild-installers.yml'
   push:
     branches: [main]
@@ -24,6 +28,10 @@ on:
       - 'PROGRAMA/desktop_windows.py'
       - 'PROGRAMA/test_desktop.py'
       - 'DISTRIBUICAO/requirements-windows.txt'
+      - 'DISTRIBUICAO/prepare_prusa.py'
+      - 'PROGRAMA/motores_embutidos/**'
+      - 'PROGRAMA/embedded_scan.py'
+      - 'PROGRAMA/prusa_local.py'
 permissions:
   contents: read
 jobs:
@@ -59,6 +67,7 @@ jobs:
             downloads/Mesa3D-Linux.deb
             downloads/Mesa3D-macOS.zip
             downloads/SHA256SUMS.txt
+            downloads/PrusaSlicer-2.9.5-source.zip
   native:
     needs: build
     strategy:
@@ -96,6 +105,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Instalacao sem janela nativa funcional' }
           & $venv -m unittest discover -s PROGRAMA -p test_desktop.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Regressao desktop' }
+          & $venv -m unittest discover -s "$env:LOCALAPPDATA\Programs\Mesa3D\PROGRAMA" -p test_embedded_engines.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Falha dos motores incorporados' }
+          & $venv -m unittest discover -s "$env:LOCALAPPDATA\Programs\Mesa3D\PROGRAMA" -p test_embedded_http.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Falha HTTP dos motores incorporados' }
+          & $venv DISTRIBUICAO/test_prusa_native.py --program-root "$env:LOCALAPPDATA\Programs\Mesa3D\PROGRAMA" --require-embedded
+          if ($LASTEXITCODE -ne 0) { throw 'PrusaSlicer CLI do pacote nao passou' }
           $p=Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Mesa3D\Mesa3D.exe" -ArgumentList '--no-ui' -PassThru -Wait
           if ($p.ExitCode -ne 0) { exit 1 }
       - name: Linux - instalar DEB e inicializar

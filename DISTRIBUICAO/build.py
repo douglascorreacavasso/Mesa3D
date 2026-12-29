@@ -1,6 +1,7 @@
 """Rebuild distribution payload; excludes historical data and outgoing files."""
 from pathlib import Path
 import zipfile,shutil,subprocess,os,sys,tempfile,json,hashlib
+from prepare_prusa import prepare, PREFIX
 R=Path(__file__).resolve().parents[1]; D=R/'DISTRIBUICAO'; S=D/'setup'; P=R/'PROGRAMA'; O=R/'downloads';O.mkdir(exist_ok=True)
 def files():
  for path in P.rglob('*'):
@@ -30,20 +31,23 @@ def powershell_bytes(raw):
  if not text.strip() or '\x00' in text:raise ValueError('Script PowerShell vazio ou inválido.')
  return b'\xef\xbb\xbf'+text.encode('utf-8')
 
-def pack(z):
+def pack(z, prusa_dir):
  for p,n in files():z.write(p,n.as_posix())
  for name in ['Mesa3D.ico','docs/DOCUMENTACAO_COMPLETA.md']:
   z.write(R/name,name)
+ for p in sorted(prusa_dir.rglob('*')):
+  if p.is_file():z.write(p,PREFIX+p.relative_to(prusa_dir).as_posix())
 
 def run(args,**kw):subprocess.run(args,check=True,**kw)
 if __name__=='__main__':
  with tempfile.TemporaryDirectory() as temp:
+  prusa_dir=prepare(temp,O)
   launcher=Path(temp)/'Mesa3D.exe'
   env={**os.environ,'GO111MODULE':'off','GOOS':'windows','GOARCH':'amd64','CGO_ENABLED':'0'}
   run(['go','build','-ldflags=-H windowsgui -s -w','-o',str(launcher),'.'],cwd=R/'WINDOWS',env=env)
   run([sys.executable,str(R/'WINDOWS/fix_resources.py'),str(launcher)])
   with zipfile.ZipFile(S/'payload.zip','w',zipfile.ZIP_DEFLATED) as z:
-   pack(z);z.write(launcher,'Mesa3D.exe');z.writestr('uninstall.ps1',powershell_bytes((D/'uninstall.ps1').read_bytes()))
+   pack(z,prusa_dir);z.write(launcher,'Mesa3D.exe');z.writestr('uninstall.ps1',powershell_bytes((D/'uninstall.ps1').read_bytes()))
  (S/'install.ps1').write_bytes(powershell_bytes((D/'install.ps1').read_bytes()));shutil.copy(R/'WINDOWS/resource.syso',S/'resource.syso')
  env={**os.environ,'GO111MODULE':'off','GOOS':'windows','GOARCH':'amd64','CGO_ENABLED':'0'}
  run(['go','build','-ldflags=-H windowsgui -s -w','-o',str(O/'Mesa3D-Setup-Windows-x64.exe'),'.'],cwd=S,env=env)

@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import zipfile
 from build import R, D, O, files, powershell_bytes
+from prepare_prusa import verify_payload, SOURCE_NAME
 
 NAMES=('Mesa3D-Setup-Windows-x64.exe','Mesa3D-Linux.deb','Mesa3D-macOS.zip')
 
@@ -62,6 +63,7 @@ def main():
     with windows_payload(exe) as z:
         require(z.testzip() is None,'ZIP Windows corrompido')
         check_contents(z.read,expected,'Windows')
+        print('PASS Prusa incorporado:',verify_payload(z.read,z.namelist(),O/SOURCE_NAME),'arquivos e fonte correspondente')
         require(z.read('uninstall.ps1')==powershell_bytes((D/'uninstall.ps1').read_bytes()),'Script de desinstalação divergente')
         require(z.read('Mesa3D.exe')[:2]==b'MZ' and z.read('Mesa3D.exe')!=exe,'Inicializador Windows inválido')
     with tempfile.TemporaryDirectory() as temp:
@@ -76,9 +78,9 @@ def main():
         check_contents(lambda n:z.read(prefix+n),expected,'macOS')
         for name in (prefix+'Mesa3D','Instalar Mesa 3D.command'):
             require((z.getinfo(name).external_attr >> 16)&0o111,'Launcher macOS não executável: '+name)
-    lines=[hashlib.sha256((O/name).read_bytes()).hexdigest()+'  '+name for name in NAMES]
+    lines=[hashlib.sha256((O/name).read_bytes()).hexdigest()+'  '+name for name in (*NAMES,SOURCE_NAME)]
     (O/'SHA256SUMS.txt').write_text('\n'.join(lines)+'\n',encoding='ascii')
-    print('PASS SHA256 atualizado para os três pacotes')
+    print('PASS SHA256 atualizado para os três pacotes e fonte Prusa')
 
 
 if __name__=='__main__':main()
