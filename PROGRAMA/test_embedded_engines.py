@@ -17,7 +17,7 @@ class EmbeddedEngines(unittest.TestCase):
         stat=S.status()
         self.assertTrue(stat["scan3d"],stat)
         self.assertTrue(stat["scan3d_foto"],stat)
-        self.assertFalse(stat["scan3d_video"])
+        self.assertTrue(stat["scan3d_video"],stat)
         self.assertTrue(Path(S.slicer().__file__).is_relative_to(Path(S.__file__).parent/"motores_embutidos"))
 
     def test_slicing_real_cube(self):
@@ -56,6 +56,35 @@ class EmbeddedEngines(unittest.TestCase):
             for v in r["arquivos"].values():
                 self.assertTrue(v.startswith("/saida/"))
                 self.assertTrue((Path(td)/v[len("/saida/"):]).is_file())
+
+    def test_video_real(self):
+        import cv2
+        import numpy as np
+        with tempfile.TemporaryDirectory() as td:
+            fixture=Path(td)/"fixture.avi"
+            w=cv2.VideoWriter(str(fixture),cv2.VideoWriter_fourcc(*"MJPG"),12,(128,128))
+            self.assertTrue(w.isOpened())
+            for i in range(24):
+                img=np.full((128,128,3),245,np.uint8)
+                a=int(22+14*abs(np.cos(i*2*np.pi/24)))
+                cv2.ellipse(img,(64,64),(a,34),0,0,360,(25,75,175),-1)
+                cv2.circle(img,(64+a//2,56),5,(30,30,30),-1)
+                w.write(img)
+            w.release()
+            r=S.video({"video":base64.b64encode(fixture.read_bytes()).decode(),"formato":".avi","altura_mm":40,"res":48,"volta_graus":360},td)
+            self.assertTrue(r["modelo"])
+            self.assertTrue(r["experimental"])
+            self.assertIn("stl",r["arquivos"])
+            self.assertGreaterEqual(r["relatorio"]["quadros_amostrados"],6)
+            self.assertTrue((Path(td)/r["arquivos"]["stl"][len("/saida/"):]).is_file())
+
+    def test_video_rejects_mismatched_container(self):
+        with tempfile.TemporaryDirectory() as td, self.assertRaisesRegex(ValueError,"não corresponde"):
+            S.video({"video":base64.b64encode(b"not video").decode(),"formato":".avi"},td)
+
+    def test_video_rejects_real_path(self):
+        with tempfile.TemporaryDirectory() as td, self.assertRaisesRegex(ValueError,"desconhecidos"):
+            S.video({"caminho":"camera0"},td)
 
 if __name__=="__main__":
     unittest.main()

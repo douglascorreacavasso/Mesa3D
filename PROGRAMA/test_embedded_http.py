@@ -27,7 +27,7 @@ class EmbeddedHTTP(unittest.TestCase):
                     stat=get("/api/estado")
                     self.assertTrue(stat["scan3d"],stat)
                     self.assertTrue(stat["scan3d_foto"],stat)
-                    self.assertFalse(stat["scan3d_video"])
+                    self.assertTrue(stat["scan3d_video"],stat)
                     r=post("/api/fatiar",{"motor":"auto","pecas":[cube()],"ajustes":{"mesa":[235,235,280],"altura_camada":.25,"primeira_camada":.25,"manter_posicao":True,"saia":False},"nome":"teste","sem_previa":True})
                     self.assertEqual(r["motor"],"SCAN3D integrado")
                     self.assertTrue(r["preflight"]["aprovado_estatico"],r)
