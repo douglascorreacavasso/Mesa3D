@@ -8,7 +8,7 @@ import re
 import embedded_scan
 import gcode_preflight
 
-SIZE = 20.0
+DEFAULT_SIZE = 5
 LAYER = 0.20
 MATERIALS = {"PLA": (185, 230, 0, 75), "PETG": (215, 250, 55, 90)}
 
@@ -39,11 +39,14 @@ def generate(data):
     count = data.get('camadas', 3)
     if type(count) is not int or count not in (2, 3):
         raise ValueError('Escolha 2 ou 3 camadas.')
+    size = data.get('lado_mm', DEFAULT_SIZE)
+    if type(size) is not int or not 5 <= size <= 10:
+        raise ValueError('Escolha lado inteiro de 5 a 10 mm.')
     height = round(count * LAYER, 2)
     width = bico * 1.125
     # Coordenação do visor: X, altura, -Y. Motor centraliza e fatia a placa.
-    v = [(0,0,0),(SIZE,0,0),(SIZE,0,-SIZE),(0,0,-SIZE),
-         (0,height,0),(SIZE,height,0),(SIZE,height,-SIZE),(0,height,-SIZE)]
+    v = [(0,0,0),(size,0,0),(size,0,-size),(0,0,-size),
+         (0,height,0),(size,height,0),(size,height,-size),(0,height,-size)]
     f = [(0,2,1),(0,3,2),(4,5,6),(4,6,7),(0,1,5),(0,5,4),
          (1,2,6),(1,6,5),(2,3,7),(2,7,6),(3,0,4),(3,4,7)]
     mesh = {"posicoes":base64.b64encode(struct.pack("<24f",*(x for p in v for x in p))).decode(),
@@ -61,7 +64,7 @@ def generate(data):
     expected_z = [round((i+1)*LAYER, 3) for i in range(count)]
     if len(layers) != count:
         raise ValueError("Número de camadas diferente da seleção.")
-    expected = SIZE-width
+    expected = size-width
     paths = []
     lengths = []
     for z,layer in zip(expected_z,layers):
@@ -79,7 +82,7 @@ def generate(data):
             raise ValueError("Trajetória quadrada incompatível.")
         paths.append(points)
         lengths.append(length)
-    gcode = f"; Mesa3D - moldura 20 x 20 x {height:.2f} mm; {count} camadas; material {material}\n" + result["gcode"]
+    gcode = f"; Mesa3D - moldura {size} x {size} x {height:.2f} mm; {count} camadas; material {material}\n" + result["gcode"]
     audit = gcode_preflight.audit(gcode,mesa)
     if not audit["aprovado_estatico"] or audit["depositos"] != sum(len(p)-1 for p in paths) or abs((audit["primeiro_z_mm"] or 0)-LAYER)>1e-6:
         raise ValueError("Pré-checagem estática rejeitou o G-code gerado.")
@@ -87,6 +90,7 @@ def generate(data):
     # The syntactic/thermal/bounds gate above already passed.
     xyz=[0.,0.,0.]
     deposited={}
+    e_total=0.0
     for line in gcode.splitlines():
         cmd=line.split(';',1)[0].strip()
         if not re.match(r"^G[01] ",cmd): continue
@@ -95,14 +99,19 @@ def generate(data):
         for i,k in enumerate("XYZ"):
             if k in a: xyz[i]=a[k]
         if a.get("E",0)>0 and math.dist(old[:2],xyz[:2])>1e-6:
+            e_total+=a["E"]
             points=deposited.setdefault(round(xyz[2],3),[])
             if not points:points.append(old[:2])
             if points[-1]!=old[:2]:raise ValueError("Deposição descontínua.")
             points.append(xyz[:2])
     if sorted(deposited)!=expected_z or any(deposited[z]!=p for z,p in zip(expected_z,paths)):
         raise ValueError("Comandos não correspondem aos contornos e alturas previstos.")
-    return {"texto_gcode":gcode,"preflight":audit,"resumo":result["resumo"],"contorno_xy_mm":paths[0],"contornos_xy_mm":paths,"alturas_deposicao_mm":expected_z,
+    if e_total<=0:raise ValueError("Extrusão comandada ausente.")
+    # O motor arredonda estimativas de peças minúsculas a zero; mantenha precisão do G-code.
+    density=1.24 if material=="PLA" else 1.27
+    summary=dict(result["resumo"],filamento_mm=round(e_total,5),filamento_m=e_total/1000,gramas=round(e_total*math.pi*(diam/2)**2*density/1000,6))
+    return {"texto_gcode":gcode,"preflight":audit,"resumo":summary,"contorno_xy_mm":paths[0],"contornos_xy_mm":paths,"alturas_deposicao_mm":expected_z,
             "comprimento_contorno_mm":round(lengths[0],3),"comprimento_total_mm":round(sum(lengths),3),"material":material,"perfil":ajustes,
-            "nome":f"moldura-20mm-{count}camadas-{material.lower()}.gcode",
+            "lado_mm":size,"largura_linha_mm":round(width,4),"nome":f"moldura-{size}mm-{count}camadas-{material.lower()}.gcode",
             "sha256":hashlib.sha256(gcode.encode()).hexdigest(),
             "aviso":"Somente candidato exportável. A auditoria é estática: confirme firmware, material, nivelamento e origem antes de imprimir."}
