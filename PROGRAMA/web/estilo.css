@@ -223,24 +223,133 @@ body.painel-fechado #lateral {display:none}
 /* Mesa 3D: identidade própria */
 :root{color-scheme:dark} #topo .logo{opacity:1;width:30px} button:focus-visible,a:focus-visible{outline:2px solid #38ff9c;outline-offset:2px} input[type=range],input[type=checkbox]{accent-color:#38ff9c} .laranja,.principal{color:#061722!important;font-weight:700} #vista{background:linear-gradient(#15334c,#081525)}
 
-/* 3.2C.2: header wraps in its own flow, not on top of canvas. */
-body{display:flex;flex-direction:column;min-width:0;--tour-bg:#102337;--tour-fg:#e0f5ff;--tour-acc:#38ff9c}
-#topo{height:auto;flex:0 0 auto;flex-wrap:wrap;align-items:center;padding:5px 8px;gap:5px;max-height:30vh}
-#abas{width:auto;order:0;flex:1 1 auto;min-width:0;overflow-x:auto;white-space:nowrap}
-#abas button{white-space:nowrap;min-height:34px;flex:none;padding:0 10px}
-#modos{margin-left:0;flex:0 0 auto;white-space:nowrap}
-#topoDir{flex:1 1 100%;min-width:0;overflow-x:auto;flex-wrap:nowrap;margin:0;padding:2px 0;scrollbar-width:thin}
-#topoDir>*{flex:none;white-space:nowrap;min-height:32px;text-decoration:none;color:var(--texto)}
-main{position:relative;inset:auto;flex:1 1 auto;min-height:0;width:100%}
-#telaMesa{min-height:0} #lateral{min-width:0;max-width:40vw;overflow:auto}
-#barraTopo{left:50%;transform:translateX(-50%);max-width:calc(100% - 100px);overflow-x:auto;scrollbar-width:thin}
-.barra button{flex:0 0 34px;width:34px;height:34px}.barra button img{width:24px;height:24px;filter:brightness(0) saturate(100%) invert(75%) sepia(75%) saturate(1500%) hue-rotate(155deg) brightness(105%) contrast(104%)}
-.barra button[data-tool] img,.barra button[data-view] img{filter:none}
-.barra button:hover,.barra button.ativo{background:#123e4c;border-color:#38ff9c}
-.barra.vertical{top:65px;bottom:35px;max-height:max-content;transform:none;overflow-y:auto;scrollbar-width:thin;align-items:center}
-#barraGizmos{left:8px}#barraVista{left:auto;right:8px}
-#painelGizmo{left:52px;max-width:calc(100% - 110px)}
-#falha3d{position:absolute;top:40%;left:12%;right:12%;background:#102337;border:1px solid #e6a85d;color:#e0f5ff;padding:16px;border-radius:8px;z-index:6;text-align:center}
-#menuExtras{right:8px;top:100%}
-.tour-bal button.principal{color:#081525!important;background:#38ff9c!important}
-@media(max-width:650px){#lateral{max-width:100%}#topo{max-height:36vh}#barraTopo{max-width:calc(100% - 92px)}.barra.vertical{top:56px;bottom:20px}#barraGizmos{left:4px}#barraVista{right:4px}}
+/* 3.3B — janela responsiva. O cabeçalho ocupa somente a sua altura real.
+   Não use overflow:hidden no documento: esse valor ainda permite scroll implícito
+   durante foco/scrollIntoView e pode cortar o cabeçalho de uma WebView2. */
+body {
+  display:flex;
+  flex-direction:column;
+  height:100%; min-height:0; min-width:0;
+  --tour-bg:#102337; --tour-fg:#e0f5ff; --tour-acc:#38ff9c;
+}
+html,body { overflow:clip; }
+#topo {
+  height:auto; min-height:0; max-height:none; flex:0 0 auto;
+  display:flex; flex-wrap:wrap; align-items:center; align-content:start;
+  padding:5px 8px; gap:5px;
+}
+#topo .logo {flex:0 0 auto;align-self:center;}
+#abas {
+  width:auto; order:0; flex:1 1 auto; min-width:0;
+  display:flex; flex-wrap:wrap; overflow:visible; white-space:normal;
+}
+#abas button {white-space:nowrap;min-height:34px;flex:none;padding:0 9px;}
+#modos {margin-left:0;flex:0 0 auto;white-space:nowrap;flex-wrap:wrap;}
+#topoDir {
+  flex:1 1 100%; width:100%; min-width:0; margin:0; padding:2px 0;
+  display:flex; flex-wrap:wrap; align-items:center; align-content:start;
+  gap:4px; overflow:visible;
+}
+#topoDir>* {
+  flex:0 0 auto; max-width:100%; min-height:30px;
+  white-space:normal; text-decoration:none; color:var(--texto);
+  overflow-wrap:anywhere; padding:4px 9px;
+}
+#menuExtras {right:8px;top:100%;width:min(360px,calc(100vw - 16px));max-height:65vh;overflow:auto;}
+main {position:relative;inset:auto;flex:1 1 0%;min-width:0;min-height:0;width:100%;overflow:clip;}
+#telaMesa {min-height:0;min-width:0;}
+/* Side rail: one scroll region, no shrinking children and no nested scroll trap. */
+#lateral {
+  width:clamp(300px,27vw,390px);max-width:42vw;min-width:0;min-height:0;
+  flex:0 0 auto;overflow-x:hidden;overflow-y:auto;
+  scrollbar-gutter:stable;overscroll-behavior:contain;scroll-padding-block:8px;
+}
+#lateral>* {flex-shrink:0;min-width:0;}
+#blocoObjetos {flex:0 0 auto;min-height:64px;overflow:visible;}
+#listaObj {table-layout:fixed;}
+#listaObj td,#listaObj th {overflow-wrap:anywhere;}
+#lateral .perfil-linha {grid-template-columns:minmax(92px,112px) minmax(0,1fr) 26px;}
+#lateral .perfil-linha.curto {grid-template-columns:minmax(92px,112px) minmax(0,1fr) auto;}
+#lateral select {max-width:100%;min-width:0;}
+#blocoBotoes {flex:0 0 auto; border-bottom:1px solid var(--borda); }
+#blocoBotoes>label {display:flex;flex-direction:column;gap:4px;}
+#motorFatiar {width:100%;}
+#blocoBotoes details {min-width:0;overflow-wrap:anywhere;}
+#blocoBotoes details label {display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:4px 0;}
+#blocoBotoes details input {max-width:100%;}
+#blocoBotoes button {white-space:normal;min-width:0;}
+/* Toolbars follow the actual wrapped height of the upper toolbar. The canvas
+   fills the view independently, so the controls are still overlays. */
+#vista {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto;
+  grid-template-rows:auto minmax(0,1fr); align-items:start;
+  min-width:0;min-height:0;container-type:size;
+}
+#barraTopo {
+  position:relative;grid-column:1/-1;grid-row:1;
+  top:auto;left:auto;transform:none;justify-self:center;
+  justify-content:center;flex-wrap:wrap;max-width:calc(100% - 12px);
+  margin:6px 6px 0;overflow:visible;
+}
+.barra button {flex:0 0 34px;width:34px;height:34px;}
+.barra button img {width:24px;height:24px;filter:brightness(0) saturate(100%) invert(75%) sepia(75%) saturate(1500%) hue-rotate(155deg) brightness(105%) contrast(104%);}
+.barra button[data-tool] img,.barra button[data-view] img{filter:none;}
+.barra button:hover,.barra button.ativo{background:#123e4c;border-color:#38ff9c;}
+.barra.vertical {
+  grid-row:2;position:relative;top:auto;bottom:auto;left:auto;right:auto;
+  transform:none;align-self:start;display:grid;
+  grid-template-columns:repeat(2,34px);grid-auto-rows:34px;gap:2px;
+  margin:6px 8px 8px;max-height:calc(100% - 14px);
+  overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain;
+}
+#barraGizmos {grid-column:1;justify-self:start;}
+#barraVista {grid-column:3;justify-self:end;grid-template-columns:34px;}
+/* Use more columns on short work areas instead of hiding the tail of a toolbar.
+   These thresholds depend on view height, not the monitor/window's outer size. */
+@container (min-height:850px) {
+  #barraGizmos {grid-template-columns:34px;}
+}
+@container (max-height:650px) {
+  #barraVista {grid-template-columns:repeat(2,34px);}
+}
+@container (max-height:480px) {
+  #barraGizmos {grid-template-columns:repeat(3,32px);grid-auto-rows:32px;}
+  #barraGizmos button {width:32px;height:32px;}
+  #barraVista {grid-template-columns:repeat(2,32px);grid-auto-rows:32px;}
+  #barraVista button {width:32px;height:32px;}
+}
+@container (max-height:400px) {
+  #barraTopo {gap:1px;padding:2px;}
+  #barraTopo button {flex:0 0 28px;width:28px;height:28px;}
+  #barraTopo button img {width:20px;height:20px;}
+  #barraTopo .sep {margin:2px 0;}
+  #barraGizmos {grid-template-columns:repeat(4,30px);grid-auto-rows:30px;}
+  #barraVista {grid-template-columns:repeat(3,30px);grid-auto-rows:30px;}
+  #barraGizmos button,#barraVista button {width:30px;height:30px;}
+}
+@container (max-height:340px) {#barraGizmos {grid-template-columns:repeat(5,30px);}}
+/* In preview, leave the layer ruler unobstructed by the camera toolbar. */
+#vista:has(#reguaCamadas:not([hidden])) #barraVista {margin-right:76px;}
+#painelGizmo {left:122px;min-width:0;width:min(320px,calc(100% - 138px));max-width:320px;max-height:calc(100% - 20px);overflow:auto;}
+#falha3d{position:absolute;top:40%;left:12%;right:12%;background:#102337;border:1px solid #e6a85d;color:#e0f5ff;padding:16px;border-radius:8px;z-index:6;text-align:center;}
+#cfgTopo {flex-wrap:wrap;}
+#cfgConteudo {min-height:0;min-width:0;}
+.opc {grid-template-columns:14px minmax(110px,1fr) minmax(90px,170px) minmax(28px,auto);}
+.opc label {min-width:0;overflow-wrap:anywhere;}
+.tour-bal button.principal{color:#081525!important;background:#38ff9c!important;}
+/* A window minimum of 1180 × 700 logical px (native title strip included)
+   is recommended. Narrow browser/OS work areas still retain scroll reachability. */
+@media(max-width:650px){
+  #topo {padding:4px;gap:4px;}
+  #abas button {min-height:30px;padding:0 5px;font-size:12px;}
+  #modos button {padding:3px 5px;}
+  #topoDir>* {font-size:12px;padding:3px 6px;min-height:27px;}
+  #telaMesa {flex-direction:column;}
+  #vista {flex:1 1 auto;min-height:0;}
+  #lateral {width:100%;max-width:100%;max-height:55%;border-left:0;border-top:1px solid var(--borda);}
+  #painelGizmo {left:8px;width:calc(100% - 16px);}
+  #cfgPaginas {width:110px;}
+  .opc {grid-template-columns:12px minmax(0,1fr) minmax(68px,110px);gap:4px;}
+  .opc .unid {grid-column:3;}
+  .opc .nota-motor {grid-column:2/-1;}
+}

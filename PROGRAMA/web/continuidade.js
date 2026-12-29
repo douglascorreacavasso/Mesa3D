@@ -1,5 +1,4 @@
-const topo=document.querySelector('#topo');
-new ResizeObserver(()=>{document.querySelector('main').style.top=topo.offsetHeight+'px';}).observe(topo);
+// main segue o fluxo flex do cabeçalho; não duplique o deslocamento em JS.
 const painel=document.querySelector('#btPainel');
 painel.onclick=()=>{const fechado=document.body.classList.toggle('painel-fechado');painel.setAttribute('aria-expanded',String(!fechado));window.dispatchEvent(new Event('resize'));};
 document.querySelector('#btDiagnostico').onclick=async()=>{
