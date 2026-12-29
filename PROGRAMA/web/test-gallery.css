@@ -1,0 +1,14 @@
+/* Scoped to the universal test modal; do not affect other Mesa3D windows. */
+.test-gallery {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:8px 0 14px}
+.test-gallery .test-gallery-card {display:flex;flex-direction:column;align-items:stretch;gap:5px;min-width:0;min-height:0;padding:7px;text-align:left;white-space:normal;overflow-wrap:anywhere;border:1px solid #28536b;border-radius:12px;background:linear-gradient(150deg,#102b3c,#081525);color:#d7eff8;box-shadow:inset 0 0 12px #1a5f6224;cursor:pointer}
+.test-gallery .test-gallery-card:hover,.test-gallery .test-gallery-selected {border-color:#38ff9c;box-shadow:0 0 12px #38ff9c38,inset 0 0 12px #38ff9c12}
+.test-gallery .test-gallery-card:focus-visible {outline:2px solid #54eaff;outline-offset:2px}
+.test-gallery-picture {position:relative;display:grid;place-items:center;min-width:0;width:100%;aspect-ratio:192/132;overflow:hidden;border-radius:8px;background:radial-gradient(ellipse at 50% 78%,#1e70694c 0,transparent 40%),radial-gradient(ellipse at 50% 45%,#1b445b,#091627 76%)}
+.test-gallery-canvas {display:block;width:100%;height:100%;object-fit:contain}
+.test-gallery-status {position:absolute;inset:auto 4px 6px;text-align:center;font-size:11px;color:#c4e6eb;white-space:normal}
+.test-gallery .test-gallery-status[hidden],.test-gallery .test-gallery-canvas[hidden] {display:none}
+.test-gallery-name {font-size:13px;line-height:1.25;color:#e3fcff}
+.test-gallery-dim {font-size:11px;line-height:1.2;color:#9fc9d3}
+.test-gallery-cta {font-size:11px;line-height:1.25;color:#69eab8;margin-top:auto}
+@media(max-width:1050px){.test-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:500px){.test-gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.test-gallery .test-gallery-card{padding:5px}}
