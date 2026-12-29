@@ -1,6 +1,13 @@
 name: Mesa 3D - verificacoes Windows
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'PROGRAMA/desktop_windows.py'
+      - 'PROGRAMA/test_desktop.py'
+      - 'DISTRIBUICAO/install.ps1'
+      - 'DISTRIBUICAO/requirements-windows.txt'
+      - '.github/workflows/windows-check.yml'
 permissions:
   contents: read
 jobs:
@@ -21,8 +28,9 @@ jobs:
           }
       - name: Instalar dependencias e testar contrato desktop
         run: |
-          python -m pip install --only-binary=:all: -r DISTRIBUICAO/requirements-windows.txt
-          python -c "import webview, shapely; print('Imports OK')"
+          python -m pip install --only-binary=:all: --no-binary=proxy-tools -r DISTRIBUICAO/requirements-windows.txt
+          python -c "import webview, clr, shapely; print('Imports OK')"
           python -m unittest discover -s PROGRAMA -p test_desktop.py -v
+          python PROGRAMA/desktop_windows.py --check
       - name: Conferir instalador publicado e checksums
         run: python DISTRIBUICAO/test_package.py

@@ -58,7 +58,8 @@ try{
   if(!$canPip){throw 'Ambiente isolado indisponivel.'}
   $pipArgs=@('-m','pip','--disable-pip-version-check','--timeout','15','--retries','1','install','--only-binary=:all:')
   if(Test-Path -LiteralPath $wheelhouse){$pipArgs+=@('--no-index','--find-links',$wheelhouse)}
-  & $py @pipArgs $package
+  # proxy_tools 0.1.0 is published as an sdist only; keep all other dependencies binary-only.
+  if($package -eq 'pywebview==6.2.1' -and !(Test-Path -LiteralPath $wheelhouse)){$pipArgs+=@('--no-binary=proxy-tools');& $py @pipArgs 'proxy-tools==0.1.0' $package}else{& $py @pipArgs $package}
   if($LASTEXITCODE -ne 0){throw ('Falha na dependencia: '+$package)}
  }
  $geomOK=$false
@@ -82,11 +83,11 @@ try{
    $proc=Start-Process -FilePath $wv -ArgumentList '/silent','/install' -Wait -PassThru
    if($proc.ExitCode -notin @(0,3010)){throw ('Falha WebView2: '+$proc.ExitCode)}
   }
-  & $py -c "import webview,importlib.metadata as m;assert m.version('pywebview')=='6.2.1'" 2>$null
+  & $py -c "import webview,clr,importlib.metadata as m;assert m.version('pywebview')=='6.2.1'" 2>$null
   if($LASTEXITCODE -ne 0){InstallWheel 'pywebview==6.2.1'}
   & $py $desktop --check;$nativeOK=($LASTEXITCODE -eq 0)
  }catch{$nativeOK=$false;Write-Warning $_.Exception.Message}
- if(!$nativeOK){Write-Warning 'WebView2 indisponivel: alternativa Edge exige autorizacao.'}
+ if(!$nativeOK){throw 'Janela nativa nao passou na verificacao. Instalacao interrompida antes de substituir a versao anterior; consulte o log.'}
  Step 75 'Instalando arquivos do programa...';if(Test-Path $base){Move-Item -LiteralPath $base -Destination $backup;$hadOld=$true};Move-Item -LiteralPath $stage -Destination $base;$swapped=$true
  Step 85 'Criando atalhos e registro de aplicativos...';try{$exe=Join-Path $base 'Mesa3D.exe';[IO.File]::WriteAllText((Join-Path $data 'python-path.txt'),$py,(New-Object Text.UTF8Encoding($false)));$shell=New-Object -ComObject WScript.Shell
  foreach($dir in @([Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('Programs'))){if($dir){New-Item -ItemType Directory -Path $dir -Force | Out-Null;$lnk=$shell.CreateShortcut((Join-Path $dir 'Mesa 3D.lnk'));$lnk.TargetPath=$exe;$lnk.WorkingDirectory=$base;$lnk.IconLocation=$exe+',0';$lnk.Save();if($dir -eq [Environment]::GetFolderPath('Programs')){$legacy=$shell.CreateShortcut((Join-Path $dir 'Mesa 3D (navegador).lnk'));$legacy.TargetPath=$exe;$legacy.Arguments='--browser';$legacy.WorkingDirectory=$base;$legacy.IconLocation=$exe+',0';$legacy.Save()}}}
