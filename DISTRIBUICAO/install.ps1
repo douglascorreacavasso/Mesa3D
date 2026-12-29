@@ -48,32 +48,33 @@ try{
  Step 60 'Extraindo arquivos, interface e motores...';Expand-Archive -LiteralPath $Payload -DestinationPath $stage -Force
  if(!(Test-Path (Join-Path $stage 'Mesa3D.exe'))){throw 'Pacote invalido.'}
  $env:MESA3D_DATA=Join-Path $Work 'preflight-data';& $py -X utf8 (Join-Path $stage 'PROGRAMA\startup.py') --check;if($LASTEXITCODE -ne 0){throw 'Teste de dependencias falhou. Consulte o log.'};$env:MESA3D_DATA=$data
- Step 65 'Verificando biblioteca opcional de geometria (Shapely)...'
- $venv=Join-Path $data 'app-env';$venvpy=Join-Path $venv 'Scripts\python.exe';$canPip=$false
- try{if(!(PythonOK $venvpy)){& $py -m venv $venv;if($LASTEXITCODE -ne 0){throw 'venv falhou'}};if(PythonOK $venvpy){$py=$venvpy;$canPip=$true}}catch{Write-Warning 'Ambiente opcional indisponivel; usando Python base.'}
-
+ Step 65 'Preparando ambiente Python isolado e dependencias obrigatorias...'
+ $venv=Join-Path $data 'app-env';$venvpy=Join-Path $venv 'Scripts\python.exe'
+ if(!(PythonOK $venvpy)){
+  & $py -m venv $venv
+  if($LASTEXITCODE -ne 0){throw 'Falha ao criar ambiente isolado.'}
+ }
+ if(!(PythonOK $venvpy)){throw 'Interpretador isolado indisponivel.'}
+ $py=$venvpy
  $source=Split-Path $env:MESA3D_SETUP_EXE
  $wheelhouse=Join-Path $source 'wheelhouse'
- function InstallWheel($package){
-  if(!$canPip){throw 'Ambiente isolado indisponivel.'}
-  $pipArgs=@('-m','pip','--disable-pip-version-check','--timeout','15','--retries','1','install','--only-binary=:all:')
-  if(Test-Path -LiteralPath $wheelhouse){$pipArgs+=@('--no-index','--find-links',$wheelhouse)}
-  # proxy_tools 0.1.0 is published as an sdist only; keep all other dependencies binary-only.
-  if($package -eq 'pywebview==6.2.1' -and !(Test-Path -LiteralPath $wheelhouse)){$pipArgs+=@('--no-binary=proxy-tools');& $py @pipArgs 'proxy-tools==0.1.0' $package}else{& $py @pipArgs $package}
-  if($LASTEXITCODE -ne 0){throw ('Falha na dependencia: '+$package)}
+ function InvokeInstallerPython([string[]]$arguments){
+  # A native program can report warnings on stderr. Windows PowerShell 5.1 can
+  # raise NativeCommandError even for benign stderr; actual exit code is decisive.
+  $previous=$ErrorActionPreference
+  try{$ErrorActionPreference='Continue'; & $py @arguments; $code=$LASTEXITCODE}
+  finally{$ErrorActionPreference=$previous}
+  if($code -ne 0){throw ('Python encerrou com codigo '+$code)}
  }
- $geomOK=$false
- try{
-  & $py -c 'import shapely' 2>$null
-  if($LASTEXITCODE -ne 0){
-   if(!$canPip){throw 'Ambiente isolado indisponivel.'};& $py -m ensurepip --upgrade 2>$null
-   if($LASTEXITCODE -eq 0){InstallWheel 'shapely==2.1.2'}
-  }
-  & $py -c 'import shapely' 2>$null;$geomOK=($LASTEXITCODE -eq 0)
- }catch{$geomOK=$false}
- if(!$geomOK){throw 'Shapely obrigatorio para o motor SCAN3D incorporado.'}
- Step 67 'Preparando motores de fatiamento e foto incorporados...'
- foreach($pkg in @('numpy==2.4.3','scipy==1.17.1','opencv-python-headless==4.13.0.92','scikit-image==0.26.0')){InstallWheel $pkg}
+ InvokeInstallerPython @('-m','ensurepip','--upgrade')
+ Step 67 'Instalando dependencias obrigatorias dos motores e da janela...'
+ $pipArgs=@('-m','pip','--disable-pip-version-check','--timeout','30','--retries','2','install','--only-binary=:all:')
+ if(Test-Path -LiteralPath $wheelhouse){$pipArgs+=@('--no-index','--find-links',$wheelhouse)}
+ else{$pipArgs+=@('--no-binary=proxy-tools')}
+ $packages=@('shapely==2.1.2','numpy==2.4.3','scipy==1.17.1','opencv-python-headless==4.13.0.92','scikit-image==0.26.0','proxy-tools==0.1.0','pywebview==6.2.1')
+ # Idempotent install first; no failed import is used as control flow.
+ InvokeInstallerPython ($pipArgs+$packages)
+ InvokeInstallerPython @('-m','pip','check')
  & $py -c "import sys;sys.path.insert(0,sys.argv[1]);import embedded_scan as s;import prusa_local as p; a=s.status();assert a['scan3d'] and a['scan3d_foto'] and a['scan3d_video'],a;assert p.engine_info()['embutido'],p.engine_info()" (Join-Path $stage 'PROGRAMA')
  if($LASTEXITCODE -ne 0){throw 'Motores incorporados indisponiveis. A instalacao anterior sera preservada.'}
  Step 70 'Verificando janela nativa e WebView2...'
@@ -87,8 +88,7 @@ try{
    $proc=Start-Process -FilePath $wv -ArgumentList '/silent','/install' -Wait -PassThru
    if($proc.ExitCode -notin @(0,3010)){throw ('Falha WebView2: '+$proc.ExitCode)}
   }
-  & $py -c "import webview,clr,importlib.metadata as m;assert m.version('pywebview')=='6.2.1'" 2>$null
-  if($LASTEXITCODE -ne 0){InstallWheel 'pywebview==6.2.1'}
+  InvokeInstallerPython @('-c',"import webview,clr,importlib.metadata as m;assert m.version('pywebview')=='6.2.1'")
   $guiPython=Join-Path (Split-Path $py) 'pythonw.exe'
   if(!(Test-Path -LiteralPath $guiPython -PathType Leaf)){throw 'pythonw.exe ausente no ambiente da aplicação.'}
   & $py $desktop --check;$nativeOK=($LASTEXITCODE -eq 0)
