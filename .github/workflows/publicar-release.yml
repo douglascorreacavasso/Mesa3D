@@ -89,6 +89,8 @@ jobs:
           EXES=(pub/*.exe)
           if [ ${#EXES[@]} -eq 0 ]; then echo "::error::nenhum .exe do artefato casou com .arquivos"; find art -maxdepth 4 | head -60; exit 1; fi
           for f in "${EXES[@]}"; do [ "$(head -c2 "$f")" = "MZ" ] || { echo "::error::$f não é executável Windows"; exit 1; }; done
+          test -f pub/PrusaSlicer-2.9.5-source.zip || { echo "::error::Fonte PrusaSlicer correspondente ausente; nada publicado"; exit 1; }
+          echo "604ede8b5b704cba249483f69b9ac002decffb9f119c8b47415b70dcc7697efb  pub/PrusaSlicer-2.9.5-source.zip" | sha256sum -c -
           (cd pub && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep -qi '\.exe$'; then

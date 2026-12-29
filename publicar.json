@@ -4,12 +4,14 @@
   "fonte": "rebuild-installers.yml",
   "artefato": "mesa3d-installers-*",
   "arquivos": [
-    "Mesa3D-Setup-Windows-x64.exe"
+    "Mesa3D-Setup-Windows-x64.exe",
+    "PrusaSlicer-2.9.5-source.zip"
   ],
   "prerelease": true,
   "revisao": 3,
   "jobs_obrigatorios": [
-    "build"
+    "build",
+    "native (windows-latest)"
   ],
-  "observacao": "O instalador vem do job build do workflow do repositório. O teste nativo no Windows (job native windows-latest) foi cancelado nas últimas execuções; por isso é pré-release."
+  "observacao": "Candidato: exige CI Windows nativa aprovada e código-fonte correspondente PrusaSlicer ao lado do instalador. Não constitui homologação física."
 }

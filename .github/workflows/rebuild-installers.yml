@@ -11,6 +11,10 @@ on:
       - 'WINDOWS/**'
       - 'DISTRIBUICAO/install.ps1'
       - 'DISTRIBUICAO/requirements-windows.txt'
+      - 'DISTRIBUICAO/prepare_prusa.py'
+      - 'PROGRAMA/motores_embutidos/**'
+      - 'PROGRAMA/embedded_scan.py'
+      - 'PROGRAMA/prusa_local.py'
       - '.github/workflows/rebuild-installers.yml'
   push:
     branches: [main]
@@ -31,6 +35,10 @@ on:
       - 'PROGRAMA/test_native_chrome.py'
       - 'PROGRAMA/startup.py'
       - 'DISTRIBUICAO/requirements-windows.txt'
+      - 'DISTRIBUICAO/prepare_prusa.py'
+      - 'PROGRAMA/motores_embutidos/**'
+      - 'PROGRAMA/embedded_scan.py'
+      - 'PROGRAMA/prusa_local.py'
 permissions:
   contents: read
 jobs:
@@ -67,6 +75,7 @@ jobs:
             downloads/Mesa3D-Linux.deb
             downloads/Mesa3D-macOS.zip
             downloads/SHA256SUMS.txt
+            downloads/PrusaSlicer-2.9.5-source.zip
   native:
     needs: build
     strategy:
@@ -114,6 +123,12 @@ jobs:
           $receipt=Get-Content "$env:LOCALAPPDATA\Mesa3D\mesa3d-native-smoke.json" -Raw | ConvertFrom-Json
           if ($receipt.native_smoke -ne 'PASS' -or $receipt.console -or !$receipt.frameless -or !$receipt.rounded -or !$receipt.min_size_guard) { throw 'Recibo nativo inválido' }
           $receipt | ConvertTo-Json -Depth 5
+          & $venv -m unittest discover -s "$env:LOCALAPPDATA\Programs\Mesa3D\PROGRAMA" -p test_embedded_engines.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Falha dos motores incorporados' }
+          & $venv -m unittest discover -s "$env:LOCALAPPDATA\Programs\Mesa3D\PROGRAMA" -p test_embedded_http.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Falha HTTP dos motores incorporados' }
+          & $venv DISTRIBUICAO/test_prusa_native.py --program-root "$env:LOCALAPPDATA\Programs\Mesa3D\PROGRAMA" --require-embedded
+          if ($LASTEXITCODE -ne 0) { throw 'PrusaSlicer CLI do pacote nao passou' }
           $p=Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Mesa3D\Mesa3D.exe" -ArgumentList '--no-ui' -PassThru -Wait
           if ($p.ExitCode -ne 0) { exit 1 }
       - name: Recolher evidência da janela nativa

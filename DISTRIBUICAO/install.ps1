@@ -12,7 +12,7 @@ if($env:MESA3D_SETUP_EXE){try{$form.Icon=[Drawing.Icon]::ExtractAssociatedIcon($
 $bar=New-Object Windows.Forms.ProgressBar;$bar.Location=New-Object Drawing.Point(24,115);$bar.Size=New-Object Drawing.Size(520,24);$form.Controls.Add($bar)
 function Step($n,$text){$script:phase=$text;Write-Output ('STEP '+$n+': '+$text);$bar.Value=$n;$label.Text=$text;$form.Refresh();[Windows.Forms.Application]::DoEvents()}
 $base=Join-Path $env:LOCALAPPDATA 'Programs\Mesa3D';$data=Join-Path $env:LOCALAPPDATA 'Mesa3D';$runtime=Join-Path $data 'runtime';$stage=$base+'.stage-'+[Guid]::NewGuid().ToString('N');$backup=$base+'.previous-'+[Guid]::NewGuid().ToString('N');$reg='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Mesa3D';$swapped=$false;$hadOld=$false
-function PythonOK($path){if(!$path -or !(Test-Path -LiteralPath $path -PathType Leaf)){return $false};try{& $path -c 'import sys,ctypes,ssl,sqlite3;sys.exit(0 if sys.version_info >= (3,10) else 1)' 2>$null | Out-Null;return ($LASTEXITCODE -eq 0)}catch{return $false}}
+function PythonOK($path){if(!$path -or !(Test-Path -LiteralPath $path -PathType Leaf)){return $false};try{& $path -c 'import sys,ctypes,ssl,sqlite3;sys.exit(0 if sys.version_info >= (3,11) else 1)' 2>$null | Out-Null;return ($LASTEXITCODE -eq 0)}catch{return $false}}
 function FindPython {
  $candidates=@((Join-Path $runtime 'python.exe'))
  $pointer=Join-Path $data 'python-path.txt';if(Test-Path -LiteralPath $pointer){$candidates+=((Get-Content -LiteralPath $pointer -Raw).Trim())}
@@ -71,7 +71,11 @@ try{
   }
   & $py -c 'import shapely' 2>$null;$geomOK=($LASTEXITCODE -eq 0)
  }catch{$geomOK=$false}
- if(!$geomOK){Write-Warning 'Shapely indisponivel: motor simples preservado.'}
+ if(!$geomOK){throw 'Shapely obrigatorio para o motor SCAN3D incorporado.'}
+ Step 67 'Preparando motores de fatiamento e foto incorporados...'
+ foreach($pkg in @('numpy==2.4.3','scipy==1.17.1','opencv-python-headless==4.13.0.92','scikit-image==0.26.0')){InstallWheel $pkg}
+ & $py -c "import sys;sys.path.insert(0,sys.argv[1]);import embedded_scan as s;import prusa_local as p; a=s.status();assert a['scan3d'] and a['scan3d_foto'] and a['scan3d_video'],a;assert p.engine_info()['embutido'],p.engine_info()" (Join-Path $stage 'PROGRAMA')
+ if($LASTEXITCODE -ne 0){throw 'Motores incorporados indisponiveis. A instalacao anterior sera preservada.'}
  Step 70 'Verificando janela nativa e WebView2...'
  $desktop=Join-Path $stage 'PROGRAMA\desktop_windows.py';$nativeOK=$false
  try{

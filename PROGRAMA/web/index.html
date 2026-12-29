@@ -47,7 +47,7 @@
     <button data-extra="densa"><b>Peça densa / para lixar</b><small>preenchimento cheio ou casca grossa para lixar</small></button>
     <button data-extra="abrirgcode"><b>Abrir um G-code</b><small>ver qualquer G-code (nosso ou do PrusaSlicer) camada por camada</small></button>
     <button data-extra="aprendeu"><b>O que o programa aprendeu</b><small>o grafo de aprendizado desta impressora</small></button>
-    <button data-extra="scan3d"><b>Foto ou vídeo para 3D</b><small>abre o SCAN3D (programa separado)</small></button>
+    <button data-extra="scan3d"><b>Foto ou vídeo para 3D</b><small>reconstrói silhuetas no motor SCAN3D integrado</small></button>
   </div>
 </header>
 <section id="detectorImpressora" data-state="initial" aria-label="Detecção da impressora">
@@ -158,7 +158,7 @@
       </div>
 
       <div id="blocoBotoes">
-        <label>Motor <select id="motorFatiar"><option value="auto">Automático / SCAN3D se disponível</option><option value="prusa">PrusaSlicer instalado — G-code revisável</option><option value="local">Local simples (prévia)</option><option value="avancado">Local avançado — paredes, preenchimentos e suportes (prévia)</option></select></label><p id="previewWarning" hidden style="color:#ffc55e">SIMULAÇÃO — NÃO IMPRIMIR. Exportação e envio bloqueados.</p>
+        <label>Motor <select id="motorFatiar"><option value="auto">SCAN3D integrado — G-code revisável</option><option value="prusa">PrusaSlicer integrado (Windows) — G-code revisável</option><option value="local">Local simples (prévia)</option><option value="avancado">Local avançado — paredes, preenchimentos e suportes (prévia)</option></select></label><p id="previewWarning" hidden style="color:#ffc55e">SIMULAÇÃO — NÃO IMPRIMIR. Exportação e envio bloqueados.</p>
         <details id="infillLocal" hidden><summary>Preenchimentos locais experimentais</summary>
           <label>Padrão <select id="infillPattern"><option value="perfil">Usar padrão do perfil</option><option value="linhas">Linhas alternadas</option><option value="direcional">Linhas direcionais</option><option value="grade">Grade</option><option value="triangulos">Triângulos</option><option value="giroide">Gyroid (seção nodal 3D)</option><option value="colmeia">Honeycomb (2D)</option><option value="voronoi">Voronoi (2D)</option><option value="concentrico">Concêntrico</option></select></label>
           <label>Semente Voronoi <input id="infillSeed" type="number" min="0" max="2147483647" step="1" value="42"></label>
