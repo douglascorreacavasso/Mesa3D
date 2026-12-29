@@ -3,7 +3,7 @@ import json, threading, tempfile, os
 from functools import partial
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
 WEB=ROOT/'PROGRAMA'/'web'
@@ -29,7 +29,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(WEB))) as s
                 page.wait_for_function('window.IMP3D && window.IMP3D.S.perfis',timeout=25000)
                 page.locator('#btUniversal').click()
                 cards=page.locator('#testGallery .test-gallery-card')
-                assert cards.count()==len(MODELS)==4
+                assert len(MODELS)==4
+                expect(cards).to_have_count(len(MODELS),timeout=15000)
                 page.wait_for_function('document.querySelectorAll("#testGallery [data-preview=ready]").length===4',timeout=25000)
                 assert page.evaluate('IMP3D.S.objetos.length')==0,"Preview added objects without click"
                 first=cards.evaluate_all("""els=>els.map(b=>{const c=b.querySelector('canvas'),a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;return {id:b.dataset.testModel,tri:Number(b.dataset.triangles),pixels:a.filter((v,i)=>i%4===3&&v>0).length,frames:Number(c.dataset.frames),img:c.toDataURL()}})""")
