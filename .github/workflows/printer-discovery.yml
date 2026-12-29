@@ -1,0 +1,60 @@
+name: Mesa3D - detecção passiva e consentimento
+on:
+  pull_request:
+    paths:
+      - 'PROGRAMA/printer_discovery.py'
+      - 'PROGRAMA/test_printer_discovery.py'
+      - 'PROGRAMA/servidor.py'
+      - 'PROGRAMA/web/printer-discovery.*'
+      - 'PROGRAMA/web/test-printer-discovery.mjs'
+      - 'PROGRAMA/web/index.html'
+      - 'PROGRAMA/web/app.js'
+      - 'PROGRAMA/web/continuidade.js'
+      - 'DISTRIBUICAO/test_printer_discovery_browser.py'
+      - '.github/workflows/printer-discovery.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Contratos PnP e autorização (sem dispositivos)
+        working-directory: PROGRAMA
+        run: python -B -m unittest -v test_printer_discovery
+      - name: Estados, progresso e sintaxe JavaScript
+        run: |
+          node --test PROGRAMA/web/test-printer-discovery.mjs
+          node --check PROGRAMA/web/printer-discovery.mjs
+          node --input-type=module --check < PROGRAMA/web/app.js
+          node --check PROGRAMA/web/continuidade.js
+        shell: bash
+  interface:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - name: Componente real Chromium, endpoints totalmente simulados
+        run: python DISTRIBUICAO/test_printer_discovery_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: detector-impressora-provas-visuais
+          path: docs/detection-results/
