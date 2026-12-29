@@ -520,6 +520,11 @@ def foto3d(d):
     return r
 
 
+def video3d(d):
+    with TRAVA_PESADA:
+        return embedded_scan.video(d,SAIDA)
+
+
 def foto_exemplos(_d=None):
     pasta = os.path.join(SIMU, "fotos")
     return [dict(nome=n, url="/simulacao/fotos/" + n) for n in sorted(os.listdir(pasta))] if os.path.isdir(pasta) else []
@@ -578,7 +583,7 @@ GET = {"/api/perfis": perfis, "/api/cartoes": cartoes, "/api/pecas_teste": pecas
 POST = {"/api/procurar": procurar, "/api/conectar": conectar, "/api/desconectar": lambda d: (CON.desconectar(), {"ok": True})[1],
         "/api/comando": comando, "/api/imprimir": imprimir, "/api/pausar": lambda d: (CON.pausar(d.get("sim", True)), CON.situacao())[1],
         "/api/cancelar": lambda d: (CON.cancelar(), CON.situacao())[1], "/api/emergencia": lambda d: (CON.emergencia(), CON.situacao())[1],
-        "/api/fatiar": _fatiar_guardando, "/api/salvar": salvar, "/api/foto3d": foto3d, "/api/ajustes_perfil": ajustes_perfil,
+        "/api/fatiar": _fatiar_guardando, "/api/salvar": salvar, "/api/video3d": video3d, "/api/foto3d": foto3d, "/api/ajustes_perfil": ajustes_perfil,
         "/api/comparar_prusa": comparar_prusa, "/api/conferir": conferir, "/api/nivelamento": nivelamento, "/api/abrir_3mf": abrir_3mf, "/api/gravar_cartao": gravar_cartao,
         "/api/aprender": lambda d: (aprender(d.get("tipo", "uso"), d.get("texto", ""), [tuple(n) for n in d.get("nos", [])]), {"ok": True})[1]}
 

@@ -30,16 +30,25 @@
     "testes/teste_inversao_gcode.py": {
       "sha": "3b603808f1a8313f4a2be814a7c7d260c1fdfb37",
       "modificado": true
+    },
+    "scan3d/escanear.py": {
+      "sha": "12e5f9160e67372dd6e3078a25e915c854f2869b",
+      "modificado": true
+    },
+    "scan3d/rastreio.py": {
+      "sha": "67f84e5450244c2c55a749ed444888fe3eafa9de",
+      "modificado": false
     }
   },
   "mudancas": [
     "package __init__ reduzido sem imports de servidor/IA",
     "contorno usa algoritmo de fallback local original; removida importação de CIS externo",
     "inversao: extraídas funções de auditoria do script de testes; sem CLI ou caminhos de impressora",
-    "fatiador: retorno candidato explicita G21 e mantém motores habilitados (removido M84 X Y E que o parser estático não reconhece); gate de segurança não flexibilizado"
+    "fatiador: retorno candidato explicita G21 e mantém motores habilitados (removido M84 X Y E que o parser estático não reconhece); gate de segurança não flexibilizado",
+    "escanear: desativado aprendizado externo; wrapper apenas vídeo local enviado em memória, decodifica arquivo de entrada limitado e amostra até 48 quadros; sem câmera"
   ],
   "limitacoes": [
-    "Reconstrução por fotos: silhueta local, não é fotogrametria integral nem vídeo.",
+    "Reconstrução de fotos e vídeos: silhueta local com amostragem, não é fotogrametria métrica.",
     "Fatiador SCAN3D básico/experimental, sem homologação física."
   ]
 }
