@@ -1,17 +1,30 @@
-"""Independent adapter to an installed PrusaSlicer. No bundled third-party binary."""
-import math, os, shutil, struct, subprocess, tempfile, uuid, re
+"""Adaptador CLI para o componente portátil PrusaSlicer; sem janela externa."""
+import math, os, sys, shutil, struct, subprocess, tempfile, uuid, re
 from pathlib import Path
 from fatiador_local import decode, MARKER
 from teste_guiado import inspect_gcode
 from gcode_preflight import audit
 
 
+def bundled_executable():
+    native=Path(__file__).resolve().parent/"motores_embutidos"/"prusa-win64"/"PrusaSlicer-2.9.5"/"prusa-slicer-console.exe"
+    return str(native) if native.is_file() and not native.is_symlink() else None
+
 def executable():
+    if sys.platform == "win32":
+        # Never resolve PATH, IMP3D_PRUSA or another installed GUI on Windows.
+        return bundled_executable()
+    # Earlier Unix package still has an explicitly external reference engine.
     explicit=os.environ.get('IMP3D_PRUSA')
     if explicit:
         return shutil.which(explicit) or (explicit if Path(explicit).is_file() else None)
-    candidates=['prusa-slicer','PrusaSlicer','prusa-slicer-console.exe',str(Path(os.environ.get('ProgramFiles',r'C:\Program Files'))/'Prusa3D/PrusaSlicer/prusa-slicer-console.exe'),'/Applications/PrusaSlicer.app/Contents/MacOS/PrusaSlicer']
+    candidates=['prusa-slicer','PrusaSlicer','/Applications/PrusaSlicer.app/Contents/MacOS/PrusaSlicer']
     return next((p for c in candidates if (p:=shutil.which(c))),None)
+
+def engine_info():
+    exe=executable()
+    return {"disponivel":bool(exe), "embutido":bool(exe and sys.platform=="win32"), "motor":"PrusaSlicer 2.9.5 integrado (CLI)" if sys.platform=="win32" else "PrusaSlicer referência externa (Unix)",
+            "observacao":"G-code revisável; nenhuma impressão automática." if exe else "Motor ausente: repare a instalação Mesa3D."}
 
 
 def stl(pecas,mesa,path):
@@ -52,12 +65,12 @@ def config(a):
 
 def slice_model(pecas,a,outdir):
     exe=executable()
-    if not exe:raise ValueError('PrusaSlicer não encontrado. Instale pelo site oficial ou configure IMP3D_PRUSA com o executável. O motor de prévia permanece disponível.')
+    if not exe:raise ValueError('PrusaSlicer não encontrado no pacote. Repare a instalação Mesa3D; outro programa não será usado automaticamente.')
     mesa,ini=config(a)
     with tempfile.TemporaryDirectory(prefix='mesa-prusa-') as d:
         p=Path(d);center=stl(pecas,mesa,p/'mesa.stl');(p/'perfil.ini').write_text(ini,encoding='utf8')
         output=p/'mesa.gcode'
-        r=subprocess.run([exe,'--export-gcode','--load',str(p/'perfil.ini'),'--center',','.join(f'{x:.5f}' for x in center),'--output',str(output),str(p/'mesa.stl')],capture_output=True,text=True,errors='replace',timeout=180)
+        r=subprocess.run([exe,'--export-gcode','--datadir',str(p/'prusa-data'),'--load',str(p/'perfil.ini'),'--center',','.join(f'{x:.5f}' for x in center),'--output',str(output),str(p/'mesa.stl')],capture_output=True,text=True,errors='replace',timeout=180, cwd=str(p), creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0) if sys.platform=='win32' else 0)
         if r.returncode or not output.is_file():raise ValueError('PrusaSlicer não fatiou: '+(r.stderr or r.stdout)[-800:])
         if output.stat().st_size>20_000_000:raise ValueError('G-code excede limite de 20 MB.')
         text=output.read_text(encoding='utf8',errors='strict');report=inspect_gcode(text)
@@ -65,7 +78,7 @@ def slice_model(pecas,a,outdir):
         preflight=audit(text,mesa)
         if not preflight['aprovado_estatico']:raise ValueError('G-code não passou na pré-checagem: '+str(preflight['alertas'][:3]))
         # No automatic send. External output must be reviewed, machine confirmed.
-        text='; Mesa3D: PrusaSlicer externo. Revise perfil, temperatura e nivelamento antes de imprimir.\n'+text
+        text='; Mesa3D: PrusaSlicer via CLI. Revise perfil, temperatura e nivelamento antes de imprimir.\n'+text
         gc=Path(outdir)/('Prusa_'+uuid.uuid4().hex+'.gcode');gc.write_text(text,encoding='utf8')
         layers=len(re.findall(r'^;LAYER_CHANGE\s*$',text,re.M));length=report['extrusao_comandada_mm']
-        return dict(resumo=dict(camadas=layers,filamento_m=length/1000,gramas=round(length*math.pi*(float(a.get('filamento',1.75))/2)**2*1.24/1000,3),tempo_s=0),ajustes=a,previa=None,previa_cortada=False,gcode=str(gc),texto_gcode=text,experimental=False,preflight=preflight,avisos=['Motor externo; perfil cartesiano nominal, exige revisão da máquina e do material. Tempo não calculado.'])
+        return dict(resumo=dict(camadas=layers,filamento_m=length/1000,gramas=round(length*math.pi*(float(a.get('filamento',1.75))/2)**2*1.24/1000,3),tempo_s=0),ajustes=a,previa=None,previa_cortada=False,gcode=str(gc),texto_gcode=text,experimental=False,preflight=preflight,avisos=['Motor PrusaSlicer via CLI; perfil cartesiano nominal, exige revisão da máquina e do material. Tempo não calculado.'])

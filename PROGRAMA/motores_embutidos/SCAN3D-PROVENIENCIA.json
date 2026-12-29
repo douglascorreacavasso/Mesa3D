@@ -1,0 +1,45 @@
+{
+  "owner": "Douglas Corrêa Cavasso",
+  "repo": "https://github.com/douglascorreacavasso/SCAN3D",
+  "escopo": "Somente fontes oficiais próprias; nenhum perfil, dados, binário, grafo ou instalação externa.",
+  "origem": {
+    "scan3d/fatiador.py": {
+      "sha": "fb0dd0f99fa39490ad37113ddb4d32fe8ee11ed6",
+      "modificado": true
+    },
+    "scan3d/contorno.py": {
+      "sha": "3a6c2b5e1d403d6f1048a889f747acc7cf81fcc7",
+      "modificado": true
+    },
+    "scan3d/modelagem.py": {
+      "sha": "2bf39683dce27fcdff7a9b1e79eb9e2beaecb10c",
+      "modificado": false
+    },
+    "scan3d/reconstrucao.py": {
+      "sha": "8fced90eb582a7c72dc998c129ababd835c97980",
+      "modificado": false
+    },
+    "scan3d/render.py": {
+      "sha": "1f336100f6a7ebf6bb2b8fe3ecd224d6300b345a",
+      "modificado": false
+    },
+    "scan3d/linhas.py": {
+      "sha": "c24594dd4a549947cc6e162875aed57b463cffa7",
+      "modificado": false
+    },
+    "testes/teste_inversao_gcode.py": {
+      "sha": "3b603808f1a8313f4a2be814a7c7d260c1fdfb37",
+      "modificado": true
+    }
+  },
+  "mudancas": [
+    "package __init__ reduzido sem imports de servidor/IA",
+    "contorno usa algoritmo de fallback local original; removida importação de CIS externo",
+    "inversao: extraídas funções de auditoria do script de testes; sem CLI ou caminhos de impressora",
+    "fatiador: retorno candidato explicita G21 e mantém motores habilitados (removido M84 X Y E que o parser estático não reconhece); gate de segurança não flexibilizado"
+  ],
+  "limitacoes": [
+    "Reconstrução por fotos: silhueta local, não é fotogrametria integral nem vídeo.",
+    "Fatiador SCAN3D básico/experimental, sem homologação física."
+  ]
+}

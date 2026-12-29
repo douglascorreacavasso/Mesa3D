@@ -2,7 +2,7 @@
 """IMPRESSORA 3D (Mesa 3D) — programa de verdade das telas desenhadas em TELAS_V2. Claude, 02/12/2026 (infraestrutura).
 
 Abre com INICIAR_IMPRESSORA_3D.bat. Porta 8862 (só nesta máquina, 127.0.0.1).
-O motor de fatiar e o Foto → 3D são os do SCAN3D (E:\\Projetos\\SCAN3D\\PROGRAMA), chamados direto daqui: um programa só, uma porta só.
+O motor de fatiar e Foto → 3D são módulos próprios SCAN3D incorporados ao processo Mesa3D.
 O que se aprende vai para E:\\NERAEL_GEP\\impressora3d.gep.sqlite (contrato GEP V1).
 """
 import base64
@@ -26,6 +26,7 @@ import teste_guiado
 import fatiador_local
 import fatiador_avancado
 import prusa_local
+import embedded_scan
 import gcode_preflight
 import calibracao_labirinto
 import printer_setup
@@ -43,14 +44,14 @@ BIBLIOTECA_IMPORTADA = os.path.realpath(os.path.join(AQUI, "..", "PARA_IMPRESSOR
 USERDATA = os.environ.get("MESA3D_DATA", AQUI)
 SAIDA = os.path.join(USERDATA, "SAIDA")
 DADOS = os.path.join(USERDATA, "DADOS")
-SCAN3D = os.environ.get("IMP3D_SCAN3D", r"E:\PROJETOS\SCAN3D\PROGRAMA")
+SCAN3D = os.path.join(AQUI, "motores_embutidos")
 GEP_ARQ = os.environ.get("IMP3D_GEP", os.path.join(USERDATA, "DADOS", "impressora3d.gep.sqlite"))
 GEP_SCAN = os.environ.get("IMP3D_GEP_SCAN", os.path.join(USERDATA, "DADOS", "scan3d.gep.sqlite"))
 FORJA_GEP = os.environ.get("IMP3D_FORJA_GEP", os.path.join(AQUI, "integracoes", "gep"))
 PORTA = int(os.environ.get("IMP3D_PORTA", "8862"))
 VERSAO = "3.3B"   # 07/12: tela nova no jeito do PrusaSlicer 2.9.5, especializada na BLU-3 V2 i3
 PECAS_TESTE = os.environ.get("IMP3D_PECAS_TESTE", os.path.join(AQUI, "PECAS_TESTE"))
-PRUSA_CLI = os.environ.get("IMP3D_PRUSA", r"C:\Program Files\Prusa3D\PrusaSlicer\prusa-slicer-console.exe")
+# Executável PrusaSlicer resolvido no adaptador interno.
 ULTIMO = {}   # última peça fatiada (para Conferir G-code e Comparar com o PrusaSlicer)
 TIPOS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json",
          ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".stl": "model/stl", ".gcode": "text/plain; charset=utf-8",
@@ -279,7 +280,7 @@ def teste_diagnosticar(d):
 
 def _arquivo_permitido(cam):
     cam = os.path.abspath(cam)
-    for base in (SAIDA, SIMU, os.path.join(SCAN3D, "..", "PARA_IMPRESSORA")):
+    for base in (SAIDA, SIMU, BIBLIOTECA_IMPORTADA):
         if cam.startswith(os.path.abspath(base) + os.sep):
             return cam
     raise ValueError("só arquivos das pastas SAIDA e SIMULACAO do programa")
@@ -287,30 +288,35 @@ def _arquivo_permitido(cam):
 
 # ---------------------------------------------------------------- fatiar (motor do SCAN3D)
 def fatiar(d):
+    if d.get("motor") not in (None, "auto", "scan3d", "prusa", "local", "avancado"):
+        raise ValueError("Motor de fatiamento desconhecido.")
     if d.get("motor") == "prusa":
         with TRAVA_PESADA:
             return prusa_local.slice_model(d.get("pecas") or [], d.get("ajustes") or {}, SAIDA)
-    if d.get("motor") in ("local", "avancado") or not os.path.isfile(os.path.join(SCAN3D,"scan3d","fatiador.py")):
+    if d.get("motor") in ("local", "avancado"):
         with TRAVA_PESADA:
             motor = fatiador_avancado if d.get("motor") == "avancado" else fatiador_local
             r=motor.fatiar(d.get("pecas") or [],d.get("ajustes") or {})
         return dict(resumo=r["resumo"],ajustes=r["ajustes"],previa=None,previa_cortada=False,gcode=None,texto_gcode=r["gcode"],experimental=True,avisos=r["avisos"])
-    if SCAN3D not in sys.path:
-        sys.path.insert(0, SCAN3D)
-    from scan3d import fatiador as FT
+    FT = embedded_scan.slicer()
     with TRAVA_PESADA:
         r = FT.fatiar(d.get("pecas") or [], d.get("ajustes") or {})
+    preflight = gcode_preflight.audit(r["gcode"], r["ajustes"]["mesa"])
+    if not preflight["aprovado_estatico"]:
+        raise ValueError("G-code SCAN3D não passou na pré-checagem: " + str(preflight["alertas"][:3]))
     nome = "".join(c for c in (d.get("nome") or "peca") if c.isalnum() or c in "-_")[:40] or "peca"
     gc = os.path.join(SAIDA, time.strftime("%Y%m%d_%H%M%S_") + nome + ".gcode")
     if not d.get("aula"):
-        open(gc, "w", encoding="utf-8").write(r["gcode"])
+        with open(gc, "w", encoding="utf-8") as out:
+            out.write(r["gcode"])
         a = r["ajustes"]
         aprender("fatiar", "%s: %s camadas, %s g, %s%% %s, %s paredes" % (nome, r["resumo"]["camadas"], r["resumo"]["gramas"], a["preenchimento"], a["padrao"], a["paredes"]),
                  [("peca:" + nome, "peça " + nome, "objeto", "pecas"), ("padrao:" + a["padrao"], "preenchimento " + a["padrao"], "conceito", "ajustes"),
                   ("dens:%d" % (int(a["preenchimento"]) // 10 * 10), "densidade perto de %d%%" % (int(a["preenchimento"]) // 10 * 10), "variavel", "ajustes")], gc)
     prev, cortada = (None, False) if d.get("sem_previa") else FT.previa(r["camadas"])
     return dict(resumo=r["resumo"], ajustes=r["ajustes"], previa=prev, previa_cortada=cortada, gcode=None if d.get("aula") else gc,
-                texto_gcode=r["gcode"] if len(r["gcode"]) < 40_000_000 else "")
+                texto_gcode=r["gcode"] if len(r["gcode"]) < 40_000_000 else "", preflight=preflight, motor="SCAN3D integrado", experimental=False,
+                avisos=["G-code candidato: revisão de parâmetros e homologação física obrigatórias."])
 
 
 def _fatiar_guardando(d):
@@ -338,9 +344,7 @@ def pecas_teste(_d=None):
 def _stl_temp(pecas, ajustes):
     """Peças do visor (Y para cima, já na posição da mesa) -> STL binário (Z para cima) para o PrusaSlicer."""
     import struct
-    if SCAN3D not in sys.path:
-        sys.path.insert(0, SCAN3D)
-    from scan3d import fatiador as FT
+    FT = embedded_scan.slicer()
     import numpy as np
     V, F = FT._tri_de_visor(pecas)
     P = np.stack([V[:, 0], -V[:, 2], V[:, 1]], 1)
@@ -361,28 +365,15 @@ def comparar_prusa(d):
     números lado a lado com o nosso: filamento, tempo e o quanto o contorno e a casca batem com a peça (teste de inversão)."""
     if not ULTIMO.get("pecas"):
         raise ValueError("fatie uma peça primeiro")
-    if not os.path.isfile(PRUSA_CLI):
-        raise ValueError("PrusaSlicer não achado em " + PRUSA_CLI)
-    import subprocess
-    sys.path.insert(0, os.path.join(SCAN3D, "testes"))
-    import teste_inversao_gcode as TI
-    l = PF.listar()
-    imp, pr, fil = d.get("impressora") or l["padrao"]["impressora"], d.get("impressao") or l["padrao"]["impressao"], d.get("filamento") or l["padrao"]["filamento"]
-    plano = TI.perfil_prusa_plano(PF.PACOTE, imp, pr, fil)
-    ini = os.path.join(SAIDA, "_perfil_prusa_plano.ini")
-    with open(ini, "w", encoding="utf-8") as fh:
-        for k, v in plano.items():
-            fh.write("%s = %s\n" % (k, v))
-    stl, centro = _stl_temp(ULTIMO["pecas"], ULTIMO["ajustes"])
-    out = os.path.join(SAIDA, time.strftime("%Y%m%d_%H%M%S_") + "PrusaSlicer_" + "".join(c for c in ULTIMO["nome"] if c.isalnum())[:30] + ".gcode")
+    if not ULTIMO.get("gcode"):
+        raise ValueError("Fatie primeiro com G-code revisável, não uma prévia.")
+    TI = embedded_scan.inversion()
     with TRAVA_PESADA:
         t0 = time.time()
-        r = subprocess.run([PRUSA_CLI, "--export-gcode", "--load", ini, "--center", "%.3f,%.3f" % centro, "-o", out, stl],
-                           capture_output=True, text=True, timeout=600)
+        r = prusa_local.slice_model(ULTIMO["pecas"], ULTIMO["ajustes"], SAIDA)
         seg = time.time() - t0
-    if r.returncode != 0 or not os.path.isfile(out):
-        raise ValueError("o PrusaSlicer não fatiou: " + (r.stderr or r.stdout)[-400:])
-    res = {"prusaslicer": dict(TI.resumo_gcode(out), segundos=round(seg, 1), gcode=out), "nosso": dict(TI.resumo_gcode(ULTIMO["gcode"]), **ULTIMO.get("resumo", {}))}
+    out = r["gcode"]
+    res = {"prusaslicer": dict(TI.resumo_gcode(out), segundos=round(seg,1), gcode=out), "nosso": dict(TI.resumo_gcode(ULTIMO["gcode"]), **ULTIMO.get("resumo", {}))}
     aprender("comparar_prusa", "%s: nosso %s m x PrusaSlicer %s m" % (ULTIMO["nome"], res["nosso"].get("filamento_m"), res["prusaslicer"].get("filamento_m")))
     return res
 
@@ -392,11 +383,8 @@ def conferir(d):
     compara com o corte da peça: contorno, casca coberta, plástico fora e pontes apoiadas, camada por camada."""
     if not ULTIMO.get("gcode"):
         raise ValueError("fatie uma peça primeiro")
-    sys.path.insert(0, os.path.join(SCAN3D, "testes"))
-    import teste_inversao_gcode as TI
-    if SCAN3D not in sys.path:
-        sys.path.insert(0, SCAN3D)
-    from scan3d import fatiador as FT
+    TI = embedded_scan.inversion()
+    FT = embedded_scan.slicer()
     import numpy as np
     with TRAVA_PESADA:
         V, F = FT._tri_de_visor(ULTIMO["pecas"])
@@ -525,18 +513,10 @@ def salvar(d):
 
 
 def foto3d(d):
-    """Foto → 3D com o motor do SCAN3D (silhueta da foto vira volume). Mesma conta da aba do SCAN3D."""
-    S3 = sys.modules.get("scan3d_servidor")
-    if S3 is None:            # o servidor do SCAN3D carregado pelo caminho (só funções, não abre porta)
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("scan3d_servidor", os.path.join(SCAN3D, "app", "servidor.py"))
-        S3 = importlib.util.module_from_spec(spec)
-        sys.modules["scan3d_servidor"] = S3
-        spec.loader.exec_module(S3)
+    """Reconstrói fotos em processo; arquivos servidos pela mesma instância Mesa3D."""
     with TRAVA_PESADA:
-        r = S3.foto(d)
+        r = embedded_scan.photo(d, SAIDA)
     aprender("foto3d", "foto virou 3D, confiança do recorte %.2f" % r.get("confianca_recorte", 0))
-    r["arquivos"] = {k: "http://127.0.0.1:8841" + v for k, v in (r.get("arquivos") or {}).items()}
     return r
 
 
@@ -590,7 +570,7 @@ def recentes(_d=None):
 
 
 def estado(_d=None):
-    return dict(versao=VERSAO, scan3d=os.path.isfile(os.path.join(SCAN3D, "scan3d", "fatiador.py")), saida=SAIDA, simulacao=SIMU, gep=GEP_ARQ)
+    return dict(versao=VERSAO, **embedded_scan.status(), prusa=prusa_local.engine_info(), saida=SAIDA, simulacao=SIMU, gep=GEP_ARQ)
 
 
 GET = {"/api/perfis": perfis, "/api/cartoes": cartoes, "/api/pecas_teste": pecas_teste, "/api/estado": estado, "/api/impressoras": impressoras, "/api/situacao": lambda d: CON.situacao(), "/api/grafo": grafo,
@@ -619,7 +599,7 @@ def encerrar(_d):
     return {"ok": True}
 POST["/api/encerrar"] = encerrar
 POST.update({"/api/teste/labirinto-gcode":lambda d:calibracao_labirinto.generate(d.get("ajustes") or {},SAIDA),"/api/gcode/preflight":lambda d: gcode_preflight.audit(d.get("gcode", ""), tuple(map(float,d.get("mesa",[235,235,280])))),"/api/teste/iniciar":teste_iniciar,"/api/teste/diagnosticar":teste_diagnosticar})
-GET["/api/prusa/status"] = lambda d: {"disponivel":bool(prusa_local.executable()),"motor":"PrusaSlicer externo"}
+GET["/api/prusa/status"] = lambda d: prusa_local.engine_info()
 def assistente_acao(d):
     with MACHINE_LOCK:
         return printer_setup.setup_action(CON,d)
