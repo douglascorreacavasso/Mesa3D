@@ -1,0 +1,48 @@
+name: Mesa 3D - responsividade e acesso aos controles
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'PROGRAMA/web/index.html'
+      - 'PROGRAMA/web/estilo.css'
+      - 'PROGRAMA/web/continuidade.js'
+      - 'PROGRAMA/web/detector*'
+      - 'DISTRIBUICAO/test_responsive_layout.py'
+      - '.github/workflows/responsive-layout.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'PROGRAMA/web/index.html'
+      - 'PROGRAMA/web/estilo.css'
+      - 'PROGRAMA/web/continuidade.js'
+      - 'PROGRAMA/web/detector*'
+      - 'DISTRIBUICAO/test_responsive_layout.py'
+      - '.github/workflows/responsive-layout.yml'
+permissions:
+  contents: read
+jobs:
+  chromium-layout:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    env:
+      MESA_LAYOUT_SHOTS: docs/layout-results
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install playwright
+      - if: runner.os == 'Linux'
+        run: python -m playwright install --with-deps chromium
+      - if: runner.os == 'Windows'
+        run: python -m playwright install chromium
+      - run: python DISTRIBUICAO/test_responsive_layout.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: responsive-layout-${{ matrix.os }}
+          path: docs/layout-results/
