@@ -29,6 +29,7 @@ import prusa_local
 import gcode_preflight
 import calibracao_labirinto
 import printer_setup
+import printer_discovery
 import recovery_lab
 import recovery_archive
 import virtual_planner
@@ -134,26 +135,14 @@ def grafo(_d=None):
 
 
 # ---------------------------------------------------------------- impressoras
-def _vigia_portas(sondar=False):
-    """Inventário passivo a cada 4 s. Sondagem ativa só quando autorizada por configuração ou botão."""
-    vistas = set()
+def _vigia_portas():
+    """Inventário passivo a cada 4 s. O startup nunca abre COM nem sonda firmware."""
     while True:
         try:
             atuais = SW.listar_portas()
             ACHADAS["portas_sistema"] = atuais
             nomes = {p["porta"] for p in atuais}
-            for p in atuais:
-                ocupada = CON.info.get("porta") == p["porta"]
-                if sondar and p["porta"] not in vistas and not ocupada:
-                    with MACHINE_LOCK, PROBE_LOCK:
-                        if CON.situacao().get('imprimindo') or CON.info.get('porta') == p['porta']: continue
-                        r = IMP.sondar_porta(p)
-                    ACHADAS["serial"] = [x for x in ACHADAS["serial"] if x["porta"] != p["porta"]] + [r]
-                    if r.get("firmware") and "radar" not in r["firmware"]:
-                        aprender("impressora_achada", "%s %s na %s" % (r["firmware"], r.get("modelo", ""), p["porta"]),
-                                 [("impressora:" + (r.get("modelo") or r["firmware"]), "impressora %s" % (r.get("modelo") or r["firmware"]), "objeto", "impressoras")])
             ACHADAS["serial"] = [x for x in ACHADAS["serial"] if x["porta"] in nomes]
-            vistas = nomes
             ACHADAS["quando"] = time.strftime("%H:%M:%S")
         except Exception:
             traceback.print_exc()
@@ -162,17 +151,24 @@ def _vigia_portas(sondar=False):
 
 def procurar(d):
     with MACHINE_LOCK, PROBE_LOCK:
-        if CON.situacao().get('imprimindo'): raise ValueError('Não sonde portas durante impressão.')
+        if CON.situacao().get("imprimindo") or (CON.trab and CON.trab.is_alive()):
+            raise ValueError("Não sonde portas durante impressão.")
+        if d.get("rede"):
+            raise ValueError("A descoberta de rede requer a central de frota dedicada.")
         return _procurar(d)
 
+
 def _procurar(d):
+    atuais = SW.listar_portas()
+    target = printer_discovery.select_serial_target(d, atuais, connected=CON.info.get("porta"))
     ACHADAS["procurando"] = True
     try:
-        atuais=SW.listar_portas()
-        ACHADAS["portas_sistema"]=atuais
-        ACHADAS["serial"] = [IMP.sondar_porta(p) for p in atuais if CON.info.get("porta") != p["porta"]]
-        if d.get("rede"):
-            ACHADAS["rede"] = IMP.procurar_rede()
+        ACHADAS["portas_sistema"] = atuais
+        # Only the explicitly authorized target. Opening COM may reset its controller.
+        result = IMP.sondar_porta(target)
+        names = {p["porta"] for p in atuais}
+        ACHADAS["serial"] = [p for p in ACHADAS["serial"]
+                              if p["porta"] in names and p["porta"] != target["porta"]] + [result]
         ACHADAS["quando"] = time.strftime("%H:%M:%S")
     finally:
         ACHADAS["procurando"] = False
@@ -187,7 +183,10 @@ def conectar(d):
     with MACHINE_LOCK, PROBE_LOCK:
         if CON.situacao().get('imprimindo') or (CON.trab and CON.trab.is_alive()): raise ValueError('Aguarde o encerramento do envio anterior.')
         mesa=printer_setup.checked_dimensions(d.get('mesa') or (220,220,250))
-        info = CON.conectar(d.get('porta','VIRTUAL'), d.get('baud',115200), mesa)
+        porta = d.get("porta", "VIRTUAL")
+        if porta != "VIRTUAL":
+            porta = printer_discovery.select_serial_target(d, SW.listar_portas(), connected=CON.info.get("porta"))["porta"]
+        info = CON.conectar(porta, d.get('baud',115200), mesa)
         info['mesa_configurada']=list(mesa)
         if info.get('porta') != 'VIRTUAL':
             evidence = next((p for p in SW.listar_portas() if p.get('porta') == info.get('porta')), {})
@@ -603,6 +602,7 @@ POST = {"/api/procurar": procurar, "/api/conectar": conectar, "/api/desconectar"
         "/api/aprender": lambda d: (aprender(d.get("tipo", "uso"), d.get("texto", ""), [tuple(n) for n in d.get("nos", [])]), {"ok": True})[1]}
 
 
+GET["/api/deteccao/pnp"] = printer_discovery.deep_inventory
 GET.update({"/api/gerencia":MANAGER.info,"/api/sessao":MANAGER.session,"/api/sessao/anterior":MANAGER.previous})
 POST.update({"/api/sessao":MANAGER.save,"/api/plugins/registrar":MANAGER.plugin})
 GET.update({"/api/autosave":CONT.auto,"/api/autosave/anterior":CONT.previous})
@@ -766,7 +766,7 @@ class H(BaseHTTPRequestHandler):
 
 
 def main():
-    threading.Thread(target=_vigia_portas, args=(os.environ.get("IMP3D_AUTO_SONDA") == "1",), daemon=True).start()
+    threading.Thread(target=_vigia_portas, daemon=True).start()
     global SERVIDOR
     srv = SERVIDOR = ThreadingHTTPServer(("127.0.0.1", PORTA), H)
     print("Impressora 3D em http://127.0.0.1:%d" % PORTA)

@@ -85,6 +85,8 @@ try{
   }
   & $py -c "import webview,clr,importlib.metadata as m;assert m.version('pywebview')=='6.2.1'" 2>$null
   if($LASTEXITCODE -ne 0){InstallWheel 'pywebview==6.2.1'}
+  $guiPython=Join-Path (Split-Path $py) 'pythonw.exe'
+  if(!(Test-Path -LiteralPath $guiPython -PathType Leaf)){throw 'pythonw.exe ausente no ambiente da aplicação.'}
   & $py $desktop --check;$nativeOK=($LASTEXITCODE -eq 0)
  }catch{$nativeOK=$false;Write-Warning $_.Exception.Message}
  if(!$nativeOK){throw 'Janela nativa nao passou na verificacao. Instalacao interrompida antes de substituir a versao anterior; consulte o log.'}
