@@ -18,6 +18,7 @@ on:
       - 'PROGRAMA/web/cain-mesa*'
       - 'PROGRAMA/web/app.js'
       - 'PROGRAMA/web/index.html'
+      - 'PROGRAMA/web/estilo.css'
       - 'DISTRIBUICAO/test_package.py'
       - '.github/workflows/rebuild-installers.yml'
   push:
@@ -46,6 +47,7 @@ on:
       - 'PROGRAMA/web/cain-mesa*'
       - 'PROGRAMA/web/app.js'
       - 'PROGRAMA/web/index.html'
+      - 'PROGRAMA/web/estilo.css'
       - 'DISTRIBUICAO/test_package.py'
 permissions:
   contents: read

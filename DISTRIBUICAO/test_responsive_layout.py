@@ -14,7 +14,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1] / 'PROGRAMA' / 'web'
 VIEWPORTS = ((900, 600), (1100, 700), (1180, 666), (1384, 772),
-             (1400, 866), (1920, 1046), (640, 720))
+             (1400, 866), (1920, 1046), (1920, 1200), (640, 720))
 
 GEOMETRY = r"""
 () => {
