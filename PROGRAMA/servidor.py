@@ -203,6 +203,8 @@ def comando(d):
 
 def _comando(d):
     linha = str(d.get("linha", "")).strip()
+    if not printer_setup.manual_command_allowed(CON.info, linha):
+        raise ValueError(printer_setup.active_firmware_error(CON.info))
     if linha.upper().startswith(("M502", "M997", "M500")) and not d.get("confirmado"):
         raise ValueError("%s mexe na memória/firmware da impressora: confirme antes" % linha.split()[0])
     return dict(resposta=CON.comando(linha, float(d.get("espera", 4))))
@@ -232,7 +234,9 @@ def verificar_envio(texto,d):
     if not s.get('conectado') or s.get('imprimindo') or (CON.trab and CON.trab.is_alive()): raise ValueError('Conecte uma impressora ociosa e aguarde o encerramento do envio anterior.')
     info=s.get('info',{})
     if info.get('porta')=='VIRTUAL': return
-    if info.get('firmware')!='Marlin' or d.get('perfil_cartesiano_confirmado') is not True:
+    if info.get('firmware')!='Marlin':
+        raise ValueError(printer_setup.active_firmware_error(info))
+    if d.get('perfil_cartesiano_confirmado') is not True:
         raise ValueError('Envio físico USB exige perfil Marlin cartesiano confirmado; outros firmwares precisam de adaptador homologado.')
     mesa=printer_setup.checked_dimensions(info.get('mesa_configurada'))
     if tuple(printer_setup.checked_dimensions(d.get('mesa'))) != mesa: raise ValueError('Mesa do projeto difere da conexão. Reconecte com dimensões reais.')

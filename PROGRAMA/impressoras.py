@@ -41,19 +41,84 @@ def mesa_do_modelo(texto):
 
 
 def ler_m115(linhas):
-    # Firmware must come from its declared name, not the model, URL or boot chatter.
-    def field(key):
-        for line in linhas:
-            m=re.search(r'(?:^|\s)'+key+r':\s*(.*?)(?=\s+[A-Z_][A-Z_0-9]*:|$)',str(line),re.ASCII)
-            if m:return m.group(1).strip()
-        return ''
-    versao=field('FIRMWARE_NAME')
-    modelo=field('MACHINE_TYPE')
-    fw=next((nome for chave,nome in FIRMWARES if re.search(r'(?<![a-z0-9])'+re.escape(chave)+r'(?![a-z0-9])',versao,re.I)),'')
+    """Interpret declared M115 identity, without guessing board, profile or dialect compatibility."""
+    lines = [str(line).strip() for line in linhas]
+
+    def fields(line, key):
+        match = re.search(r'(?:^|\s)' + key + r'\s*:\s*(.*?)(?=\s+[A-Z_][A-Z_0-9]*:|$)',
+                          line, re.ASCII)
+        return match.group(1).strip() if match else ''
+
+    canonical = []
+    legacy = []
+    for line in lines:
+        # Only an actual declaration at the start (or after an ACK), not arbitrary
+        # chatter or a vendor/model/source URL containing a familiar brand.
+        packet = re.sub(r'^ok\s+', '', line, count=1, flags=re.I)
+        if re.match(r'^FIRMWARE_NAME\s*:', packet):
+            value = fields(packet, 'FIRMWARE_NAME')
+            if value:
+                canonical.append((value, packet))
+        elif re.match(r'^Firmware\s*:', packet, re.I):
+            value = re.sub(r'^Firmware\s*:\s*', '', packet, count=1, flags=re.I).strip()
+            if value:
+                legacy.append(value)
+
+    canonical_names = list(dict.fromkeys(value for value, _ in canonical))
+    legacy_names = list(dict.fromkeys(legacy))
+    declarations = list(dict.fromkeys(canonical_names + legacy_names))
+    conflict = len(declarations) > 1
+    declared = declarations[0] if len(declarations) == 1 else ''
+    origin = ('M115:FIRMWARE_NAME' if canonical_names else 'M115:Firmware') if declared else ''
+    model_names = list(dict.fromkeys(fields(packet, 'MACHINE_TYPE') for _, packet in canonical
+                                     if fields(packet, 'MACHINE_TYPE')))
+    modelo = model_names[0] if len(model_names) == 1 else ''
+    # Only a recognized canonical name at the start of FIRMWARE_NAME is a
+    # declared family. The legacy Makerbase header is *not* a Marlin claim.
+    fw = ''
+    family = ''
+    if declared and not conflict and canonical_names:
+        fw = next((nome for chave, nome in FIRMWARES
+                   if (re.match(r'^Marlin(?:\s+v?\d[\w.\-+]*(?:\s|$)|\s*$)', declared, re.I)
+                       if nome == 'Marlin' else re.match(re.escape(chave) + r'(?![a-z0-9_])', declared, re.I))), '')
+        family = fw
+    if declared and not conflict and not fw and re.fullmatch(
+            r'Robin_nano_v[0-9]+(?:\.[0-9A-Za-z]+)+', declared, re.I):
+        fw = declared  # retain exact advertised vendor/version, never rename to Marlin
+        family = 'MKS Robin Nano'
     # GRBL may announce itself without M115; never mistake it for a printer.
-    if not fw and any(re.match(r'^\s*grbl\s+\d',str(l),re.I) for l in linhas):
-        fw='GRBL (CNC/laser)'
-    return dict(firmware=fw, modelo=modelo, versao=versao, mesa=mesa_do_modelo(modelo) if fw and not fw.startswith('GRBL') else None)
+    # An explicit conflicting identity must not be overridden with boot text.
+    if not declarations and any(re.match(r'^grbl\s+\d', line, re.I) for line in lines):
+        fw = family = 'GRBL (CNC/laser)'
+
+    capabilities = {}
+    conflicted_caps = set()
+    for line in lines:
+        match = re.fullmatch(r'Cap:\s*([A-Z][A-Z0-9_]*)\s*:\s*([01])', line, re.I)
+        if not match:
+            continue
+        key, value = match[1].upper(), int(match[2])
+        if key in conflicted_caps:
+            continue
+        if key in capabilities and capabilities[key] != value:
+            conflicted_caps.add(key)
+            del capabilities[key]
+        else:
+            capabilities[key] = value
+
+    acked = SW.valid_ack(lines)
+    compatibility = ('marlin_declarado' if fw == 'Marlin' and acked else
+                     'nao_homologada' if declarations or fw else 'nao_identificada')
+    return dict(
+        firmware=fw, modelo=modelo, versao=declared,
+        mesa=mesa_do_modelo(modelo) if fw and not fw.startswith('GRBL') and not conflict else None,
+        firmware_declarado=declared, firmware_declaracoes=declarations,
+        firmware_familia=family, firmware_origem=origin,
+        firmware_conflito=conflict, firmware_capacidades=capabilities,
+        firmware_capacidades_conflitantes=sorted(conflicted_caps),
+        firmware_capacidades_origem='declaracoes_m115',
+        firmware_compatibilidade=compatibility, m115_ack=acked,
+    )
 
 
 def sondar_porta(info, tempo=4.0):
@@ -76,7 +141,7 @@ def sondar_porta(info, tempo=4.0):
             p.fechar()
         lid = ler_m115(linhas)
         if not any(SW.is_failure(l) for l in linhas) and (lid["firmware"].startswith("GRBL") or SW.valid_ack(linhas)):
-            res.update(lid, baud=baud, resposta=linhas[-6:], firmware=lid["firmware"] or "responde G-code (firmware não identificado)", erro="")
+            res.update(lid, baud=baud, resposta=linhas[-32:], firmware=lid["firmware"] or "responde G-code (firmware não identificado)", erro="")
             return res
         if any(l.startswith("OS,") for l in linhas):
             res.update(firmware="OS - Olha Sonar (radar, não é impressora)", baud=baud)
@@ -287,7 +352,8 @@ class Conexao:
             r = self.comando("M115", 4)
             if porta!="VIRTUAL" and not SW.valid_ack(r):
                 raise RuntimeError("Porta abriu, mas o firmware não confirmou M115. Confira cabo, velocidade e modelo.")
-            self.info.update({k: v for k, v in ler_m115(r).items() if v})
+            identity = ler_m115(r)
+            self.info.update({k: v for k, v in identity.items() if v or k.startswith("firmware_") or k == "m115_ack"})
         except Exception:
             self.desconectar()
             raise
