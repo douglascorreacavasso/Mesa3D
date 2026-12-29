@@ -1,0 +1,32 @@
+import unittest
+from unittest.mock import patch
+import primeira_camada as P
+
+def profile():
+    return {"material":"PLA","mesa":[235,235,280],"bico":.4,"filamento":1.75,"temp_bico":205,"temp_mesa":60,"vel_primeira":15,"perfil_confirmado":True}
+
+class FirstLayer(unittest.TestCase):
+    def test_real_embedded_slicer(self):
+        r=P.generate(profile())
+        self.assertTrue(r["preflight"]["aprovado_estatico"],r)
+        self.assertEqual(r["resumo"]["camadas"],1)
+        self.assertAlmostEqual(r["preflight"]["primeiro_z_mm"],.2)
+        self.assertEqual(r["preflight"]["depositos"],4)
+        self.assertEqual(r["contorno_xy_mm"][0],r["contorno_xy_mm"][-1])
+        self.assertAlmostEqual(r["comprimento_contorno_mm"],78.2,places=2)
+        self.assertNotIn(";TYPE:topo",r["texto_gcode"])
+        self.assertNotIn(";TYPE:preenchimento",r["texto_gcode"])
+        self.assertNotIn(";TYPE:saia",r["texto_gcode"])
+        self.assertNotIn("purga\n",r["texto_gcode"])
+        self.assertTrue(r["texto_gcode"].count(";LAYER:")==1)
+    def test_petg(self):
+        p=profile();p.update(material="PETG",temp_bico=235,temp_mesa=75)
+        self.assertTrue(P.generate(p)["preflight"]["aprovado_estatico"])
+    def test_invalid(self):
+        for key,val in [("material","ABS"),("temp_bico",260),("temp_bico",None),("temp_mesa",90),("mesa",[15,235,280]),("bico",.1),("filamento",True),("perfil_confirmado",False),("vel_primeira",99)]:
+            p=profile();p[key]=val
+            with self.subTest(key=key),self.assertRaises(ValueError):P.generate(p)
+    def test_fail_closed_on_wrong_trajectory(self):
+        with patch.object(P.embedded_scan.slicer(),"fatiar",return_value={"camadas":[]}):
+            with self.assertRaises(ValueError):P.generate(profile())
+if __name__=="__main__":unittest.main()
