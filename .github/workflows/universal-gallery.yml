@@ -1,0 +1,29 @@
+name: Mesa 3D - galeria de testes universais
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'PROGRAMA/web/app.js'
+      - 'PROGRAMA/web/test-gallery.*'
+      - 'PROGRAMA/web/testes-universais/**'
+      - 'DISTRIBUICAO/test_universal_gallery.py'
+      - '.github/workflows/universal-gallery.yml'
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python DISTRIBUICAO/test_universal_gallery.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mesa3d-galeria-testes-universais
+          path: docs/browser-results/universal-gallery/
