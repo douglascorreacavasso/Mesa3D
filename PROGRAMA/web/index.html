@@ -5,7 +5,7 @@
 <title>Mesa 3D · Engenharia de impressão</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="mesa3d.svg">
-<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="estilo.css"><link rel="stylesheet" href="printer-discovery.css">
 <!-- Impressora 3D v2.0 (Claude, 07/12/2026). Tela no jeito do PrusaSlicer 2.9.5 (mesmas abas, barras, painéis, nomes em português
      da tradução oficial e cores da visualização), especializada na impressora do doug. Ícones: PrusaSlicer (AGPL-3.0), ver icones/LEIA-ME_ORIGEM.txt.
      O fatiador é o nosso (E:\PROJETOS\SCAN3D\PROGRAMA\scan3d\fatiador.py); o PrusaSlicer de verdade só entra no extra "Comparar". -->
@@ -30,9 +30,9 @@
     <button class="bt-topo" id="autoSession" title="Salvamento automático da geometria">Auto: iniciar</button><button class="bt-topo" id="autoRecover">Recuperar auto</button><button class="bt-topo" id="autoPrevious">Auto anterior</button><button class="bt-topo" id="installLocal" onclick="location.href='/distribuicao/'">↓ Instalação</button>
     <button class="bt-topo" onclick="location.href='central.html'">Central universal</button>
     <button id="btPainel" class="bt-topo" aria-expanded="true">Painel</button>
-    <button class="bt-topo" id="btUniversal">Testes universais</button><button id="btDiagnostico" class="bt-topo">Diagnóstico</button>
+    <button class="bt-topo" id="btUniversal">Testes universais</button><button id="btDiagnostico" class="bt-topo" title="Verificar ambiente local, versão e portas sem conectar">Diagnóstico do ambiente</button>
     <button id="btExtras" class="bt-topo" title="As ferramentas a mais, feitas para a sua BLU-3">Extras da BLU-3 ▾</button>
-    <button id="btTour" class="bt-topo" title="Passo a passo com balões">Passo a passo</button>
+    <button id="btTour" class="bt-topo" title="Guia da detecção à preparação da peça e à impressão">Guia passo a passo</button>
     <button id="btManual" class="bt-topo" title="Abrir o manual">Manual</button>
   </div>
   <div id="menuExtras" class="menu" hidden>
@@ -50,6 +50,19 @@
     <button data-extra="scan3d"><b>Foto ou vídeo para 3D</b><small>abre o SCAN3D (programa separado)</small></button>
   </div>
 </header>
+<section id="detectorImpressora" data-state="initial" aria-label="Detecção da impressora">
+  <button type="button" id="mdDetectScan" class="md-detect-attention">Detectar impressora</button>
+  <span id="mdDetectState" role="status" aria-live="polite">Aguardando inventário passivo de dispositivos…</span>
+  <progress id="mdDetectProgress" max="2" value="0" aria-label="Progresso da detecção" hidden></progress>
+  <span id="mdDetectPhase" role="status" aria-live="polite"></span>
+  <div id="mdDetectActions" hidden>
+    <select id="mdDetectPort" aria-label="Porta candidata" hidden></select>
+    <button type="button" id="mdDetectReview" hidden>Sim, revisar conexão</button>
+    <button type="button" id="mdDetectDeep" hidden>Sim, está ligada — busca profunda</button>
+    <button type="button" id="mdDetectDecline" hidden>Não agora</button>
+  </div>
+  <span id="mdDetectDetail">A busca inicial não abre nenhuma porta serial.</span>
+</section>
 
 <main>
   <!-- ======================== PREPARAR + VISUALIZAÇÃO (mesmo espaço 3D, como no PrusaSlicer) ======================== -->
