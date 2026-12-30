@@ -33,6 +33,7 @@ import primeira_camada
 import calibracao_labirinto
 import printer_setup
 import printer_discovery
+import octoprint_local
 import robin_qualification
 import robin_family_xy
 import firmware_library
@@ -166,6 +167,8 @@ def _vigia_portas():
         time.sleep(4)
 
 
+OCTOPRINT_LOCAL = octoprint_local.OctoPrintLocal()
+
 def procurar(d):
     with MACHINE_LOCK, PROBE_LOCK:
         if CON.situacao().get("imprimindo") or (CON.trab and CON.trab.is_alive()):
@@ -178,6 +181,7 @@ def procurar(d):
 def _procurar(d):
     atuais = SW.listar_portas()
     target = printer_discovery.select_serial_target(d, atuais, connected=CON.info.get("porta"))
+    OCTOPRINT_LOCAL.guard_direct(target["porta"],d)
     ACHADAS["procurando"] = True
     try:
         ACHADAS["portas_sistema"] = atuais
@@ -193,7 +197,7 @@ def _procurar(d):
 
 
 def impressoras(_d=None):
-    return dict(ACHADAS, portas_sistema=SW.listar_portas(), ip=IMP.meu_ip(), conectado=CON.info)
+    return dict(ACHADAS, portas_sistema=SW.listar_portas(), ip=IMP.meu_ip(), conectado=CON.info, octoprint=OCTOPRINT_LOCAL.inventory())
 
 
 def conectar(d):
@@ -203,6 +207,7 @@ def conectar(d):
         porta = d.get("porta", "VIRTUAL")
         if porta != "VIRTUAL":
             porta = printer_discovery.select_serial_target(d, SW.listar_portas(), connected=CON.info.get("porta"))["porta"]
+            OCTOPRINT_LOCAL.guard_direct(porta,d)
         info = CON.conectar(porta, d.get('baud',115200), mesa)
         info['mesa_configurada']=list(mesa)
         if info.get('porta') != 'VIRTUAL':
@@ -615,6 +620,7 @@ POST = {"/api/procurar": procurar, "/api/conectar": conectar, "/api/desconectar"
 
 
 GET["/api/deteccao/pnp"] = printer_discovery.deep_inventory
+GET["/api/octoprint/status"] = lambda d: OCTOPRINT_LOCAL.inventory(fresh=True,detailed=True)
 def robin_status(d):
     with MACHINE_LOCK:
         return ROBIN_QUALIFICATION.status(CON)

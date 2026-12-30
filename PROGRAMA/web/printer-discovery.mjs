@@ -1,3 +1,4 @@
+import {hostSummary} from './octoprint-local.mjs';
 // Passive discovery state machine. Explicit UI actions lead to a second, separate connection review.
 export function summarizeInventory(data) {
   if (!data || !Array.isArray(data.portas_sistema)) throw Error('Inventário de portas inválido.');
@@ -11,7 +12,7 @@ export function summarizeInventory(data) {
   const connected = data.conectado && typeof data.conectado.porta === 'string' ? data.conectado.porta : '';
   const x=data.conectado||{};
   const identity={modelo:String(x.modelo||'').slice(0,180),m115_ack:x.m115_ack===true,firmware_conflito:x.firmware_conflito,firmware_origem:String(x.firmware_origem||'')};
-  return {ports,connected,identity,state:connected?'connected':ports.length?'candidate':'none'};
+  return {ports,connected,identity,octoprint:data.octoprint||null,state:connected?'connected':ports.length?'candidate':'none'};
 }
 
 export async function requestInventory(path, fetcher=fetch) {
@@ -49,14 +50,14 @@ export async function scanDeep(request, progress) {
   return {...inventory, deep: pnp};
 }
 
-export function mountDetection({root, request, openPanel, preview=false, interval=5000, doc=document, onInventory=()=>{}}) {
+export function mountDetection({root, request, openPanel, openOcto=()=>{}, preview=false, interval=5000, doc=document, onInventory=()=>{}}) {
   if (!root) return null;
   const el = id => root.querySelector('#'+id);
   const scan = el('mdDetectScan'), text = el('mdDetectState'), phase = el('mdDetectPhase'),
     progress = el('mdDetectProgress'), actions = el('mdDetectActions'),
     port = el('mdDetectPort'), review = el('mdDetectReview'), decline = el('mdDetectDecline'),
     deep = el('mdDetectDeep'), detail = el('mdDetectDetail'),
-    popover = el('mdDetectPopover'), dismiss = el('mdDetectDismiss'), badge = el('mdDetectBadge');
+    popover = el('mdDetectPopover'), dismiss = el('mdDetectDismiss'), badge = el('mdDetectBadge'), octo=el('mdDetectOcto');
   let busy=false, previous='', result=null, muted=false;
   function openDetails(open) {
     if(!popover) return;
@@ -71,7 +72,7 @@ export function mountDetection({root, request, openPanel, preview=false, interva
     phase.textContent=label+' ('+Math.round(done/total*100)+'% das etapas)'; progress.max=total; progress.value=done;
     progress.hidden=false;
   }
-  function signature(r) {return JSON.stringify([r.connected,r.ports,r.identity]);}
+  function signature(r) {return JSON.stringify([r.connected,r.ports,r.identity,r.octoprint]);}
   function render(r, explicit=false) {
     const sig=signature(r), changed=sig!==previous;
     if(changed || explicit) muted=false;
@@ -105,6 +106,8 @@ export function mountDetection({root, request, openPanel, preview=false, interva
       showBadge('0 COM');
       detail.textContent=muted?'Busca adiada. Nenhuma porta foi aberta.':'A impressora está ligada e conectada ao USB?';
     }
+    if(octo)octo.hidden=!r.octoprint?.servico_local;
+    if(r.octoprint?.servico_local){detail.textContent+=' '+hostSummary(r.octoprint);if(candidate)review.textContent='Revisar USB direto / OctoPrint';}
     if(r.deep && !muted){
       const d=r.deep;
       if(!d.suportado)detail.textContent=d.aviso||'Inventário PnP profundo indisponível.';
@@ -143,6 +146,7 @@ export function mountDetection({root, request, openPanel, preview=false, interva
   }
   scan.addEventListener('click',()=>{openDetails(true);return run();});
   dismiss?.addEventListener('click',()=>{openDetails(false);scan.focus?.();});
+  octo?.addEventListener('click',()=>{openDetails(false);openOcto();});
   popover?.addEventListener('keydown',e=>{if(e.key==='Escape'){openDetails(false);scan.focus?.();}});
   deep.addEventListener('click',()=>run({deepScan:true}));
   review.addEventListener('click',()=>{
