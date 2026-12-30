@@ -132,7 +132,13 @@ def sondar_porta(info, tempo=4.0):
             res["erro"] = str(e)
             return res
         try:
-            p.esperar(lambda l: "start" in l.lower() or l.startswith("echo:"), 2.5)   # placa reiniciando
+            boot = p.esperar(lambda l: "start" in l.lower() or l.startswith("echo:") or re.match(r"^grbl\s+\d",l,re.I) or l.startswith("OS,"), 2.5)
+            if any(re.match(r"^grbl\s+\d",l,re.I) for l in boot):
+                res.update(ler_m115(boot), baud=baud, resposta=boot[-32:], erro="")
+                return res
+            if any(l.startswith("OS,") for l in boot):
+                res.update(firmware="OS - Olha Sonar (radar, não é impressora)", baud=baud)
+                return res
             p.escrever("\nM115\n")
             resposta = SR.Response("M115")
             deadline = time.monotonic() + tempo
@@ -141,7 +147,8 @@ def sondar_porta(info, tempo=4.0):
                     resposta.feed(line)
                 if not resposta.done:
                     time.sleep(0.01)
-            linhas = resposta.lines if resposta.done else []
+            linhas = resposta.lines if resposta.done else [
+                l for l in resposta.lines if re.match(r"^grbl\s+\d",l,re.I) or l.startswith("OS,")]
         except OSError as e:
             res["erro"] = str(e)
             linhas = []
