@@ -4,6 +4,8 @@ Não declara equivalência física ou integração no instalador.
 """
 from pathlib import Path
 import argparse, base64, hashlib, json, os, re, subprocess, sys, tempfile, zipfile, struct, shutil, time
+from urllib.request import urlopen, Request
+from urllib.parse import quote
 from pesquisa_fatiadores import inspect_candidate
 import cura_lab
 
@@ -76,6 +78,31 @@ def frame_mesh():
 def binary_stl(verts,faces):
     return b"Mesa3D lab frame 20".ljust(80,b" ")+struct.pack("<I",len(faces))+b"".join(struct.pack("<12fH",0,0,0,*(z for v in f for z in verts[v]),0) for f in faces)
 
+ORCA_PROFILE_PINS={
+    "resources/profiles/Creality/machine/Creality Ender-3 S1 0.4 nozzle.json": "c6366b740dd05cc6d85edf1522d19e943824ac35",
+    "resources/profiles/Creality/machine/fdm_creality_common.json": "1defbe311ed5e15bc039218357cb74d9dbcb9fc1",
+    "resources/profiles/Creality/machine/fdm_machine_common.json": "88b73d03e3e082d4a2e70ac53f8df67d612ee363",
+    "resources/profiles/Creality/process/0.20mm Standard @Creality Ender3S1.json": "34670dbacf168a1caec6044f02c98f16b2e2b648",
+    "resources/profiles/Creality/process/fdm_process_creality_common.json": "2fccc865d8b51f0af55b9a990b9724ef05036be5",
+    "resources/profiles/Creality/process/fdm_process_common.json": "d7da41458a1a5a005e359a83bf006d3d4410f9ce",
+    "resources/profiles/Creality/filament/CR-PLA @Ender-3 S1-all.json": "de69653dc1e819819f10921b28b51973c5e3810e",
+    "resources/profiles/Creality/filament/fdm_filament_pla.json": "ef1a11694d9abf5c04df04dc4560a23b5800d586",
+    "resources/profiles/Creality/filament/fdm_filament_common.json": "9294e67f0f86f7b241f74d6bf818dad0a916b2a7"
+}
+
+def fetch_orca_profiles(work):
+    # Portable release may not include readable source profiles. Retrieve exact upstream blobs only,
+    # verify Git content IDs, and keep only within the temporary laboratory.
+    profiles=work/"profiles-source"
+    for rel,pin in ORCA_PROFILE_PINS.items():
+        url="https://raw.githubusercontent.com/OrcaSlicer/OrcaSlicer/v2.5.5/"+quote(rel,safe="/")
+        with urlopen(Request(url,headers={"User-Agent":"Mesa3D-offline-lab"}),timeout=40) as r:
+            data=r.read(2_000_001)
+        if len(data)>2_000_000 or hashlib.sha1(b"blob "+str(len(data)).encode()+bytes([0])+data).hexdigest()!=pin:
+            raise ValueError("Perfil fonte Orca divergente: "+rel)
+        dst=profiles/rel.removeprefix("resources/profiles/");dst.parent.mkdir(parents=True,exist_ok=True);dst.write_bytes(data)
+    return profiles
+
 def flatten(path,seen=()):
     if path in seen or not path.is_file():raise ValueError("Herança upstream ausente/circular: "+path.name)
     j=json.loads(path.read_text(encoding="utf-8-sig")); parent=j.get("inherits")
@@ -129,8 +156,7 @@ def evaluate(name,text,provenance):
 
 def run_orca(root,work,fixture):
     exe=unique(root,"orca-slicer.exe")
-    donor=unique(root,"Creality Ender-3 S1 0.4 nozzle.json")
-    profiles=donor.parent.parent.parent
+    profiles=fetch_orca_profiles(work)
     attempts=[]
     for emit in (True,False):
         dest=work/("initial" if emit else "corrected");dest.mkdir()
