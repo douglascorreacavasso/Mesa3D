@@ -1,6 +1,6 @@
 """Independent auto-checkpoint and loopback-only pairing prototype."""
 import hashlib, hmac, json, secrets, time, threading
-from gerencia import atomic, load, LIMIT
+from gerencia import atomic, load, LIMIT, checkpoint_summary
 
 class Continuity:
     def __init__(self, root, clock=time.monotonic):
@@ -10,6 +10,10 @@ class Continuity:
         with self.lock: return load(self.root/'auto.json', {'schema':1,'objetos':[], 'revision':0})
     def previous(self,d=None):
         with self.lock: return load(self.root/'auto.previous.json', {'schema':1,'objetos':[], 'revision':0})
+    def checkpoints(self):
+        with self.lock:
+            return {'automatic':checkpoint_summary(self.root/'auto.json',True),
+                    'automaticPrevious':checkpoint_summary(self.root/'auto.previous.json',True)}
     def save(self,d):
         if d.get('schema')!=1 or not isinstance(d.get('objetos'),list) or len(d['objetos'])>128 or type(d.get('revision')) is not int: raise ValueError('Checkpoint inválido.')
         raw=json.dumps(d['objetos'],ensure_ascii=False,sort_keys=True,allow_nan=False).encode()
