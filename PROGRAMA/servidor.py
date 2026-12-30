@@ -32,6 +32,7 @@ import primeira_camada
 import calibracao_labirinto
 import printer_setup
 import printer_discovery
+import firmware_library
 import bed_calibration
 import recovery_lab
 import recovery_archive
@@ -69,6 +70,7 @@ CON = IMP.Conexao()
 CON.journal = printer_setup.PrintJournal(os.path.join(DADOS, "print_recovery.sqlite"))
 MACHINE_LOCK = threading.RLock()
 BED_CALIBRATION = bed_calibration.BedCalibration(os.path.join(DADOS, 'calibracao_mesa'))
+FIRMWARE_LIBRARY = firmware_library.FirmwareLibrary(SAIDA, IMP.ler_m115, SW.valid_ack, VERSAO)
 PROBE_LOCK = threading.Lock()
 RECOVERY_LAB_LOCK = threading.Lock()
 ACHADAS = {"serial": [], "rede": [], "portas_sistema": [], "procurando": False, "quando": ""}
@@ -595,6 +597,17 @@ POST = {"/api/procurar": procurar, "/api/conectar": conectar, "/api/desconectar"
 
 
 GET["/api/deteccao/pnp"] = printer_discovery.deep_inventory
+
+def instalacao_catalogo(_d=None):
+    with MACHINE_LOCK:
+        return FIRMWARE_LIBRARY.status(CON)
+
+def instalacao_backup_config(d):
+    with MACHINE_LOCK:
+        return FIRMWARE_LIBRARY.capture_settings(CON,d)
+
+GET["/api/instalacao/catalogo"] = instalacao_catalogo
+POST["/api/instalacao/backup_config"] = instalacao_backup_config
 GET.update({"/api/gerencia":MANAGER.info,"/api/sessao":MANAGER.session,"/api/sessao/anterior":MANAGER.previous})
 POST.update({"/api/sessao":MANAGER.save,"/api/plugins/registrar":MANAGER.plugin})
 GET.update({"/api/autosave":CONT.auto,"/api/autosave/anterior":CONT.previous})
@@ -725,7 +738,12 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         try:
             if u.path == "/distribuicao/":
-                return self._resp(200, """<!doctype html><meta charset=utf-8><title>Mesa 3D</title><style>body{background:#081525;color:#def;font:18px system-ui;padding:40px}a,button{color:#081525;background:#38ff9c;padding:12px;border:0;border-radius:8px}</style><h1>Mesa 3D instalado localmente</h1><p>Para atualizar, use o instalador da nova versão no GitHub do projeto.</p><a href="/">Voltar</a> <button id="stop">Encerrar servidor para atualizar</button><p id="msg"></p><script>stop.onclick=async()=>{if(!confirm('Encerrar a aplicação local?'))return;try{let r=await fetch('/api/encerrar',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}),d=await r.json();msg.textContent=d.erro||'Servidor encerrado. Feche a aba.'}catch(e){msg.textContent=e.message}}</script>""".encode("utf-8"), "text/html; charset=utf-8")
+                # Redirect old bookmarks into the native app's internal installation modal.
+                self.send_response(302)
+                self.send_header("Location", "/?instalacao=1")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return
             if u.path in GET:
                 return self._resp(200, GET[u.path]({}))
             if u.path.startswith("/biblioteca-importada/"):
