@@ -18,6 +18,74 @@ def _number(data, key, lo, hi):
         raise ValueError("Informe valor confirmado para " + key)
     return float(v)
 
+def _generate_frame(data, material, mesa, bico, diam, temp, bed, speed):
+    """Moldura procedural: caminhos exatos, emitidos pelo motor SCAN3D integrado."""
+    mode=data["modo"]
+    size=20
+    count=data.get("camadas",25)
+    if type(count) is not int or count not in (2,3,25,50):
+        raise ValueError("Escolha 2, 3, 25 ou 50 camadas (0,40 / 0,60 / 5 / 10 mm).")
+    height=round(count*LAYER,2)
+    width=round(bico*1.125,4)
+    cx,cy=mesa[0]/2,mesa[1]/2
+    # A linha de centro é deslocada meia largura, preservando a dimensão externa e o vão.
+    def point(x,y): return [round(cx+x,3),round(cy+y,3)]
+    out=10-width/2
+    inn=5+width/2
+    outer=[point(-out,-out),point(out,-out),point(out,out),point(-out,out),point(-out,-out)]
+    paths=[outer]
+    if mode=="moldura20":
+        inner=[point(-inn,-inn),point(inn,-inn),point(inn,inn),point(-inn,inn),point(-inn,-inn)]
+        # Quatro nervuras conectam fisicamente as duas paredes, sem encher a banda.
+        links=[[point(-out,0),point(-inn,0)],[point(inn,0),point(out,0)],
+               [point(0,-out),point(0,-inn)],[point(0,inn),point(0,out)]]
+        paths.extend([inner,*links])
+    expected_z=[round((i+1)*LAYER,3) for i in range(count)]
+    length=sum(math.dist(p,q) for path in paths for p,q in zip(path,path[1:]))
+    expected_length=(4*(20-width)+4*(10+width)+4*(5-width)) if mode=="moldura20" else 4*(20-width)
+    if abs(length-expected_length)>.03:
+        raise ValueError("Geometria procedural divergente.")
+    motor=embedded_scan.slicer()
+    ajustes=dict(motor.PADRAO)
+    ajustes.update(mesa=mesa,bico=bico,filamento=diam,altura_camada=LAYER,primeira_camada=LAYER,
+        largura_linha=width,paredes=1,camadas_topo=0,camadas_base=0,preenchimento=0,suporte=False,saia=False,aba=0,
+        preencher_vaos=False,pontes=False,purga=False,purga_extra=0,temp_bico_espera=0,temp_bico=temp,
+        temp_bico_primeira=temp,temp_mesa=bed,vel_primeira=speed,vel_parede=speed,vel_externa=speed,vel_viagem=40,
+        retracao=0,salto_z=1.8,pe_elefante=0,ajuste_z=0,fluxo=100,fluxo_primeira=100,
+        manter_posicao=False,ventoinha=100 if material=="PLA" else 30,ventoinha_desde=2,perfil="generica")
+    # A mesma trajetória em todas as alturas: linhas empilhadas, sem preenchimento nem pontes suspensas.
+    layers=[dict(z=z,caminhos=[("parede_ext" if i<2 else "parede",path) for i,path in enumerate(paths)]) for z in expected_z]
+    body,est=motor._gcode(layers,ajustes)
+    gcode=f"; Mesa3D - {mode} 20 x 20 x {height:.2f} mm; {count} camadas; material {material}\n"+body
+    audit=gcode_preflight.audit(gcode,mesa)
+    segments=[(p,q) for path in paths for p,q in zip(path,path[1:])]
+    if not audit["aprovado_estatico"] or audit["depositos"]!=count*len(segments):
+        raise ValueError("Pré-checagem estática rejeitou a moldura.")
+    # Releitura independente dos movimentos depositados: impede perímetros, nervuras ou alturas omitidos.
+    xyz=[0.,0.,0.]; deposits={};total_e=0.
+    for line in gcode.splitlines():
+        cmd=line.split(';',1)[0].strip()
+        if not re.match(r"^G[01] ",cmd):continue
+        p={k:float(v) for k,v in re.findall(r"([XYZEF])([-+0-9.]+)",cmd)}
+        previous=xyz[:2]
+        for i,k in enumerate("XYZ"):
+            if k in p:xyz[i]=p[k]
+        if p.get("E",0)>0 and math.dist(previous,xyz[:2])>1e-6:
+            total_e+=p["E"]
+            deposits.setdefault(round(xyz[2],3),[]).append((previous,xyz[:2]))
+    if sorted(deposits)!=expected_z or any(deposits[z]!=segments for z in expected_z) or total_e<=0:
+        raise ValueError("Trajetória G-code não corresponde ao projeto conectado.")
+    density=1.24 if material=="PLA" else 1.27
+    summary=dict(est,camadas=count,altura_mm=height,tamanho_mm=[size,size],filamento_mm=round(total_e,5),
+                 filamento_m=total_e/1000,gramas=round(total_e*math.pi*(diam/2)**2*density/1000,6))
+    return {"texto_gcode":gcode,"preflight":audit,"resumo":summary,"contorno_xy_mm":outer,"trajetorias_xy_mm":paths,
+            "alturas_deposicao_mm":expected_z,"comprimento_contorno_mm":round(length,3),"comprimento_total_mm":round(length*count,3),
+            "material":material,"perfil":ajustes,"modo":mode,"lado_mm":size,"largura_linha_mm":width,
+            "banda_mm":5 if mode=="moldura20" else width,"abertura_mm":10 if mode=="moldura20" else round(20-2*width,3),
+            "nervuras":4 if mode=="moldura20" else 0,"nome":f"{mode}-20mm-{count}camadas-{material.lower()}.gcode",
+            "sha256":hashlib.sha256(gcode.encode()).hexdigest(),
+            "aviso":"Candidato exportável, não execução física. Confira perfil, firmware, material, nivelamento e origem. Paredes finas podem ser frágeis; a banda vazada usa quatro nervuras." if mode=="moldura20" else "Candidato exportável; parede única econômica, não é faixa de 5 mm. Confira perfil, firmware, material, nivelamento e origem."}
+
 def generate(data):
     """Gera somente um candidato exportável. Não recebe ou usa porta/firmware."""
     if not isinstance(data, dict) or data.get("perfil_confirmado") is not True:
@@ -36,6 +104,10 @@ def generate(data):
     if temp != int(temp) or bed != int(bed):
         raise ValueError("Informe temperaturas inteiras em °C.")
     speed = _number(data, "vel_primeira", 5, 25)
+    mode=data.get("modo","mini")
+    if mode in ("moldura20","economica20"):
+        return _generate_frame(data, material, mesa,bico,diam,temp,bed,speed)
+    if mode!="mini":raise ValueError("Modelo desconhecido.")
     count = data.get('camadas', 3)
     if type(count) is not int or count not in (2, 3):
         raise ValueError('Escolha 2 ou 3 camadas.')
