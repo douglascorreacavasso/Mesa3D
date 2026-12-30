@@ -7,3 +7,4 @@ scipy==1.17.1
 opencv-python-headless==4.13.0.92
 scikit-image==0.26.0
 pefile==2024.8.26
+websocket-client==1.9.0

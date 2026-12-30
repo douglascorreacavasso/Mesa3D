@@ -21,7 +21,7 @@ class FrameUSB:
         digest=hashlib.sha256(result["texto_gcode"].encode()).hexdigest()
         if digest!=result.get("sha256"):raise ValueError("Hash do candidato divergente.")
         commands=[x.split(";",1)[0].strip() for x in result["texto_gcode"].splitlines()]
-        if next((x for x in reversed(commands) if x),"")!="M400":raise ValueError("Recibo USB exige barreira final do planejador.")
+        if next((x for x in reversed(commands) if x),"")!="M400":raise ValueError("Recibo dedicado exige barreira final do planejador.")
         self.receipt={"id":secrets.token_hex(20),"sha256":digest,"texto":result["texto_gcode"],"nome":result["nome"],
                       "material":result["material"],"mesa":list(data["mesa"]),"calibracao_id":state["id"],"calibracao_rev":state["rev"],
                       "port":conn.porta,"porta":state["porta"],"baud":state["baud"],"estado":"preparado","criado":self.clock()}
@@ -34,13 +34,17 @@ class FrameUSB:
         if not r or data.get("recibo_id")!=r["id"] or data.get("sha256")!=r["sha256"]:raise ValueError("Recibo ou hash inválido.")
         if prepared and (r["estado"]!="preparado" or self.clock()-r["criado"]>600):raise ValueError("Recibo expirado ou já utilizado; gere novamente.")
         return r
-    def dispatch(self,conn,data):
+    def validate_dispatch(self,conn,data):
         if not isinstance(data,dict) or set(data)!={"recibo_id","sha256",*FLAGS} or any(data.get(k) is not True for k in FLAGS):
             raise ValueError("Confirmações explícitas de fluxo, plano/Z, home/folga, perfil e parada física são obrigatórias.")
-        r=self._receipt(data,True);info=idle(conn)
+        r=self._receipt(data,True)
+        self.validate_ready(conn,r)
+        return r
+    def validate_ready(self,conn,r):
+        info=idle(conn)
         if conn.porta is not r["port"] or info.get("porta")!=r["porta"] or info.get("baud")!=r["baud"]:raise ValueError("Conexão mudou; gere novo candidato.")
         if info.get("firmware")!="Marlin" or info.get("m115_ack") is not True or info.get("firmware_conflito") is not False:
-            raise ValueError("USB dedicado exige Marlin declarado sem conflito e conexão física.")
+            raise ValueError("Envio dedicado exige Marlin declarado sem conflito e conexão física.")
         if checked_dimensions(info.get("mesa_configurada"))!=checked_dimensions(r["mesa"]):raise ValueError("Perfil da conexão difere do candidato.")
         self.survey.generation_center(conn,{"calibracao_id":r["calibracao_id"],"calibracao_rev":r["calibracao_rev"],
                                              "revalidar_leitura":True,"mesa":r["mesa"]})
@@ -59,6 +63,9 @@ class FrameUSB:
         if hashlib.sha256(text.encode()).hexdigest()!=r["sha256"]:raise ValueError("Conteúdo do recibo mudou.")
         audit=gcode_preflight.audit(text,r["mesa"])
         if not audit.get("aprovado_estatico") or not audit.get("depositos"):raise ValueError("Pré-checagem atual rejeitou o arquivo.")
+        return text
+    def dispatch(self,conn,data):
+        r=self.validate_dispatch(conn,data);text=r["texto"]
         # Consume before dispatch; any failure requires a new explicit candidate.
         r["estado"]="utilizado"
         conn.imprimir(text,r["nome"],teste={"modelo":"moldura_pos_flash","perfil":{"altura_camada":.2},"moldura_pos_flash":True,"recibo_id":r["id"]})

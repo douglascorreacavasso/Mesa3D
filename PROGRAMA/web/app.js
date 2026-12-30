@@ -1710,7 +1710,7 @@ async function abrirTestesUniversais(){
 $('#btUniversal').onclick=abrirTestesUniversais;
 // ---------------------------------------------------------------- impressora pela USB
 // Initial + recurring passive inventory, including a printer already plugged in.
-mountDetection({root:$('#detectorImpressora'),request:requestInventory,openPanel:painelImpressora,openOcto:()=>openOctoPrintStatus({janela,api,preview:!!window.MESA_PREVIEW}),preview:!!window.MESA_PREVIEW,onInventory:r=>{extrasInventory=r;atualizarFerramentasExtras();}});
+mountDetection({root:$('#detectorImpressora'),request:requestInventory,openPanel:painelImpressora,openOcto:()=>openOctoPrintStatus({janela,api,preview:!!window.MESA_PREVIEW,openCalibration:abrirOctoCalibracao}),preview:!!window.MESA_PREVIEW,onInventory:r=>{extrasInventory=r;atualizarFerramentasExtras();}});
 let vigiaImp = null;
 async function painelImpressora(preferredPort = '') {
   const c = janela('Conexão da impressora', `<h4>Escolha o caminho de comunicação</h4><p id="ipHost" role="status" class="nota">Consultando host local…</p><div class="botoes"><button id="ipOctoPrint">Usar OctoPrint local · acompanhar</button></div><h4>USB direto · porta exclusiva</h4><div class="botoes"><button id="ipProcurar" title="Consulta somente a porta selecionada após autorização">Identificar firmware da porta</button><select id="ipPorta"></select><select id="ipBaud"><option>115200</option><option>250000</option></select><button class="principal" id="ipConectar">Conectar</button><button id="ipDesconectar">Desconectar</button></div>
@@ -1784,7 +1784,7 @@ async function painelImpressora(preferredPort = '') {
     }catch(error){phase('Falha de conexão: '+error.message,false);throw error;}finally{actionBusy=false;if(!closed){el('ipProcurar').disabled=false;el('ipConectar').disabled=false;}}
   });
   const setup=async(action,extra={})=>{if(actionBusy||closed)return;actionBusy=true;const port=el('ipPorta').value,verified=profile.checked,mesa=MESA.slice();try{phase('Assistente: executando etapa '+action+'…');const s=await api('/api/situacao');if(closed||port!==el('ipPorta').value||verified!==profile.checked||mesa.join(',')!==MESA.join(','))throw Error('Seleção alterada. Confirme novamente.');if(!s.conectado||s.info?.porta!==port)throw Error('Conecte a porta selecionada antes de iniciar o teste.');const q=await api('/api/assistente/acao',{acao:action,porta:port,mesa,cartesiana:verified,confirmado:verified,...extra});if(!closed){el('ipGuide').textContent=(q.simulacao?'SIMULAÇÃO — ':'')+(q.resposta||[]).join(' | ')+(q.verificacao_movimento?' | '+q.verificacao_movimento.aviso+' Desvio XYZ: '+q.verificacao_movimento.desvio_mm.map(v=>fmt(v,3)).join(' / ')+' mm.':'');if(action==='extrusao')flowTested=port===el('ipPorta').value;phase('Etapa concluída. Revise a resposta e observe a máquina quando aplicável.',1);}}catch(e){if(!closed){el('ipGuide').textContent=e.message;phase('Falha na etapa: '+e.message,false);}}finally{actionBusy=false;}};
-  el('ipOctoPrint').onclick=()=>openOctoPrintStatus({janela,api,preview:!!window.MESA_PREVIEW});
+  el('ipOctoPrint').onclick=()=>openOctoPrintStatus({janela,api,preview:!!window.MESA_PREVIEW,openCalibration:abrirOctoCalibracao});
   el('ipQualify').onclick=()=>openQualification({janela,api,preview:!!window.MESA_PREVIEW});
   el('ipPostFlash').onclick=abrirPosFlash;
   el('ipIdentify').onclick=()=>{if(confirm('Consultar firmware e sensores da porta já conectada, sem comandar movimento ou aquecimento?'))setup('identificar');};c.querySelectorAll('[data-axis]').forEach(b=>b.onclick=()=>{if(el('ipHomed').checked&&confirm('Confirma área livre e teste de 2 mm? Acompanhe a máquina.'))setup('movimento',{eixo:b.dataset.axis,homing_confirmado:true});});
@@ -1819,8 +1819,21 @@ async function painelImpressora(preferredPort = '') {
 
 // ================================================================= biblioteca interna de instalação, sem navegação externa
 function abrirPosFlash(){return openPostFlash({janela,api,preview:!!window.MESA_PREVIEW,openFrame:()=>{fecharJanela();window.MesaFirstLayerOpen?.();}});}
-window.MesaPostFlashOpen=abrirPosFlash;
-window.MesaPrinterReview=()=>painelImpressora();
+async function abrirOctoCalibracao(){
+  try{
+    const s=await api('/api/octoprint/pos-flash/status');
+    if(!s.habilitado)throw Error('Integração experimental OctoPrint não habilitada.');
+    if(s.estado==='sem_sessao'){
+      if(!confirm('Usar exclusivamente o host OctoPrint para consultas de leitura? Confirme a máquina ociosa, que outros clientes não enviarão comandos e o perfil físico '+MESA.join(' × ')+' mm.'))return;
+      await api('/api/octoprint/attach',{confirmado:true,controle_exclusivo:true,mesa:MESA.slice()});
+    }
+    window.MESA_FRAME_TRANSPORT='octoprint';
+    const hostApi=(path,data)=>api(path.replace('/api/pos-flash','/api/octoprint/pos-flash'),data);
+    return openPostFlash({janela,api:hostApi,preview:!!window.MESA_PREVIEW,openFrame:()=>{fecharJanela();window.MesaFirstLayerOpen?.('octoprint');}});
+  }catch(e){aviso(e.message,true);}
+}
+window.MesaPostFlashOpen=mode=>mode==='octoprint'?abrirOctoCalibracao():abrirPosFlash();
+window.MesaPrinterReview=mode=>mode==='octoprint'?openOctoPrintStatus({janela,api,preview:!!window.MESA_PREVIEW,openCalibration:abrirOctoCalibracao}):painelImpressora();
 function abrirInstalacao(){
   return openFirmwareLibrary({janela,closeWindow:fecharJanela,api,reviewConnection:()=>painelImpressora(),
     preview:!!window.MESA_PREVIEW,profile:String(S.sel?.impressora||''),openCatalog:()=>openFirmwareCatalog({janela,api,preview:!!window.MESA_PREVIEW,returnToLibrary:abrirInstalacao})});

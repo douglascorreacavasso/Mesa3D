@@ -1,0 +1,42 @@
+name: Mesa3D - OctoPrint real HTTP Socket loopback fake
+on:
+  pull_request:
+    paths:
+      - 'PROGRAMA/octoprint_transport.py'
+      - 'PROGRAMA/octoprint_candidate.py'
+      - 'PROGRAMA/octoprint_terminal.py'
+      - 'PROGRAMA/test_octoprint_loopback.py'
+      - 'PROGRAMA/frame_usb.py'
+      - 'PROGRAMA/servidor.py'
+      - 'PROGRAMA/web/first-layer.js'
+      - 'PROGRAMA/web/octoprint-local.mjs'
+      - 'DISTRIBUICAO/test_octoprint_frame_browser.py'
+      - '.github/workflows/octoprint-loopback.yml'
+  workflow_dispatch:
+jobs:
+  loopback:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install websocket-client==1.9.0 websockets==15.0.1 numpy shapely
+      - run: python -m unittest test_octoprint_loopback test_octoprint_terminal test_octoprint_local test_frame_usb test_post_flash test_serial_response
+        working-directory: PROGRAMA
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright
+      - run: python -m playwright install chromium
+      - run: python DISTRIBUICAO/test_octoprint_frame_browser.py
+      - run: python DISTRIBUICAO/test_frame_usb_browser.py

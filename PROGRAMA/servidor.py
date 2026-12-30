@@ -34,6 +34,7 @@ import calibracao_labirinto
 import printer_setup
 import printer_discovery
 import octoprint_local
+import octoprint_candidate
 import robin_qualification
 import robin_family_xy
 import firmware_library
@@ -168,6 +169,7 @@ def _vigia_portas():
 
 
 OCTOPRINT_LOCAL = octoprint_local.OctoPrintLocal()
+OCTO_CANDIDATE = octoprint_candidate.OctoCandidate(directory=os.path.join(DADOS,'posflash-octoprint'))
 
 def procurar(d):
     with MACHINE_LOCK, PROBE_LOCK:
@@ -181,6 +183,7 @@ def procurar(d):
 def _procurar(d):
     atuais = SW.listar_portas()
     target = printer_discovery.select_serial_target(d, atuais, connected=CON.info.get("porta"))
+    if OCTO_CANDIDATE.engaged():raise ValueError("Encerre sessão Mesa3D OctoPrint antes de abrir USB direto.")
     OCTOPRINT_LOCAL.guard_direct(target["porta"],d)
     ACHADAS["procurando"] = True
     try:
@@ -207,6 +210,7 @@ def conectar(d):
         porta = d.get("porta", "VIRTUAL")
         if porta != "VIRTUAL":
             porta = printer_discovery.select_serial_target(d, SW.listar_portas(), connected=CON.info.get("porta"))["porta"]
+            if OCTO_CANDIDATE.engaged():raise ValueError("Encerre sessão Mesa3D OctoPrint antes de abrir USB direto.")
             OCTOPRINT_LOCAL.guard_direct(porta,d)
         info = CON.conectar(porta, d.get('baud',115200), mesa)
         info['mesa_configurada']=list(mesa)
@@ -620,7 +624,25 @@ POST = {"/api/procurar": procurar, "/api/conectar": conectar, "/api/desconectar"
 
 
 GET["/api/deteccao/pnp"] = printer_discovery.deep_inventory
-GET["/api/octoprint/status"] = lambda d: OCTOPRINT_LOCAL.inventory(fresh=True,detailed=True)
+GET["/api/octoprint/status"] = lambda d: {**OCTOPRINT_LOCAL.inventory(fresh=True,detailed=True),"experimental_habilitado":bool(OCTO_CANDIDATE.enabled())}
+
+def octo_candidate_attach(d):
+    with MACHINE_LOCK:
+        if CON.situacao().get("conectado") or CON.situacao().get("imprimindo") or (CON.trab and CON.trab.is_alive()):raise ValueError("Encerre a sessão Mesa3D USB direta antes de utilizar OctoPrint.")
+        return OCTO_CANDIDATE.attach(d)
+def octo_candidate_action(d):
+    with MACHINE_LOCK:return OCTO_CANDIDATE.survey_action(d)
+def octo_candidate_generate(d):
+    with MACHINE_LOCK:return OCTO_CANDIDATE.generate(d)
+def octo_candidate_send(d):
+    with MACHINE_LOCK:return OCTO_CANDIDATE.send(d)
+def octo_candidate_stop(d):
+    with MACHINE_LOCK:return OCTO_CANDIDATE.stop(d)
+def octo_candidate_release(d):
+    with MACHINE_LOCK:return OCTO_CANDIDATE.release(d)
+GET["/api/octoprint/pos-flash/status"]=lambda d: OCTO_CANDIDATE.survey_status()
+GET["/api/octoprint/primeira-camada/status"]=lambda d: OCTO_CANDIDATE.status()
+POST.update({"/api/octoprint/attach":octo_candidate_attach,"/api/octoprint/release":octo_candidate_release,"/api/octoprint/pos-flash/acao":octo_candidate_action,"/api/octoprint/primeira-camada":octo_candidate_generate,"/api/octoprint/primeira-camada/enviar":octo_candidate_send,"/api/octoprint/primeira-camada/parar":octo_candidate_stop})
 def robin_status(d):
     with MACHINE_LOCK:
         return ROBIN_QUALIFICATION.status(CON)
