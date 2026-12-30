@@ -1,0 +1,21 @@
+name: Mesa3D - terminal OctoPrint contrato fake
+on:
+  pull_request:
+    paths:
+      - 'PROGRAMA/octoprint_terminal.py'
+      - 'PROGRAMA/test_octoprint_terminal.py'
+      - '.github/workflows/octoprint-terminal-fake.yml'
+  workflow_dispatch:
+jobs:
+  fake:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest test_octoprint_terminal test_serial_response
+        working-directory: PROGRAMA
