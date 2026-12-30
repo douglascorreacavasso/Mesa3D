@@ -6,11 +6,12 @@ from pathlib import Path
 import hashlib
 import io
 import json
+import os
 import struct
 import subprocess
 import tempfile
 import zipfile
-from build import R, D, O, files, powershell_bytes
+from build import R, D, O, files, powershell_bytes, install_script_bytes
 from prepare_prusa import verify_payload, SOURCE_NAME
 
 NAMES=('Mesa3D-Setup-Windows-x64.exe','Mesa3D-Linux.deb','Mesa3D-macOS.zip')
@@ -57,7 +58,7 @@ def main():
     expected=expected_files()
     exe=(O/NAMES[0]).read_bytes()
     require(exe[:2]==b'MZ' and exe==(R/'Mesa3D.exe').read_bytes(),'EXE raiz divergente')
-    script=powershell_bytes((D/'install.ps1').read_bytes())
+    script=install_script_bytes((D/'install.ps1').read_bytes(),os.environ.get('MESA3D_BUNDLE_CANDIDATE_SLICERS')=='1')
     require(script.startswith(b'\xef\xbb\xbfparam('),'Cabeçalho PowerShell inválido')
     require(script in exe,'Script de instalação atualizado não encontrado no EXE')
     with windows_payload(exe) as z:

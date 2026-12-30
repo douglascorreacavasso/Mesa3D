@@ -99,11 +99,26 @@ try{
  if(Test-Path -LiteralPath $wheelhouse){$pipArgs+=@('--no-index','--find-links',$wheelhouse)}
  else{$pipArgs+=@('--no-binary=proxy-tools')}
  $packages=@('shapely==2.1.2','numpy==2.4.3','scipy==1.17.1','opencv-python-headless==4.13.0.92','scikit-image==0.26.0','proxy-tools==0.1.0','pywebview==6.2.1')
+ if($env:MESA3D_ENABLE_CANDIDATE_SLICERS -eq '1'){$packages+=@('pefile==2024.8.26')}
  # Idempotent install first; no failed import is used as control flow.
  InvokeInstallerPython ($pipArgs+$packages)
  InvokeInstallerPython @('-m','pip','check')
  & $py -c "import sys;sys.path.insert(0,sys.argv[1]);import embedded_scan as s;import prusa_local as p; a=s.status();assert a['scan3d'] and a['scan3d_foto'] and a['scan3d_video'],a;assert p.engine_info()['embutido'],p.engine_info()" (Join-Path $stage 'PROGRAMA')
  if($LASTEXITCODE -ne 0){throw 'Motores incorporados indisponiveis. A instalacao anterior sera preservada.'}
+ if($env:MESA3D_ENABLE_CANDIDATE_SLICERS -eq '1'){
+  Step 67 'Materializando Orca e Cura internos e verificando os dois motores...'
+  $programDir=Join-Path $stage 'PROGRAMA'
+  $marker=Join-Path $programDir '.mesa3d-candidate-setup-stage'
+  [IO.File]::WriteAllText($marker,'Mesa3D candidate setup stage v1',(New-Object Text.UTF8Encoding($false)))
+  try{
+   $slicerArgs=@('-X','utf8',(Join-Path $programDir 'setup_slicer_components.py'),'--program-root',$programDir)
+   if($env:MESA3D_COMPONENT_STAGE_DIR){$slicerArgs+=@('--work-root',$env:MESA3D_COMPONENT_STAGE_DIR)}
+   & $py @slicerArgs
+   if($LASTEXITCODE -ne 0){throw 'Os dois motores internos candidatos sao obrigatorios. A versao anterior sera preservada.'}
+   & $py -X utf8 (Join-Path $programDir 'setup_slicer_components.py') --program-root $programDir --verify-only
+   if($LASTEXITCODE -ne 0){throw 'Verificacao final dos motores internos falhou. Instalacao anterior preservada.'}
+  }finally{Remove-Item -LiteralPath $marker -ErrorAction SilentlyContinue}
+ }
  Step 70 'Verificando janela nativa e WebView2...'
  $desktop=Join-Path $stage 'PROGRAMA\desktop_windows.py';$nativeOK=$false
  try{

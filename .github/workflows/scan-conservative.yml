@@ -1,0 +1,24 @@
+name: Mesa3D - SCAN3D trajetos conservadores candidatos
+on:
+  pull_request:
+    paths:
+      - 'PROGRAMA/motores_embutidos/scan3d/**'
+      - 'PROGRAMA/pesquisa_fatiadores.py'
+      - 'PROGRAMA/test_scan_trajetos.py'
+      - 'PROGRAMA/test_pesquisa_fatiadores.py'
+      - '.github/workflows/scan-conservative.yml'
+  workflow_dispatch:
+jobs:
+  synthetic:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy shapely pefile
+      - run: python -m unittest test_scan_trajetos test_pesquisa_fatiadores
+        working-directory: PROGRAMA

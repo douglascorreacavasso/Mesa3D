@@ -1,0 +1,218 @@
+{
+  "schema": "mesa3d.fatiadores.fontes.v1",
+  "revisao": "2026-12-30",
+  "referencia_usuario": {
+    "modelo_comercial": "TwoTrees BLU-3 V2",
+    "extrusora": "Direct Drive (declarada pelo proprietário; máquina não inspecionada nesta pesquisa)",
+    "mesa_mm": [
+      235,
+      235,
+      280
+    ],
+    "bico_mm": 0.4,
+    "filamento_mm": 1.75,
+    "retracao_mm": 1.5,
+    "retracao_mm_s": 35,
+    "firmware_perfil": "Marlin",
+    "validacao_fisica": false,
+    "limite_preflight_bico_c": 250,
+    "limite_preflight_mesa_c": 100
+  },
+  "fontes": [
+    {
+      "id": "manufacturer",
+      "url": "https://twotrees3d.com/pages/compare-blu-3-blu-5",
+      "achado": "BLU-3: área nominal 235×235×280 mm; formato G-code. Não distingue revisões e modificações."
+    },
+    {
+      "id": "manufacturer-firmware",
+      "url": "https://br.twotrees3d.com/pages/firmware-download",
+      "achado": "Fabricante exige correspondência modelo, placa e drivers na escolha de firmware; atualização de firmware fora do escopo."
+    },
+    {
+      "id": "marlin-readme",
+      "url": "https://github.com/MarlinFirmware/Configurations/blob/import-2.1.x/config/examples/Two%20Trees/BlueR/README.md",
+      "tree": "b4b8ad23a801876290ad34ae8b21e049cec265a9",
+      "sha256": "f0d6c076ed2f8f1975a556f4562ab8f9152f2e9ebd64ec5417fedf71270bb03f",
+      "achado": "Nomenclatura upstream BlueR V2 corresponde ao BlueR de caixa, BlueR V3 à caixa BlueR V2; diferenças de drivers e opções; não identificar placa por nome."
+    },
+    {
+      "id": "marlin-v2",
+      "url": "https://github.com/MarlinFirmware/Configurations/blob/import-2.1.x/config/examples/Two%20Trees/BlueR/BlueR%20V2/Configuration.h",
+      "tree": "b4b8ad23a801876290ad34ae8b21e049cec265a9",
+      "sha256": "c8b38c6ed3131cbc435a0526b2d8a091cec651a0a27e6fd96d1affbbe8aa433d",
+      "achado": "Referência firmware, não do aparelho: BOARD_MKS_ROBIN_NANO, baud 250000, eixos 235/235/280, Y_MIN=-5, limites térmicos compilados 275/120. Config de drivers condicional. Não ampliar os limites Mesa3D."
+    },
+    {
+      "id": "marlin-v3",
+      "url": "https://github.com/MarlinFirmware/Configurations/blob/import-2.1.x/config/examples/Two%20Trees/BlueR/BlueR%20V3/Configuration.h",
+      "tree": "b4b8ad23a801876290ad34ae8b21e049cec265a9",
+      "sha256": "39f2d6ed48a06e0421064928a0c8a6e6534c22051174ed260bcd93993cac84e9",
+      "achado": "Referência alternativa de revisão: placa MKS Robin Nano ou V1.3 F4 condicional, mesmos envelope/baud/limites térmicos; não presumir placa/drivers."
+    },
+    {
+      "id": "cura-definition",
+      "url": "https://github.com/Ultimaker/Cura/blob/5.14.1/resources/definitions/two_trees_bluer.def.json",
+      "tree": "961c1c244f9f67790bdb3fe9b72ec5328a5d7e42",
+      "sha256": "3b0e5c96030b2e4d042e3795d15c299b4cfee63ae13423245ac181c06c70d771",
+      "achado": "Two Trees Bluer genérico: 230×230×280, retração 8 mm a 50 mm/s, fluxo 90%; não copiar para direct drive."
+    },
+    {
+      "id": "cura-base",
+      "url": "https://github.com/Ultimaker/Cura/blob/5.14.1/resources/definitions/two_trees_base.def.json",
+      "sha256": "b33b356778ac4d0461f43b72d20d94b90128db48e853acacfbae2afdd08cde65",
+      "achado": "Herda FDM printer, mesa aquecida e filamento 1.75; macro final contém movimento relativo, apresentação e desativar motores. Não incorporar macro automática."
+    },
+    {
+      "id": "cura-fdm",
+      "url": "https://github.com/Ultimaker/Cura/blob/5.14.1/resources/definitions/fdmprinter.def.json",
+      "sha256": "191e18a3a7cd27e4b7c74c2c66db9f44e3e0983f0e2d492fae32384e478f3b15",
+      "achado": "Default RepRap (Marlin/Sprinter); não prova firmware físico."
+    },
+    {
+      "id": "cura-variant",
+      "url": "https://github.com/Ultimaker/Cura/blob/5.14.1/resources/variants/two_trees/two_trees_bluer_0.4.inst.cfg",
+      "sha256": "8eb9c2a64d04ab1e7b78221b6c5db0b2fc37a9b0c83f79e445ffe26a99c1cd00",
+      "achado": "Variante bico 0.4 mm."
+    },
+    {
+      "id": "cura-pla",
+      "url": "https://github.com/Ultimaker/Cura/blob/5.14.1/resources/quality/twotrees/pla/two_trees_0.4_PLA_standard.inst.cfg",
+      "sha256": "918ba9fbddb4993e4014d3fc654413377605191dc72c5172c8aeb5cdb97641d9",
+      "achado": "PLA standard genérico 190/195°C bico e mesa 60°C; não substituir ajuste Mesa sem ensaio."
+    },
+    {
+      "id": "cura-engine",
+      "url": "https://github.com/Ultimaker/CuraEngine",
+      "license": "AGPL-3.0",
+      "achado": "CLI slice com definições JSON; versão do engine deve corresponder à versão dos perfis, não usar endpoint latest isolado (2.7.0 sem binário corrente). GUI Cura é LGPL-3.0."
+    },
+    {
+      "id": "orca-index",
+      "url": "https://github.com/OrcaSlicer/OrcaSlicer/blob/v2.5.5/resources/profiles/TwoTrees.json",
+      "tree": "3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a",
+      "sha256": "ef2d7b30c175b857fff713a9560d9ded0809854ee14581dfd27cbea3e371fe06",
+      "achado": "Inventário completo sem BlueR; apenas SK1 e SP-5 Klipper."
+    },
+    {
+      "id": "orca-common",
+      "url": "https://github.com/OrcaSlicer/OrcaSlicer/blob/v2.5.5/resources/profiles/TwoTrees/machine/fdm_klipper_common.json",
+      "sha256": "b9cc1a64fc3701b54c417e5a8dc4a5461c05647a7d81d58b8ff46f163006aa12",
+      "achado": "G-code Klipper com START_PRINT/END_PRINT; rejeitar para Marlin."
+    },
+    {
+      "id": "orca-sk1",
+      "url": "https://github.com/OrcaSlicer/OrcaSlicer/blob/v2.5.5/resources/profiles/TwoTrees/machine/TwoTrees%20SK1%200.4%20nozzle.json",
+      "sha256": "5847f490798b2f4714a9a509687146617516d6df91243291b3f947d81b030952",
+      "achado": "SK1, 256³ mm, herda Klipper."
+    },
+    {
+      "id": "orca-sp5",
+      "url": "https://github.com/OrcaSlicer/OrcaSlicer/blob/v2.5.5/resources/profiles/TwoTrees/machine/TwoTrees%20SP-5%20Klipper%200.4%20nozzle.json",
+      "sha256": "d607467c968e254482338df1e6a5ae01f7b8a253aa5b41f70cb9cb9aabf0dd62",
+      "achado": "SP-5 Klipper, 310×310×350, não BLU-3."
+    },
+    {
+      "id": "orca-calibration",
+      "url": "https://github.com/OrcaSlicer/OrcaSlicer/wiki/calibration_guide",
+      "achado": "Métodos de calibração de extrusão, fluxo, temperatura, retração e pressão; resultados físicos precisam evidência e firmware compatível."
+    },
+    {
+      "id": "orca-cli",
+      "url": "https://github.com/OrcaSlicer/OrcaSlicer/wiki/cli_mode",
+      "achado": "CLI headless, preset de máquina/processo/filamento e saída em diretório; não usar flags que ignoram verificações; isolação de perfil e rede."
+    },
+    {
+      "id": "prusa",
+      "url": "https://github.com/prusa3d/PrusaSlicer",
+      "license": "AGPL-3.0",
+      "achado": "Motor portátil 2.9.5 já candidato de integração Mesa3D."
+    }
+  ],
+  "presets": [
+    {
+      "id": "mesa-local",
+      "nome": "BLU-3 V2 Direct Drive (perfil declarado)",
+      "firmware": "Marlin",
+      "mesa_mm": [
+        235,
+        235,
+        280
+      ],
+      "bico_mm": 0.4,
+      "filamento_mm": 1.75,
+      "retracao_mm": 1.5,
+      "retracao_mm_s": 35,
+      "proveniencia": "perfil_local.ini próprio; parâmetros não homologados fisicamente nesta rodada",
+      "exato": false,
+      "hardware_verificado": false
+    },
+    {
+      "id": "cura-bluer-generic",
+      "nome": "Cura Two Trees Bluer (genérico)",
+      "firmware": "Marlin",
+      "mesa_mm": [
+        230,
+        230,
+        280
+      ],
+      "bico_mm": 0.4,
+      "filamento_mm": 1.75,
+      "retracao_mm": 8,
+      "retracao_mm_s": 50,
+      "proveniencia": "Cura 5.14.1 definição e herança",
+      "exato": false,
+      "hardware_verificado": false
+    },
+    {
+      "id": "orca-sk1",
+      "nome": "Orca TwoTrees SK1",
+      "firmware": "Klipper",
+      "mesa_mm": [
+        256,
+        256,
+        256
+      ],
+      "bico_mm": 0.4,
+      "retracao_mm": 0.4,
+      "proveniencia": "Orca 2.5.5 perfil oficial",
+      "exato": false,
+      "hardware_verificado": false
+    },
+    {
+      "id": "orca-sp5",
+      "nome": "Orca TwoTrees SP-5 Klipper",
+      "firmware": "Klipper",
+      "mesa_mm": [
+        310,
+        310,
+        350
+      ],
+      "bico_mm": 0.4,
+      "proveniencia": "Orca 2.5.5 perfil oficial",
+      "exato": false,
+      "hardware_verificado": false
+    }
+  ],
+  "artefatos": {
+    "orca": {
+      "version": "2.5.5",
+      "license": "AGPL-3.0",
+      "win64_zip": "OrcaSlicer_Windows_V2.5.5_x64_portable.zip",
+      "size": 203976133,
+      "sha256": "19c4abb7d29fc779bdd40c5cd3c2e2ec4b9f02dec4ca3f14325f6677e58a4a3e",
+      "status": "Candidato interno via setup materializado; evidência Windows CLI e bancada HTTP reais, sem validação física. Consulte componentes_experimentais para estado de integridade da instalação.",
+      "exe_sha256": "0445ab805be9f4bf1de1efac6429286d41d1e4c455eb81e7f5eaec5941c1ae67"
+    },
+    "cura": {
+      "version": "5.14.1",
+      "license_engine": "AGPL-3.0",
+      "license_gui": "LGPL-3.0",
+      "win64_setup": "UltiMaker-Cura-5.14.1-win64-X64.exe",
+      "size": 175670856,
+      "sha256": "a81e9f821e798597922d451acff0e01ce8759141751893a3da2cfd6f135b9c66",
+      "status": "Candidato interno mínimo via setup, CLI Windows e bancada HTTP reais, sem validação física. Consulte componentes_experimentais para estado de integridade da instalação.",
+      "exe_sha256": "ae8714e029d88da96f3e4fdf76620b1eec88c0ccbfc28e2a285bd6c8fd670466"
+    }
+  }
+}

@@ -26,3 +26,9 @@ A candidata não substitui homologação física. Testes de tela usam Chromium c
 - Estimativa de passos/mm é diagnóstico (ex.: 160 com deslocamento físico 2× leva a estimativa 80), nunca grava EEPROM. Razão incoerente bloqueia geração. Sem alterar automaticamente a origem negativa ou dimensões nominais.
 - Recibo persistente separado do perfil; nova conexão requer nova validação. Geração revalida configuração e alvos zerados, usa centro observado e remove parque nominal XY fora da região observada.
 - Comando E no G-code é uma intenção, não prova extrusão. Alimentação/nivelamento/Z/homing requerem verificação manual independente; arquivo candidato não é executado automaticamente.
+
+## Consolidação dos motores (candidatos, não produção automática)
+- PR27 final 7d396235: materialização/verify-only Windows real aprovadas; Orca reduzido 1.277 arquivos, 319.492.601 bytes; Cura 26 arquivos, 42.660.271 bytes. O manifesto e inventário completo são verificados; sem aplicativos separados e sem hardware.
+- PR30 f34af9e: Prusa embutido, metadados de estimativas e teste de renderização aplicados; estimativa do motor distinguida da visualização.
+- PR32 a487141f: trajeto conservador SCAN3D opt-in, default preservado; prova local no fixture 10.900 arestas depositadas idênticas (XY/E/Z/feed), viagens -41,3%, retrações -40,1%; resultado físico não demonstrado.
+- O instalador Windows **candidato** embute a opção de materialização dos dois motores durante o setup antes do swap; build estável padrão conserva bytes e não ativa a opção. Falha antes/depois do swap deve preservar/restaurar a instalação anterior; perfis ficam em diretório separado. A versão-base exibida continua 3.3B, identificação exata é SHA/artefato da candidata.
