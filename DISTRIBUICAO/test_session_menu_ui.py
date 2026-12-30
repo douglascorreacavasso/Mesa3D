@@ -6,7 +6,7 @@ WEB=Path(__file__).resolve().parents[1]/'PROGRAMA'/'web'
 source=(WEB/'index.html').read_text(encoding='utf8')
 control=re.search(r'<div id="sessionControl".*?</div>',source,re.S).group()
 menu=re.search(r'<div id="sessionMenu".*?id="sessionMenuStatus".*?</div>',source,re.S).group()
-html='<!doctype html><link rel="stylesheet" href="/session-menu.css"><div style="width:200px;overflow:auto">'+control+'</div>'+menu+'<button id="outside">outside</button>'
+html='<!doctype html><link rel="stylesheet" href="/session-menu.css"><div style="width:200px;overflow:auto">'+control+'</div>'+menu+'<button id="outside" style="position:fixed;right:8px;bottom:8px">outside</button>'
 fixture=r"""
 async()=>{
  const {mountSessionMenu}=await import('/session-menu.mjs');
