@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as MA from './malha.js';
 import * as GC from './gcode.js';
+import {saveGcode} from './gcode-export.mjs';
 import {recoveryContours,contourLandmarks,assessRecoveryAlignment,recoveryHeight,reconstructRecovery,previewRecoveryEnvelope,recoveryVirtualPose,recoveryDigest,recoveryIdentity,compareRecoveryContinuation} from './printer-setup.mjs';
 import * as CF from './config.js';
 import * as RI from './regioes-ui.js';
@@ -1355,14 +1356,20 @@ function nomeArquivo() {
   const F = S.fatiado, base = (F?.nome || 'peca').replace(/[^\w\-]+/g, '_');
   return S.apenasGcode ? base : `${base}_${String(S.aj.altura_camada).replace('.', ',')}mm_PLA_BLU3_${GC.hms(S.dados.total).replace(/\s/g, '')}.gcode`;
 }
-function exportar() {
+let exportandoGcode = false;
+async function exportar() {
   if (!S.fatiado) return aviso('Fatie primeiro.', true);
   if(S.fatiado.texto.includes(SIM_MARK)) return aviso('Prévia experimental, exportação bloqueada.',true);
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([S.fatiado.texto], { type: 'text/plain' }));
-  a.download = nomeArquivo().endsWith('.gcode') ? nomeArquivo() : nomeArquivo() + '.gcode';
-  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  aviso('G-code exportado (pasta de Downloads). Uma cópia já fica em PROGRAMA\\SAIDA.');
+  if(exportandoGcode) return;
+  exportandoGcode = true;
+  const arquivo = S.fatiado; const nome = nomeArquivo();
+  try {
+    const r = await saveGcode(arquivo.texto, nome);
+    aviso(r.confirmed ? 'G-code gravado e verificado: '+r.path+' ('+r.bytes+' bytes).' :
+      'Download solicitado ao navegador; a gravação em disco ainda não foi confirmada.');
+  } catch(e) {
+    aviso('Exportação não confirmada: '+e.message,true,12000);
+  } finally {exportandoGcode=false;}
 }
 $('#btExportar').onclick = exportar;
 $('#btCartao').onclick = async () => {
