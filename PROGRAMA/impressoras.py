@@ -324,6 +324,8 @@ class Virtual:
                 self.saida += ["x_min: open", "y_min: open", "z_min: open", "ok"]
             elif c == "M503":
                 self.saida += ["echo: G21", "echo: M92 X80 Y80 Z400 E95", "ok"]
+            elif c == "M211":
+                self.saida += ["echo:Soft endstops: On  Min: X0 Y0 Z0  Max: X%s Y%s Z%s"%tuple(self.mesa), "ok"]
             elif c == "M112":
                 self.parada, self.alvo_bico, self.alvo_cama = True, 0, 0
                 self.saida.append("Error:Printer halted. kill() called!")
