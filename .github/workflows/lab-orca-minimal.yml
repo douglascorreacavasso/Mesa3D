@@ -1,0 +1,36 @@
+name: Orca Windows componente reduzido
+on:
+  push:
+    branches: [ptsa/mesa3d-lab-orca-cura-blu3-20261230]
+    paths:
+      - PROGRAMA/orca_minimal_lab.py
+      - .github/workflows/lab-orca-minimal.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reduction:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install shapely==2.1.2 numpy==2.3.5
+      - name: Obter pacote e fonte oficial
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force archives,upstream-source | Out-Null
+          curl.exe -fL --retry 3 "https://github.com/OrcaSlicer/OrcaSlicer/releases/download/v2.5.5/OrcaSlicer_Windows_V2.5.5_x64_portable.zip" -o archives/OrcaSlicer_Windows_V2.5.5_x64_portable.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
+          curl.exe -fL --retry 3 "https://codeload.github.com/OrcaSlicer/OrcaSlicer/zip/3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a" -o upstream-source/OrcaSlicer-3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a-source.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Source download failed' }
+      - name: Comparar CLI completo e reduzido
+        run: python PROGRAMA/orca_minimal_lab.py --archives archives --source-dir upstream-source --report report-orca-reduced.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencia-Orca-reduzido
+          path: report-orca-reduced.json
+          if-no-files-found: warn
