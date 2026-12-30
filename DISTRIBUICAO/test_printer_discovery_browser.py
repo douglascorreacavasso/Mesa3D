@@ -8,9 +8,10 @@ ROOT=Path(__file__).resolve().parents[1]
 WEB=ROOT/"PROGRAMA"/"web"
 WORK=ROOT/"docs"/"detection-results"
 WORK.mkdir(parents=True,exist_ok=True)
-STRIP=re.search(r'<section id="detectorImpressora".*?</section>',(WEB/"index.html").read_text(encoding="utf-8"),re.S).group()
+MARKUP=(WEB/"index.html").read_text(encoding="utf-8")
+STRIP=MARKUP[MARKUP.index('<div id="detectorImpressora"'):MARKUP.index('<!-- detector-end -->')].strip()
 HTML="""<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/estilo.css"><link rel="stylesheet" href="/printer-discovery.css">
-<header id="topo">Mesa 3D · bancada de ensaio</header>"""+STRIP+"""<main></main>
+<header id="topo"><div id="topoDir">"""+STRIP+"""<button class="bt-topo">Salvar sessão</button></div></header><main></main>
 <script type="module">
 import {mountDetection,requestInventory} from '/printer-discovery.mjs';
 window.reviewed=[];window.detector=mountDetection({root:document.getElementById('detectorImpressora'),request:requestInventory,openPanel:port=>window.reviewed.push(port),interval:60000});
@@ -44,16 +45,25 @@ def check(browser,width,height,mode):
         box=button.bounding_box()
         assert 0<=box["x"] and box["x"]+box["width"]<=width
         strip=page.locator("#detectorImpressora").bounding_box()
-        assert strip["height"]<height*.35,strip
+        assert strip["height"]<=40,strip
+        assert page.locator("#topoDir #detectorImpressora").count()==1
+        assert not page.locator("#mdDetectPopover").is_visible()
+        header_before=page.locator("#topo").bounding_box()["height"]
+        button.click()
+        page.locator("#detectorImpressora[data-state='"+mode+"']").wait_for()
+        assert page.locator("#mdDetectPopover").is_visible()
+        assert page.locator("#topo").bounding_box()["height"]==header_before
+        assert calls==[("GET","/api/impressoras"),("GET","/api/impressoras")],calls
         if mode=="candidate":
             assert "firmware ainda não confirmado" in page.locator("#mdDetectState").inner_text()
             page.get_by_role("button",name="Sim, revisar conexão").click()
             assert page.evaluate("window.reviewed")==["COM7"]
-            assert calls==[("GET","/api/impressoras")],calls
+            assert calls==[("GET","/api/impressoras"),("GET","/api/impressoras")],calls
+            assert not page.locator("#mdDetectPopover").is_visible()
         else:
             page.get_by_role("button",name="Sim, está ligada — busca profunda").click()
             page.get_by_text("PnP encontrou",exact=False).wait_for()
-            assert calls==[("GET","/api/impressoras"),("GET","/api/deteccao/pnp"),("GET","/api/impressoras")],calls
+            assert calls==[("GET","/api/impressoras"),("GET","/api/impressoras"),("GET","/api/deteccao/pnp"),("GET","/api/impressoras")],calls
             assert page.locator("#mdDetectProgress").get_attribute("value")=="3"
         assert not errors,errors
         page.screenshot(path=str(WORK/f"{mode}-{width}x{height}.png"))

@@ -3,6 +3,34 @@ MIN_WINDOW = (1180, 700)
 DEFAULT_WINDOW = (1400, 900)
 TITLE_HEIGHT = 36
 CORNER_RADIUS = 12
+MODE_BUTTONS = (('simples','Simples',86), ('avancado','Avançado',96), ('especialista','Especializado',120))
+NATIVE_BUTTON_WIDTH = 44
+
+def title_strip_width(scale=1):
+    """Logical mode group plus the three standard window controls; no extra row."""
+    if scale <= 0: raise ValueError('Escala inválida')
+    return sum(max(1,round(width*scale)) for _,_,width in MODE_BUTTONS)+3*max(1,round(NATIVE_BUTTON_WIDTH*scale))
+
+
+def mode_bridge_script(mode=None, smoke=False, release=False):
+    """Host-to-page DOM-only bridge. No Python JS API, no printer/API requests."""
+    import json
+    allowed={key for key,_,_ in MODE_BUTTONS}
+    if mode is not None and mode not in allowed:
+        raise ValueError('Modo inválido')
+    guard='' if smoke else "if(location.origin!=='http://127.0.0.1:8862')return null;"
+    if release:
+        return "(()=>{"+guard+"document.body?.removeAttribute('data-native-modes');return null;})()"
+    requested=json.dumps(mode)
+    return ("(()=>{"+guard+
+            "const buttons=[...document.querySelectorAll('#modos button[data-modo]')];"+
+            "const modes=['simples','avancado','especialista'];"+
+            "if(!window.MESA3D_READY||buttons.length!==3||!modes.every(m=>buttons.some(b=>b.dataset.modo===m)))return null;"+
+            "const requested="+requested+";"+
+            "if(requested){const control=buttons.find(b=>b.dataset.modo===requested);if(!control)return null;control.click();}"+
+            "const active=buttons.find(b=>b.classList.contains('ativo'))?.dataset.modo;"+
+            "if(!modes.includes(active))return null;"+
+            "document.body.dataset.nativeModes='1';return active;})()")
 
 
 def fit_window(work_width, work_height, scale):
@@ -20,7 +48,7 @@ def fit_window(work_width, work_height, scale):
     return minimum, initial
 
 
-def install_chrome(form, icon_path):
+def install_chrome(form, icon_path, mode_requested=None):
     # Called synchronously by pywebview before_show on the WinForms STA.
     import ctypes
     from System.Drawing import Color, Font, Icon, Point, Region, Size
@@ -75,7 +103,7 @@ def install_chrome(form, icon_path):
     buttons = FlowLayoutPanel()
     buttons.Name = 'mesaNativeControls'
     buttons.Dock = DockStyle.Right
-    buttons.Width = px(44 * 3)
+    buttons.Width = title_strip_width(scale())
     buttons.WrapContents = False
     buttons.FlowDirection = FlowDirection.LeftToRight
     buttons.Margin = Padding(0)
@@ -98,7 +126,7 @@ def install_chrome(form, icon_path):
         b.AccessibleName = name
         b.Text = glyph
         b.Font = Font('Segoe UI Symbol', 12)
-        b.Width = px(44)
+        b.Width = px(NATIVE_BUTTON_WIDTH)
         b.Height = px(TITLE_HEIGHT)
         b.Margin = Padding(0)
         b.FlatStyle = FlatStyle.Flat
@@ -117,6 +145,42 @@ def install_chrome(form, icon_path):
         form.WindowState = (FormWindowState.Normal
                             if form.WindowState == FormWindowState.Maximized
                             else FormWindowState.Maximized)
+
+    mode_buttons = {}
+    mode_colors = {'simples': Color.FromArgb(77,255,156), 'avancado': Color.FromArgb(255,210,85), 'especialista': Color.FromArgb(245,116,105)}
+    def refresh_mode(mode=None):
+        for key, button in mode_buttons.items():
+            button.Enabled = mode in mode_buttons and mode_requested is not None
+            button.BackColor = line if key == mode else face
+            button.FlatAppearance.BorderSize = 1 if key == mode else 0
+            button.FlatAppearance.BorderColor = mode_colors[key]
+            button.ForeColor = mode_colors[key] if key == mode else text
+            button.AccessibleDescription = 'Modo ativo' if key == mode else 'Selecionar modo'
+    for key, label, width in MODE_BUTTONS:
+        b = Button()
+        b.Name = 'mesaNativeMode' + key
+        b.Text = '● ' + label
+        b.AccessibleName = label
+        b.AccessibleDescription = 'Selecionar modo'
+        b.Font = Font('Segoe UI', 9)
+        b.Width = px(width)
+        b.Height = px(TITLE_HEIGHT)
+        b.Margin = Padding(0)
+        b.FlatStyle = FlatStyle.Flat
+        b.FlatAppearance.BorderSize = 0
+        b.FlatAppearance.MouseOverBackColor = hover
+        b.FlatAppearance.MouseDownBackColor = line
+        b.UseVisualStyleBackColor = False
+        b.BackColor = face
+        b.ForeColor = text
+        b.Enabled = False # Page must confirm readiness before enabling.
+        def request_mode(_sender, _event, value=key):
+            if mode_requested is not None:
+                refresh_mode(None)
+                mode_requested(value)
+        b.Click += request_mode
+        mode_buttons[key] = b
+        buttons.Controls.Add(b)
 
     minimize = control('Minimizar', '—', lambda: setattr(form, 'WindowState', FormWindowState.Minimized))
     maximize = control('Maximizar', '□', toggle_max)
@@ -236,7 +300,7 @@ def install_chrome(form, icon_path):
     on_size()
     return {'bar': bar, 'footer': footer, 'title': title, 'minimize': minimize,
             'maximize': maximize, 'close': close, 'toggle_max': toggle_max,
-            'grip': grip}
+            'grip': grip, 'mode_buttons': mode_buttons, 'set_mode': refresh_mode, 'button_panel':buttons}
 
 
 def smoke_geometry(form, controls):
@@ -252,9 +316,17 @@ def smoke_geometry(form, controls):
     assert web.Top >= controls['bar'].Bottom, 'cabeçalho cobre conteúdo'
     assert web.Bottom <= controls['footer'].Top, 'rodapé cobre conteúdo'
     assert all(controls[key].Visible for key in ('minimize', 'maximize', 'close')), 'controle ausente'
+    modes=controls['mode_buttons']; panel=controls['button_panel']
+    assert len(modes)==3 and all(button.Visible for button in modes.values()), 'modo nativo ausente'
+    def controls_fit():
+        ordered=[*modes.values(),controls['minimize'],controls['maximize'],controls['close']]
+        assert all(b.Left>=0 and b.Right<=panel.Width and b.Top>=0 and b.Bottom<=panel.Height for b in ordered), 'botão recortado'
+        assert all(left.Right<=right.Left for left,right in zip(ordered,ordered[1:])), 'botões sobrepostos'
+    controls_fit()
     minimum, original = form.MinimumSize, form.Size
     form.Size = Size(max(1, minimum.Width-40), max(1, minimum.Height-40))
     assert form.Width >= minimum.Width and form.Height >= minimum.Height, 'mínimo ignorado'
+    form.PerformLayout();controls_fit()
     form.Size = original
     controls['toggle_max']()
     assert form.WindowState == FormWindowState.Maximized, 'maximizar falhou'
@@ -263,4 +335,4 @@ def smoke_geometry(form, controls):
     assert form.Region is not None and not form.Region.IsVisible(0, 0), 'restauração perdeu cantos'
     return {'minimum': [minimum.Width, minimum.Height], 'initial': [original.Width, original.Height],
             'content': [web.Width, web.Height], 'frameless': True, 'rounded': True,
-            'controls': ['Minimizar', 'Maximizar/Restaurar', 'Fechar'], 'min_size_guard': True}
+            'controls': ['Simples','Avançado','Especializado','Minimizar', 'Maximizar/Restaurar', 'Fechar'], 'native_modes_same_row': True, 'min_size_guard': True}

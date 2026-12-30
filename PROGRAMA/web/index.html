@@ -23,24 +23,40 @@
   <div id="modos" title="Modo: quantas opções aparecem (igual ao PrusaSlicer)">
     <button data-modo="simples" class="ativo"><i class="bola simples"></i>Simples</button>
     <button data-modo="avancado"><i class="bola avancado"></i>Avançado</button>
-    <button data-modo="especialista"><i class="bola especialista"></i>Especialista</button>
+    <button data-modo="especialista"><i class="bola especialista"></i>Especializado</button>
   </div>
   <div id="topoDir">
-    <button class="bt-topo" id="saveSession" title="Salvar geometria e posições no computador">Salvar sessão</button><button class="bt-topo" id="restoreSession">Recuperar</button><button class="bt-topo" id="previousSession">Anterior</button><a class="bt-topo" id="managerLink" href="/gerencia.html">Motores</a><a class="bt-topo" href="conhecimento.html" id="knowledgeLink">Conhecimento</a> <a class="bt-topo" href="ferramentas-gcode.html" id="gcodeToolsLink">Ferramentas de G-code</a>
-    <button class="bt-topo" id="autoSession" title="Salvamento automático da geometria">Auto: iniciar</button><button class="bt-topo" id="autoRecover">Recuperar auto</button><button class="bt-topo" id="autoPrevious">Auto anterior</button><button class="bt-topo" id="installLocal" onclick="location.href='/distribuicao/'">↓ Instalação</button>
-    <button class="bt-topo" onclick="location.href='central.html'">Central universal</button>
-    <button id="btPainel" class="bt-topo" aria-expanded="true">Painel</button>
-    <button class="bt-topo" id="btUniversal">Testes universais</button><button class="bt-topo" id="btFirstLayer">Primeira camada</button><button id="btDiagnostico" class="bt-topo" title="Verificar ambiente local, versão e portas sem conectar">Diagnóstico do ambiente</button>
-    <button id="btExtras" class="bt-topo" title="As ferramentas a mais, feitas para a sua BLU-3">Extras da BLU-3 ▾</button>
+    <div id="detectorImpressora" data-state="initial" role="group" aria-label="Detecção da impressora">
+      <button type="button" id="mdDetectScan" class="bt-topo md-detect-attention" aria-controls="mdDetectPopover" aria-expanded="false" aria-label="Detectar impressora" aria-describedby="mdDetectState"><span>Detectar impressora</span><span id="mdDetectBadge" aria-hidden="true" hidden></span></button>
+      <div id="mdDetectPopover" role="group" aria-label="Detalhes da detecção" hidden>
+        <div id="mdDetectHeading"><strong>Detecção da impressora</strong><button type="button" id="mdDetectDismiss" aria-label="Fechar detalhes da detecção">×</button></div>
+        <span id="mdDetectState" role="status" aria-live="polite">Aguardando inventário passivo de dispositivos…</span>
+        <progress id="mdDetectProgress" max="2" value="0" aria-label="Progresso da detecção" hidden></progress>
+        <span id="mdDetectPhase" role="status" aria-live="polite"></span>
+        <div id="mdDetectActions" hidden>
+          <select id="mdDetectPort" aria-label="Porta candidata" hidden></select>
+          <button type="button" id="mdDetectReview" hidden>Sim, revisar conexão</button>
+          <button type="button" id="mdDetectDeep" hidden>Sim, está ligada — busca profunda</button>
+          <button type="button" id="mdDetectDecline" hidden>Não agora</button>
+        </div>
+        <span id="mdDetectDetail">A busca inicial não abre nenhuma porta serial.</span>
+      </div>
+    </div>
+    <!-- detector-end -->
+    <button class="bt-topo" id="saveSession" title="Salvar geometria e posições no computador">Salvar sessão</button><button class="bt-topo" id="restoreSession">Recuperar</button><button class="bt-topo" id="previousSession">Anterior</button><a class="bt-topo" id="managerLink" hidden href="gerencia.html" data-mesa-page="gerencia.html">Motores</a><a class="bt-topo" href="conhecimento.html" id="knowledgeLink" hidden data-mesa-page="conhecimento.html">Conhecimento</a> <a class="bt-topo" href="ferramentas-gcode.html" id="gcodeToolsLink" data-mesa-page="ferramentas-gcode.html">Ferramentas de G-code</a>
+    <button class="bt-topo" id="autoSession" title="Salvamento automático da geometria">Auto: iniciar</button><button class="bt-topo" id="autoRecover">Recuperar auto</button><button class="bt-topo" id="autoPrevious">Auto anterior</button><button class="bt-topo" id="installLocal" data-mesa-page="/distribuicao/">↓ Instalação</button>
+    <button class="bt-topo" data-mesa-page="central.html">Central universal</button>
+    <button class="bt-topo" id="btUniversal">Testes universais</button><button id="btDiagnostico" class="bt-topo" title="Diagnosticar portas e estado da conexão sem enviar comandos">Diagnosticar conexão com a impressora</button>
+    <button id="btExtras" class="bt-topo" title="Ferramentas disponíveis para o perfil selecionado">Ferramentas extras ▾</button>
     <button id="btTour" class="bt-topo" title="Guia da detecção à preparação da peça e à impressão">Guia passo a passo</button>
-    <button id="btManual" class="bt-topo" title="Abrir o manual">Manual</button>
+    <button id="btManual" data-mesa-page="manual.html" class="bt-topo" title="Abrir o manual">Manual</button>
   </div>
   <div id="menuExtras" class="menu" hidden>
-    <button data-extra="pecas"><b>Peças de teste da BLU-3</b><small>peças de teste e biblioteca importada</small></button>
+    <button data-extra="pecas" data-model="blu3" hidden><b>Peças de teste da BLU-3</b><small>peças de teste e biblioteca importada</small></button>
     <button data-extra="nivelar"><b>Calibrar mesa · 4 cantos</b><small>painel físico, leitura e incrementos seguros; arquivo legado separado</small></button>
     <button data-extra="impressora"><b>Impressora pela USB</b><small>conectar, temperaturas, mover o bico, imprimir, pausar</small></button>
     <button data-extra="conferir"><b>Conferir o G-code</b><small>refaz a peça a partir do G-code e mostra se cada camada bate</small></button>
-    <button data-extra="comparar"><b>Comparar com o PrusaSlicer</b><small>fatia a mesma mesa no PrusaSlicer 2.9.5 de verdade</small></button>
+    <button data-extra="comparar" data-model="blu3" hidden><b>Comparar com o PrusaSlicer</b><small>fatia a mesma mesa no PrusaSlicer 2.9.5 de verdade</small></button>
     <button data-extra="retomar"><b>Continuar de onde parou</b><small>escolha a camada e gere o G-code que recomeça dali</small></button>
     <button data-extra="reparoAvancado"><b>Diagnóstico e reparação avançada</b><small>prévia de defeitos, soldagem, orientação e fechamento opcional de buracos</small></button>
     <button data-extra="reparar"><b>Consertar arquivo estragado (legado)</b><small>STL cortado ou com erro: tampa buracos, vira faces do avesso, tira repetidos</small></button>
@@ -50,19 +66,6 @@
     <button data-extra="scan3d"><b>Foto ou vídeo para 3D</b><small>reconstrói silhuetas no motor SCAN3D integrado</small></button>
   </div>
 </header>
-<section id="detectorImpressora" data-state="initial" aria-label="Detecção da impressora">
-  <button type="button" id="mdDetectScan" class="md-detect-attention">Detectar impressora</button>
-  <span id="mdDetectState" role="status" aria-live="polite">Aguardando inventário passivo de dispositivos…</span>
-  <progress id="mdDetectProgress" max="2" value="0" aria-label="Progresso da detecção" hidden></progress>
-  <span id="mdDetectPhase" role="status" aria-live="polite"></span>
-  <div id="mdDetectActions" hidden>
-    <select id="mdDetectPort" aria-label="Porta candidata" hidden></select>
-    <button type="button" id="mdDetectReview" hidden>Sim, revisar conexão</button>
-    <button type="button" id="mdDetectDeep" hidden>Sim, está ligada — busca profunda</button>
-    <button type="button" id="mdDetectDecline" hidden>Não agora</button>
-  </div>
-  <span id="mdDetectDetail">A busca inicial não abre nenhuma porta serial.</span>
-</section>
 
 <main>
   <!-- ======================== PREPARAR + VISUALIZAÇÃO (mesmo espaço 3D, como no PrusaSlicer) ======================== -->
@@ -148,6 +151,7 @@
     </div>
 
     <!-- ======================== BARRA LATERAL DIREITA ======================== -->
+    <button id="btPainel" type="button" aria-controls="lateral" aria-expanded="true" aria-label="Recolher painel" title="Recolher painel">←</button>
     <aside id="lateral">
       <div class="lado-bloco" id="blocoPerfis">
         <div class="perfil-linha"><label>Config. de impressão</label><select id="selImpressao"></select><button class="cog" data-ir="cfg-impressao" title="Abrir as configurações"><img src="icones/cog.svg" alt=""></button></div>

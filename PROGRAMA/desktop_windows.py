@@ -46,7 +46,8 @@ def main(smoke=False):
     import tempfile
     import threading
     import traceback
-    from native_chrome import install_chrome, smoke_geometry, MIN_WINDOW, DEFAULT_WINDOW
+    import time
+    from native_chrome import install_chrome, smoke_geometry, MIN_WINDOW, DEFAULT_WINDOW, MODE_BUTTONS, mode_bridge_script
     webview.settings['OPEN_EXTERNAL_LINKS_IN_BROWSER'] = False
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(ctypes.c_wchar_p(APP_ID))
     # The smoke fixture is deliberately separate from real project/profile/printer data.
@@ -60,19 +61,56 @@ def main(smoke=False):
                 background_color='#081525', text_select=True)
     if smoke:
         window = webview.create_window('Mesa 3D - teste isolado',
-            html='<html><body style="background:#081525;color:#e0f5ff"><p id="mesa-smoke">Mesa3D native smoke</p></body></html>', **args)
+            html='<html><body style="background:#081525;color:#e0f5ff"><p id="mesa-smoke">Mesa3D native smoke</p><div id="modos"><button class="ativo" data-modo="simples">Simples</button><button data-modo="avancado">Avançado</button><button data-modo="especialista">Especialista</button></div><script>window.MESA3D_READY=true;document.querySelectorAll("#modos button").forEach(b=>b.onclick=()=>document.querySelectorAll("#modos button").forEach(x=>x.classList.toggle("ativo",x===b)));</script></body></html>', **args)
     else:
         window = webview.create_window('Mesa 3D', URL, **args)
     evidence = {}
     done = threading.Event()
     testing = threading.Event()
 
+    mode_lock = threading.Lock()
+    mode_generation = [0]
+    mode_values = {key for key,_,_ in MODE_BUTTONS}
+
+    def apply_mode(value):
+        # WinForms UI state is changed on its STA; JS evaluated off the UI thread.
+        from System import Action
+        form = window.native
+        if 'controls' in evidence and not form.IsDisposed:
+            form.Invoke(Action(lambda: evidence['controls']['set_mode'](value)))
+
+    def bridge_modes(choice=None, generation=None, attempts=35):
+        with mode_lock:
+            for _ in range(attempts):
+                if done.is_set() or generation!=mode_generation[0]:
+                    return
+                try:
+                    value=window.evaluate_js(mode_bridge_script(choice,smoke=smoke))
+                    if value in mode_values:
+                        apply_mode(value)
+                        return
+                except Exception:
+                    pass
+                time.sleep(.1)
+            # Do not strand the user: release DOM controls if the bridge fails.
+            if generation==mode_generation[0] and not done.is_set():
+                try:
+                    window.evaluate_js(mode_bridge_script(smoke=smoke,release=True))
+                    apply_mode(None)
+                except Exception:
+                    pass
+
+    def choose_native_mode(choice):
+        if choice in mode_values:
+            threading.Thread(target=bridge_modes,args=(choice,mode_generation[0],1),daemon=True).start()
+
+
     def prepare():
         # before_show executes on the native WinForms STA, before the window appears.
         try:
             if getattr(window.gui, 'renderer', None) != 'edgechromium':
                 raise RuntimeError('Motor WebView2 não iniciado')
-            evidence['controls'] = install_chrome(window.native, icon)
+            evidence['controls'] = install_chrome(window.native, icon, choose_native_mode)
         except Exception:
             evidence['error'] = traceback.format_exc()
 
@@ -81,12 +119,20 @@ def main(smoke=False):
             window.destroy()
 
     def on_loaded():
-        if not smoke or testing.is_set() or 'error' in evidence:
+        mode_generation[0]+=1
+        if not smoke:
+            threading.Thread(target=bridge_modes,args=(None,mode_generation[0]),daemon=True).start()
+            return
+        if testing.is_set() or 'error' in evidence:
             return
         testing.set()
         try:
             from System import Action
             form = window.native
+            assert window.evaluate_js(mode_bridge_script(smoke=True))=='simples', 'modo inicial não sincronizado'
+            assert window.evaluate_js(mode_bridge_script('avancado',smoke=True))=='avancado', 'mudança de modo não chegou à página'
+            assert window.evaluate_js("document.body.dataset.nativeModes")=='1', 'modo HTML não ocultado no host'
+            apply_mode('avancado')
             def check():
                 evidence['geometry'] = smoke_geometry(form, evidence['controls'])
             form.Invoke(Action(check))

@@ -1,0 +1,22 @@
+name: Mesa3D navigation
+on:
+  pull_request:
+    paths:
+      - 'PROGRAMA/web/**'
+      - 'DISTRIBUICAO/test_internal_pages.py'
+      - '.github/workflows/mesa-navigation.yml'
+  workflow_dispatch:
+jobs:
+  internal-pages:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright
+      - run: python -m playwright install chromium
+      - run: python DISTRIBUICAO/test_internal_pages.py

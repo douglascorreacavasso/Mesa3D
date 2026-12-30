@@ -1,7 +1,7 @@
 """Cross-platform contracts for native desktop startup, no actual hardware."""
 import unittest
 from pathlib import Path
-from native_chrome import fit_window, MIN_WINDOW, DEFAULT_WINDOW
+from native_chrome import fit_window, MIN_WINDOW, DEFAULT_WINDOW, MODE_BUTTONS, title_strip_width, mode_bridge_script
 from startup import windows_gui_python, unattended
 
 class NativeChromeContracts(unittest.TestCase):
@@ -33,3 +33,14 @@ class NativeChromeContracts(unittest.TestCase):
             self.assertTrue(unattended([mode]))
         self.assertFalse(unattended([]))
         self.assertFalse(unattended(['--browser']))
+
+    def test_native_modes_fit_next_to_window_controls(self):
+        self.assertEqual([x[0] for x in MODE_BUTTONS], ['simples','avancado','especialista'])
+        for scale in (1,1.25,1.5,2):
+            self.assertLess(title_strip_width(scale), round(MIN_WINDOW[0]*scale))
+    def test_native_mode_bridge_validated_and_no_physical_actions(self):
+        js=mode_bridge_script('avancado')
+        self.assertIn("location.origin!=='http://127.0.0.1:8862'",js)
+        self.assertIn("control.click()",js)
+        self.assertIn("data-native-modes",mode_bridge_script(release=True))
+        with self.assertRaises(ValueError):mode_bridge_script('unknown')
