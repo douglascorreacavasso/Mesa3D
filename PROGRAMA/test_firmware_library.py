@@ -90,7 +90,7 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual([x[0] for x in self.c.calls],["M115","M503"])
         self.assertFalse(result["flash_binario"]);self.assertFalse(result["restauravel"])
         folder=Path(result["pasta"])
-        self.assertEqual(folder.parent,self.root/"Firmware_Configuracoes")
+        self.assertEqual(folder.parent,(self.root/"Firmware_Configuracoes").resolve())
         self.assertEqual({x.name for x in folder.iterdir()},{"identidade.json","configuracao_M503.txt","LEIA_ME.txt","manifesto.json"})
         for item in result["arquivos"]:
             content=(folder/item["nome"]).read_bytes()
