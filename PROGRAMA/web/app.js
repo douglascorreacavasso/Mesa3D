@@ -153,11 +153,24 @@ new ResizeObserver(ajustarTamanho).observe($('#vista'));
   if (!sujo) return;
   sujo = false;
   atualizarGizmoEscala();
+  if (cena.userData.selectionOutlineMaterial) cena.userData.selectionOutlineMaterial.uniforms.viewport.value.set(canvas.clientWidth||1,canvas.clientHeight||1);
   renderer.render(cena, camera);
 })();
 
 // ================================================================= objetos na mesa
 const COR = { normal: 0x20c9ff, sel: 0x38ff9c, fora: 0xb45a5a, transp: 0x20c9ff };
+const selectionOutlineMaterial = new THREE.ShaderMaterial({
+ uniforms:{viewport:{value:new THREE.Vector2(1,1)}},side:THREE.BackSide,depthTest:true,depthWrite:false,
+ vertexShader:`uniform vec2 viewport;void main(){vec4 c=projectionMatrix*modelViewMatrix*vec4(position,1.0);vec3 n=normalize(normalMatrix*normal);vec2 d=(projectionMatrix*vec4(n,0.0)).xy;float q=length(d);if(q>0.00001)c.xy+=(d/q)*c.w*vec2(5.0/viewport.x,5.0/viewport.y);gl_Position=c;}`,
+ fragmentShader:`void main(){gl_FragColor=vec4(1.0,0.86,0.04,1.0);}`
+});
+cena.userData.selectionOutlineMaterial=selectionOutlineMaterial;
+function outlineSelection(m,active){
+ let line=m.children.find(c=>c.userData.mesaSelectionOutline);
+ if(!active){if(line)m.remove(line);return;}
+ if(!line){line=new THREE.Mesh(m.geometry,selectionOutlineMaterial);line.userData.mesaSelectionOutline=true;line.name='Contorno amarelo da seleção';line.frustumCulled=false;line.renderOrder=2;m.add(line);}
+ else if(line.geometry!==m.geometry)line.geometry=m.geometry;
+}
 function materialObjeto() { return new THREE.MeshLambertMaterial({ color: COR.normal, side: THREE.DoubleSide, wireframe: arame }); }
 function caixaMundo(m) { return new THREE.Box3().setFromObject(m, true); }
 function assentar(m) { m.updateMatrixWorld(true); const b = caixaMundo(m); m.position.z -= b.min.z; m.updateMatrixWorld(true); }
@@ -207,10 +220,24 @@ function selecionados(){
  else S.selSet=new Set(expandedSelection([...S.selSet]));
  return [...S.selSet];
 }
+let additiveSelection=false;
+function logicalUnits(ms){return new Set(ms.map(m=>groupId(m.userData.editGroup)||m)).size;}
+function multipartSelection(ms){if(ms.length!==1)return false;const o=ms[0].userData.obj;if(o.assembly)return false;if(!o.info)o.info=MA.info(o.geo);return o.info.partes>1;}
+function contextSelection(){
+ const ms=selecionados(),n=ms.length,unit=logicalUnits(ms),grouped=ms.some(m=>groupId(m.userData.editGroup)),split=multipartSelection(ms);
+ const g=$('#selectionGroup'),u=$('#selectionUngroup'),bar=$('#selectionActions'),ct=$('#selectionCount');
+ if(ct)ct.textContent=n===0?'Nenhuma seleção':n===1?'1 peça':n+' peças · '+unit+(unit===1?' grupo':' seleções');
+ if(g){g.hidden=unit<2;g.disabled=unit<2;}
+ if(u){u.hidden=!grouped&&!split;u.disabled=!grouped&&!split;u.textContent=grouped?'Desagrupar':'Desagrupar peças';}
+ if(bar)bar.hidden=n===0;
+ const add=$('#selectionAdd');if(add){add.hidden=n===0;add.setAttribute('aria-pressed',String(additiveSelection));add.classList.toggle('ativo',additiveSelection);}
+ const one=n===1, validAny=n>0;
+ for(const el of $$('[data-mesa-context]')){const rule=el.dataset.mesaContext,on=rule==='one'?one:rule==='many'?unit>=2:rule==='split'?grouped||split:validAny;el.classList.toggle('mesa-context-ready',on);el.classList.toggle('mesa-context-muted',!on);el.setAttribute('aria-disabled',String(!on));if(el.tagName==='BUTTON')el.disabled=!on;}
+ const f=$('#selectionSlice');if(f)f.disabled=!validAny||todosMeshes().some(fora);
+}
 function paintSelection(){
- const set=new Set(selecionados());for(const m of todosMeshes())m.material.color.set(set.has(m)?COR.sel:(fora(m)?COR.fora:COR.normal));
- const n=set.size,el=$('#selectionCount');if(el)el.textContent=n+' selecionada(s)';const g=$('#selectionGroup');if(g)g.disabled=n<2;
- const u=$('#selectionUngroup');if(u)u.disabled=n===0;
+ const set=new Set(selecionados());for(const m of todosMeshes()){m.material.color.set(fora(m)?COR.fora:COR.normal);outlineSelection(m,set.has(m));}
+ if(!set.size)additiveSelection=false;contextSelection();
 }
 function setSelection(meshes,primary=null){
  const ms=expandedSelection(meshes);S.selSet=new Set(ms);S.sel3d=ms.includes(primary)?primary:(ms.at(-1)||null);paintSelection();desenharLista();desenharManip();desenharInfo();posicionarGizmo();pedir();
@@ -246,7 +273,7 @@ function desenharLista() {
     tr.className = (o.inst.some(m=>selecionados().includes(m)) && o.inst.length === 1 ? 'sel' : '') + (algumFora ? ' fora' : '');
     tr.innerHTML = `<td title="Clique duas vezes para renomear"><span class="obj-name"></span>${o.inst.length > 1 ? ` <span style="color:var(--texto3)">(${o.inst.length})</span>` : ''}${algumFora ? ' · fora da mesa' : ''}</td><td class="ed"><button title="Deletar">✕</button></td>`;
     tr.querySelector(".obj-name").textContent=o.nome;
-    tr.onclick = ev => (ev.shiftKey||ev.ctrlKey||ev.metaKey)?toggleSelection(o.inst[0]):selecionar(o.inst[0]);
+    tr.onclick = ev => (ev.shiftKey||ev.ctrlKey||ev.metaKey||additiveSelection)?toggleSelection(o.inst[0]):selecionar(o.inst[0]);
     tr.ondblclick = () => { const n = prompt('Nome do objeto', o.nome); if (n) { o.nome = n.trim() || o.nome; desenharLista(); } };
     tr.querySelector('button').onclick = ev => { ev.stopPropagation(); guardar(); removerObjeto(o); };
     tb.appendChild(tr);
@@ -432,13 +459,14 @@ function posicionarNovo(m){
  m.position.x=MESA[0]+size.x+gap;m.updateMatrixWorld(true);aviso('Não encontrei espaço livre. A nova peça ficou fora da mesa; reposicione antes de fatiar.',true);return false;
 }
 function escalaReferencia(){
- const ref=selecionado();if(!ref)return aviso('Selecione a peça de referência primeiro.',true);
- const size=caixaMundo(ref).getSize(new THREE.Vector3());
- const c=janela('Redimensionar pela medida real',`<p>Medida atual: X ${fmt(size.x)} × Y ${fmt(size.y)} × Z ${fmt(size.z)} mm (${fmt(size.x/10)} × ${fmt(size.y/10)} × ${fmt(size.z/10)} cm).</p><label>Eixo <select id="refAxis"><option value="x">X (largura)</option><option value="y">Y (profundidade)</option><option value="z" selected>Z (altura)</option></select></label><label>Medida real <input id="refCm" inputmode="decimal" placeholder="Ex.: 8,5"></label><label>Unidade <select id="refUnit"><option value="mm">mm</option><option value="cm">cm</option></select></label><label>Aplicar a <select id="refScope"><option value="one">Somente peça selecionada</option><option value="all">Todas as peças (preserva montagem)</option></select></label><p id="refPreview" class="nota"></p><button id="refApply" class="principal">Redimensionar proporcionalmente</button><p class="nota">A medida informada preserva a proporção nos três eixos. Confira a outra medida antes de fatiar. Ctrl+Z desfaz.</p>`);
+ const ref=selecionado(),picked=selecionados();if(!ref)return aviso('Selecione a peça de referência primeiro.',true);
+ const group=picked.length>1, bounds=()=>{const b=new THREE.Box3();for(const m of (group?picked:[ref]))b.union(caixaMundo(m));return b;},box=bounds();
+ const size=box.getSize(new THREE.Vector3());
+ const c=janela('Redimensionar pela medida real',`<p>Medida atual: X ${fmt(size.x)} × Y ${fmt(size.y)} × Z ${fmt(size.z)} mm (${fmt(size.x/10)} × ${fmt(size.y/10)} × ${fmt(size.z/10)} cm).</p><label>Eixo <select id="refAxis"><option value="x">X (largura)</option><option value="y">Y (profundidade)</option><option value="z" selected>Z (altura)</option></select></label><label>Medida real <input id="refCm" inputmode="decimal" placeholder="Ex.: 8,5"></label><label>Unidade <select id="refUnit"><option value="mm">mm</option><option value="cm">cm</option></select></label><label>Aplicar a <select id="refScope"><option value="one">${group?"Conjunto selecionado (proporcional)":"Somente peça selecionada"}</option><option value="all">Todas as peças (preserva montagem)</option></select></label><p id="refPreview" class="nota"></p><button id="refApply" class="principal">Redimensionar proporcionalmente</button><p class="nota">A medida informada preserva a proporção nos três eixos. Confira a outra medida antes de fatiar. Ctrl+Z desfaz.</p>`);
  const calc=()=>{const n=parseDecimal(c.querySelector('#refCm').value);return measurementFactor(size[c.querySelector('#refAxis').value],n===null?null:n*(c.querySelector('#refUnit').value==='cm'?10:1));};
  const preview=()=>{try{const f=calc();c.querySelector('#refPreview').textContent=`Resultado: X ${fmt(size.x*f,3)} × Y ${fmt(size.y*f,3)} × Z ${fmt(size.z*f,3)} mm (${fmt(size.x*f/10,3)} × ${fmt(size.y*f/10,3)} × ${fmt(size.z*f/10,3)} cm).`;}catch(e){c.querySelector('#refPreview').textContent=e.message;}};
  for(const id of ['refAxis','refUnit','refScope'])c.querySelector('#'+id).onchange=preview;c.querySelector('#refCm').oninput=preview;
- c.querySelector('#refApply').onclick=()=>{try{if(!todosMeshes().includes(ref))throw Error('Referência removida.');const f=calc(),all=c.querySelector('#refScope').value==='all',ms=all?todosMeshes():[ref],a=caixaMundo(ref).getCenter(new THREE.Vector3());a.z=0;const tx=scaleAssembly(ms.map(m=>({p:m.position.toArray(),s:m.scale.toArray()})),a.toArray(),f);guardar();ms.forEach((m,i)=>{m.position.fromArray(tx[i].p);m.scale.fromArray(tx[i].s);m.updateMatrixWorld(true);});if(!all)assentar(ref);mudouCena();fecharJanela();aviso(ms.some(fora)?'Escala aplicada. Existem peças fora da mesa; revise as posições.':'Escala proporcional aplicada.');}catch(e){aviso(e.message,true);}};
+ c.querySelector('#refApply').onclick=()=>{try{if(!todosMeshes().includes(ref))throw Error('Referência removida.');const f=calc(),all=c.querySelector('#refScope').value==='all',ms=all?todosMeshes():(group?picked:[ref]),a=box.getCenter(new THREE.Vector3());a.z=0;const tx=scaleAssembly(ms.map(m=>({p:m.position.toArray(),s:m.scale.toArray()})),a.toArray(),f);guardar();ms.forEach((m,i)=>{m.position.fromArray(tx[i].p);m.scale.fromArray(tx[i].s);m.updateMatrixWorld(true);});if(!all&&!group)assentar(ref);mudouCena();fecharJanela();aviso(ms.some(fora)?'Escala aplicada. Existem peças fora da mesa; revise as posições.':'Escala proporcional aplicada.');}catch(e){aviso(e.message,true);}};
 }
 function excluirPartes(){
  const ms=todosMeshes();if(!ms.length)return aviso('Nenhuma peça na mesa.');
@@ -450,7 +478,10 @@ function excluirPartes(){
 tools.assembly=abrirMontagem;tools.cainAssembly=abrirCainMontagem;
 tools.connectParts=abrirConectoresEntre;
 tools.referenceScale=escalaReferencia;tools.deleteParts=excluirPartes;tools.universalTests=()=>abrirTestesUniversais();
-$('#btReferenceScale').onclick=escalaReferencia;$('#btDeleteParts').onclick=excluirPartes;$('#selectionGroup').onclick=criarGrupoEdicao;$('#selectionUngroup').onclick=desagruparEdicao;$('#selectionArea').onclick=()=>{areaMode=!areaMode;$('#selectionArea').classList.toggle('ativo',areaMode);$('#selectionArea').setAttribute('aria-pressed',String(areaMode));};
+$('#btReferenceScale').onclick=escalaReferencia;$('#btDeleteParts').onclick=excluirPartes;$('#selectionGroup').onclick=criarGrupoEdicao;$('#selectionUngroup').onclick=desagruparEdicao;$('#selectionAdd').onclick=()=>{additiveSelection=!additiveSelection;contextSelection();canvas.focus({preventScroll:true});};
+$('#selectionEdit').onclick=()=>{if(selecionados().length===1){if(S.gizmo!=='mover')escolherGizmo('mover');}else{if(S.gizmo)escolherGizmo(S.gizmo);aviso('Arraste qualquer peça selecionada para mover o conjunto.');}canvas.focus({preventScroll:true});};
+$('#selectionResize').onclick=escalaReferencia;$('#selectionDelete').onclick=excluirSelecionados;$('#selectionSlice').onclick=fatiar;
+$('#selectionArea').onclick=()=>{areaMode=!areaMode;$('#selectionArea').classList.toggle('ativo',areaMode);$('#selectionArea').setAttribute('aria-pressed',String(areaMode));};
 for(const b of $$('[data-tool]'))b.onclick=()=>{try{if(S.aba!=='preparar')trocarAba('preparar');tools[b.dataset.tool]();}catch(e){aviso(e.message,true);}};
 for(const b of $$('[data-view]'))b.onclick=()=>{try{const v=views[b.dataset.view]();if(typeof v==='boolean')b.classList.toggle('ativo',v);}catch(e){aviso(e.message,true);}};
 
@@ -477,8 +508,8 @@ canvas.addEventListener('pointerdown', e => {
  if(S.gizmo==='face'){if(hit)colocarNaFace(hit);return;}
  if(S.gizmo==='medir'){cliqueMedir(hit);return;}
  const alca=ray.intersectObjects(grupoGizmo.children,true).find(h=>h.object.userData.alca);
- if(alca&&S.sel3d&&!areaMode&&!e.ctrlKey&&!e.shiftKey&&!e.metaKey){iniciarAlca(alca.object.userData.alca,e);return;}
- const add=e.shiftKey||e.ctrlKey||e.metaKey;
+ if(alca&&S.sel3d&&!areaMode&&!e.ctrlKey&&!e.shiftKey&&!e.metaKey&&!additiveSelection){iniciarAlca(alca.object.userData.alca,e);return;}
+ const add=e.shiftKey||e.ctrlKey||e.metaKey||additiveSelection;
  if(!hit||areaMode){
   e.preventDefault();e.stopImmediatePropagation();controles.enabled=false;
   const ini={x:e.clientX,y:e.clientY};arraste={tipo:'retangulo',ini,atual:ini,add,initial:selecionados(),pointerId:e.pointerId};
@@ -1089,6 +1120,7 @@ document.addEventListener('keydown', e => {
   const t = e.target.tagName;
   if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') return;
   const k = e.key.toLowerCase();
+  if(k==='enter'&&S.aba==='preparar'&&selecionados().length&&t!=='BUTTON'){additiveSelection=!additiveSelection;contextSelection();e.preventDefault();return;}
   if (S.aba === 'visualizar') {
     if (k === 'arrowup' || k === 'arrowdown') { const r = $('#camAlta'); r.value = +r.value + (k === 'arrowup' ? 1 : -1); r.dispatchEvent(new Event('input')); e.preventDefault(); return; }
     if (k === 'arrowleft' || k === 'arrowright') { const r = $('#movFim'); r.value = +r.value + (k === 'arrowright' ? 1 : -1); r.dispatchEvent(new Event('input')); e.preventDefault(); return; }
@@ -1121,7 +1153,7 @@ function trocarAba(aba) {
   $('#telaMesa').hidden = ehCfg; $('#telaCfg').hidden = !ehCfg;
   if (ehCfg) { desenharCfg(); return; }
   const prev = aba === 'visualizar';
-  $('#barraTopo').hidden = $('#barraGizmos').hidden = prev;
+  $('#barraTopo').hidden = $('#barraGizmos').hidden = $('#selectionToolbar').hidden = prev;
   $('#painelGizmo').hidden = prev || !S.gizmo;
   grupoGizmo.visible = grupoMedida.visible = !prev;
   $('#legenda').hidden = $('#reguaCamadas').hidden = $('#reguaMov').hidden = !(prev && S.vistaObj);
