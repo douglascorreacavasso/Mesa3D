@@ -1815,20 +1815,11 @@ window.IMP3D = { S, abrirArquivos, fatiar, trocarAba, escolherGizmo, ACOES, EXTR
 const encSession=()=>({schema:1,objetos:snapshot().map(o=>({id:o.id,nome:o.nome,pos:MA.b64(new Float32Array(o.geo.attributes.position.array)),ix:MA.b64(new Uint32Array(o.geo.index.array)),inst:o.inst,assembly:o.assembly}))});
 const typed=(s,T)=>new T(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer);
 async function restoreSession(route){
- if(S.objetos.length&&!confirm('Substituir a bancada atual pelo ponto de recuperação?'))return;
- const d=await api(route);if(!d.salvo)throw new Error('Nenhum ponto salvo.');
+ const d=await api(route);if(!d.salvo||d.schema!==1||!Array.isArray(d.objetos))throw new Error('Nenhum ponto salvo válido.');
+ if(S.objetos.length&&!confirm('Substituir a bancada atual pelo ponto de recuperação?'))return false;
  const snap=d.objetos.map(o=>{const p=typed(o.pos,Float32Array),ix=typed(o.ix,Uint32Array);if(!p.length||p.length%3||ix.length%3||p.some(x=>!Number.isFinite(x))||ix.some(i=>i>=p.length/3)||!o.inst.every(t=>[t.p,t.q,t.s].every((a,i)=>Array.isArray(a)&&a.length===(i===1?4:3)&&a.every(Number.isFinite))))throw new Error('Geometria ou transformação inválida.');const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(p,3));geo.setIndex(new THREE.BufferAttribute(ix,1));geo.computeVertexNormals();return {id:o.id,nome:o.nome,geo,info:null,inst:o.inst,assembly:validAssembly(o.assembly)};});
- guardar();restaurar(snap);S.proxId=Math.max(S.proxId,...snap.map(o=>o.id+1),1);aviso('Bancada recuperada.');
+ guardar();restaurar(snap);S.proxId=Math.max(S.proxId,...snap.map(o=>o.id+1),1);aviso('Bancada recuperada.');return true;
 }
-for(const [id,fn] of [['saveSession',async()=>{await api('/api/sessao',encSession());aviso('Ponto de recuperação salvo no computador.');}],['restoreSession',()=>restoreSession('/api/sessao')],['previousSession',()=>restoreSession('/api/sessao/anterior')]]){document.getElementById(id).onclick=async()=>{try{await fn()}catch(e){aviso(e.message,true)}};}
-if(window.MESA_PREVIEW){for(const id of ['saveSession','restoreSession','previousSession','managerLink'])document.getElementById(id).hidden=true;}
-
-// 3.0C: explicit opt-in; independent checkpoints; conflicts stop writes.
-if(window.MESA_PREVIEW){for(const id of ['autoSession','autoRecover','autoPrevious'])document.getElementById(id).hidden=true;}else{
- const btn=document.getElementById('autoSession'); let active=false,busy=false,revision=0,last=null;
- function show(label){btn.textContent='Auto: '+label;}
- async function tick(){if(!active||busy||document.hidden)return;busy=true;try{const d=encSession(),key=JSON.stringify(d.objetos);if(key===last)return;let r=await api('/api/autosave',{...d,revision});if(!r.ok){active=false;show('conflito');aviso('Outra janela salvou um checkpoint. Recupere ou reinicie o auto.',true);return;}revision=r.revision;last=key;show('salvo');}catch(e){show('erro');active=false;aviso('Auto: '+e.message,true);}finally{busy=false;}}
- btn.onclick=async()=>{if(busy)return;if(active){active=false;show('pausado');return;}try{const r=await api('/api/autosave');if(r.revision&&!confirm('Existe um checkpoint automático. Iniciar a partir da bancada atual poderá substituir esse checkpoint. Continuar?'))return;revision=r.revision;last=null;active=true;show('ativo');await tick();}catch(e){aviso(e.message,true);}};
- for(const [id,route] of [['autoRecover','/api/autosave'],['autoPrevious','/api/autosave/anterior']])document.getElementById(id).onclick=async()=>{if(busy)return;active=false;show('pausado');try{await restoreSession(route);}catch(e){aviso(e.message,true);}};
- setInterval(tick,30000);
-}
+// Session menu: opt-in autosave; manually restore actual checkpoints only.
+if(window.MESA_PREVIEW){document.getElementById('sessionControl').hidden=true;document.getElementById('managerLink').hidden=true;}
+else import('./session-menu.mjs').then(({mountSessionMenu})=>mountSessionMenu({api,encode:encSession,restore:restoreSession,notice:aviso})).catch(e=>aviso('Sessão: '+e.message,true));

@@ -5,7 +5,7 @@
 <title>Mesa 3D · Engenharia de impressão</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="mesa3d.svg">
-<link rel="stylesheet" href="estilo.css"><link rel="stylesheet" href="printer-discovery.css"><link rel="stylesheet" href="cain-mesa.css">
+<link rel="stylesheet" href="estilo.css"><link rel="stylesheet" href="printer-discovery.css"><link rel="stylesheet" href="cain-mesa.css"><link rel="stylesheet" href="session-menu.css">
 <!-- Impressora 3D v2.0 (Claude, 07/12/2026). Tela no jeito do PrusaSlicer 2.9.5 (mesmas abas, barras, painéis, nomes em português
      da tradução oficial e cores da visualização), especializada na impressora do doug. Ícones: PrusaSlicer (AGPL-3.0), ver icones/LEIA-ME_ORIGEM.txt.
      O fatiador é o nosso (E:\PROJETOS\SCAN3D\PROGRAMA\scan3d\fatiador.py); o PrusaSlicer de verdade só entra no extra "Comparar". -->
@@ -26,8 +26,8 @@
     <button data-modo="especialista"><i class="bola especialista"></i>Especialista</button>
   </div>
   <div id="topoDir">
-    <button class="bt-topo" id="saveSession" title="Salvar geometria e posições no computador">Salvar sessão</button><button class="bt-topo" id="restoreSession">Recuperar</button><button class="bt-topo" id="previousSession">Anterior</button><a class="bt-topo" id="managerLink" href="/gerencia.html">Motores</a><a class="bt-topo" href="conhecimento.html" id="knowledgeLink">Conhecimento</a> <a class="bt-topo" href="ferramentas-gcode.html" id="gcodeToolsLink">Ferramentas de G-code</a>
-    <button class="bt-topo" id="autoSession" title="Salvamento automático da geometria">Auto: iniciar</button><button class="bt-topo" id="autoRecover">Recuperar auto</button><button class="bt-topo" id="autoPrevious">Auto anterior</button><button class="bt-topo" id="installLocal" onclick="location.href='/distribuicao/'">↓ Instalação</button>
+    <div id="sessionControl" class="session-split" role="group" aria-label="Salvar sessão"><button class="bt-topo" id="saveSession" title="Salvar a bancada agora no computador" disabled>Salvar sessão</button><button class="bt-topo session-arrow" id="sessionMenuToggle" title="Opções de salvamento e recuperação" aria-label="Opções de salvamento e recuperação" aria-expanded="false" aria-controls="sessionMenu" disabled>▾</button></div><a class="bt-topo" id="managerLink" href="/gerencia.html">Motores</a><a class="bt-topo" href="conhecimento.html" id="knowledgeLink">Conhecimento</a> <a class="bt-topo" href="ferramentas-gcode.html" id="gcodeToolsLink">Ferramentas de G-code</a>
+    <button class="bt-topo" id="installLocal" onclick="location.href='/distribuicao/'">↓ Instalação</button>
     <button class="bt-topo" onclick="location.href='central.html'">Central universal</button>
     <button id="btPainel" class="bt-topo" aria-expanded="true">Painel</button>
     <button class="bt-topo" id="btUniversal">Testes universais</button><button class="bt-topo" id="btFirstLayer">Primeira camada</button><button id="btDiagnostico" class="bt-topo" title="Verificar ambiente local, versão e portas sem conectar">Diagnóstico do ambiente</button>
@@ -232,6 +232,17 @@
   </section>
 </main>
 
+<div id="sessionMenu" class="session-menu" aria-label="Salvamento e recuperação" hidden>
+ <div class="session-menu-head">Sessão da bancada <span id="sessionAutoStatus" role="status">Automático desativado</span></div>
+ <button type="button" id="sessionSaveNow"><b>Salvar agora</b><small>Grava a geometria e posições atuais manualmente.</small></button>
+ <button type="button" id="autoSession"><b id="sessionAutoLabel">Ativar salvamento automático</b><small>Verifica alterações a cada 30 segundos, sem controlar a impressora.</small></button>
+ <div class="session-menu-section">Pontos salvos no computador</div>
+ <button type="button" id="restoreSession" disabled><b>Recuperar último salvamento manual</b><small data-status="manual">Consultando pontos salvos…</small></button>
+ <button type="button" id="previousSession" disabled><b>Recuperar salvamento manual anterior</b><small data-status="manualPrevious">Consultando pontos salvos…</small></button>
+ <button type="button" id="autoRecover" disabled><b>Recuperar último salvamento automático</b><small data-status="automatic">Consultando pontos salvos…</small></button>
+ <button type="button" id="autoPrevious" disabled><b>Recuperar salvamento automático anterior</b><small data-status="automaticPrevious">Consultando pontos salvos…</small></button>
+ <p id="sessionMenuStatus" role="status" aria-live="polite">Não restaura nada automaticamente.</p>
+</div>
 <div id="modal" hidden><div class="modal-caixa"><header><h3></h3><button class="fechar" title="Fechar (Esc)">×</button></header><div class="modal-corpo"></div></div></div>
 <div id="aviso" hidden></div>
 <input type="file" id="arquivoEntrada" accept=".stl,.obj,.3mf,.gcode" multiple hidden>

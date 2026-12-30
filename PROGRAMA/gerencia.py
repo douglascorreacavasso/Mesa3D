@@ -1,5 +1,5 @@
 """Local engine inventory, declarative plugin manifests, atomic project checkpoints."""
-import json, os, pathlib, tempfile, time, threading, re, hashlib
+import json, os, pathlib, tempfile, time, threading, re, hashlib, math
 import fatiador_avancado
 import prusa_local
 import embedded_scan
@@ -21,6 +21,24 @@ def load(path,default):
     if not path.exists():return default
     if path.stat().st_size>LIMIT:raise ValueError('Arquivo de estado acima do limite.')
     return json.loads(path.read_text(encoding='utf-8'))
+def checkpoint_summary(path, automatic=False):
+    """Return checkpoint metadata only; never geometry or raw path."""
+    try:
+        doc=load(path,None)
+        if doc is None: return {'available':False}
+        if not isinstance(doc,dict): raise ValueError('Checkpoint inválido.')
+        saved=doc.get('salvo')
+        objects=doc.get('objetos')
+        rev=doc.get('revision')
+        good=(doc.get('schema')==1 and type(saved) in (float,int) and math.isfinite(saved) and saved>0
+              and isinstance(objects,list) and len(objects)<=128)
+        if automatic: good=good and type(rev) is int and rev>0
+        if not good: raise ValueError('Checkpoint inválido.')
+        out={'available':True,'saved':saved,'objects':len(objects)}
+        if automatic: out['revision']=rev
+        return out
+    except (OSError,ValueError,TypeError,OverflowError,UnicodeError):
+        return {'available':False,'error':True}
 class Manager:
     def __init__(self,root,scan):self.root=pathlib.Path(root);self.scan=scan
     def info(self,d=None):
@@ -36,6 +54,10 @@ class Manager:
         with LOCK:return load(self.root/'session.json',{'schema':1,'objetos':[]})
     def previous(self,d=None):
         with LOCK:return load(self.root/'session.previous.json',{'schema':1,'objetos':[]})
+    def checkpoints(self):
+        with LOCK:
+            return {'manual':checkpoint_summary(self.root/'session.json'),
+                    'manualPrevious':checkpoint_summary(self.root/'session.previous.json')}
     def plugin(self,d):
         id=d.get('id','');name=d.get('nome','');version=d.get('versao','')
         if not isinstance(id,str) or not re.fullmatch(r'[a-z0-9][a-z0-9._-]{0,63}',id) or not all(isinstance(x,str) and 1<=len(x)<=100 for x in (name,version)):raise ValueError('Manifesto inválido.')

@@ -598,6 +598,7 @@ GET["/api/deteccao/pnp"] = printer_discovery.deep_inventory
 GET.update({"/api/gerencia":MANAGER.info,"/api/sessao":MANAGER.session,"/api/sessao/anterior":MANAGER.previous})
 POST.update({"/api/sessao":MANAGER.save,"/api/plugins/registrar":MANAGER.plugin})
 GET.update({"/api/autosave":CONT.auto,"/api/autosave/anterior":CONT.previous})
+GET["/api/sessao/status"] = lambda d: {**MANAGER.checkpoints(), **CONT.checkpoints()}
 POST.update({"/api/autosave":CONT.save,"/api/vinculo/novo":CONT.issue,"/api/vinculo/entrar":CONT.exchange,"/api/vinculo/status":CONT.status,"/api/vinculo/revogar":CONT.revoke})
 POST["/api/frota/diagnostico"] = frota_api.probe
 POST.update({"/api/sensores/consulta":sensores.query,"/api/sensores/calibracao":sensores.calibrate})
