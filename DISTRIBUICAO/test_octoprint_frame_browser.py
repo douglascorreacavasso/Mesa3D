@@ -2,7 +2,7 @@
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 WEB=Path(__file__).resolve().parents[1]/'PROGRAMA'/'web'
-HTML="""<!doctype html><button id="btUniversal" onclick="window.MesaFirstLayerOpen('octoprint')">Abrir</button>
+HTML="""<!doctype html><meta charset="utf-8"><button id="btUniversal" onclick="window.MesaFirstLayerOpen('octoprint')">Abrir</button>
 <script>
 window.IMP3D={S:{aj:{bico:.4,filamento:1.75,temp_bico:200,temp_mesa:60,mesa:[235,235,280]}}};
 window.calls=[];let state={estado:'sem_recibo'};
@@ -23,8 +23,8 @@ def run():
   b=pw.chromium.launch(headless=True);p=b.new_page(viewport={'width':1180,'height':666})
   errors=[];p.on('pageerror',lambda e:errors.append(str(e)))
   def route(r):
-   if r.request.url=='http://frameusb.test/':return r.fulfill(status=200,content_type='text/html',body=HTML)
-   if r.request.url=='http://frameusb.test/first-layer.js':return r.fulfill(status=200,content_type='text/javascript',body=(WEB/'first-layer.js').read_bytes())
+   if r.request.url=='http://frameusb.test/':return r.fulfill(status=200,content_type='text/html; charset=utf-8',body=HTML)
+   if r.request.url=='http://frameusb.test/first-layer.js':return r.fulfill(status=200,content_type='text/javascript; charset=utf-8',body=(WEB/'first-layer.js').read_bytes())
    return r.fulfill(status=403,body='')
   p.route('**/*',route);p.goto('http://frameusb.test/');p.locator('#btUniversal').click()
   p.locator('#flMat').select_option('PLA');p.locator('#flConfirm').check();p.locator('#flGenerate').click()
@@ -35,7 +35,8 @@ def run():
   assert not p.evaluate("calls.some(x=>x.url.endsWith('/enviar'))")
   p.once('dialog',lambda d:d.accept());p.locator('#flUsbSend').click()
   p.locator('#flUsbStop').wait_for(state='visible')
-  assert 'OctoPrint reporta impressão' in p.locator('#flUsbStatus').inner_text()
+  p.locator('#flUsbStatus').filter(has_text='OctoPrint reporta impressão').wait_for()
+  assert '13%' in p.locator('#flUsbStatus').inner_text()
   assert p.locator('#flUsbProgress').get_attribute('value')=='13'
   assert p.evaluate("calls.every(x=>x.url.startsWith('/api/octoprint/'))")
   d=p.evaluate("calls.find(x=>x.url.endsWith('/enviar')).d")
