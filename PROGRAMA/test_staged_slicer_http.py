@@ -29,6 +29,10 @@ def test(engine):
             service.PORTA=srv.server_address[1];url=f"http://127.0.0.1:{service.PORTA}"
             thread=threading.Thread(target=srv.serve_forever,daemon=True);thread.start()
             try:
+                with urllib.request.urlopen(url+"/api/pesquisa/fatiadores",timeout=120) as resp:status=json.load(resp)
+                row_status=next(x for x in status["componentes_experimentais"] if x["motor"]==engine)
+                assert row_status["materializado"] and row_status["integridade_verificada"] and len(row_status["manifesto_sha256"])==64,row_status
+                assert not row_status["validacao_fisica"] and not row_status["permitir_envio"],row_status
                 q=urllib.request.Request(url+"/api/pesquisa/bancada",json.dumps({"pecas":[cube()],"altura_camada":.2}).encode(),{"Content-Type":"application/json","Origin":url})
                 with urllib.request.urlopen(q,timeout=240) as resp:r=json.load(resp)
                 assert not r["validacao_fisica"] and not r["automatico_envio"]
@@ -36,7 +40,7 @@ def test(engine):
                 assert row["candidato_estatico"] and row["experimental"] and row["perfis_locais"],row
                 assert not row["permitir_envio"] and not row["validacao_fisica"],row
                 assert Path(d,"DADOS","laboratorio-fatiadores",r["recibo"]["id"]+".json").is_file()
-                return {"engine":engine,"passed":True,"result":row,"recibo":r["recibo"],"negative_control_rejected":True,"physical_validation":False}
+                return {"engine":engine,"passed":True,"result":row,"status_component":row_status,"recibo":r["recibo"],"negative_control_rejected":True,"physical_validation":False}
             finally:srv.shutdown();thread.join(3)
 
 if __name__=="__main__":

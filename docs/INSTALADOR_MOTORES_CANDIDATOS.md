@@ -36,3 +36,7 @@ A Mesa3D não redistribui binários de Orca/Cura nem suas fontes pelo payload ne
 ## Evidência anterior ao setup
 
 CI Windows [52660661579](https://github.com/douglascorreacavasso/Mesa3D/actions/runs/52660661579): quatro motores reais, moldura 25 camadas, 0 alertas finais. CI [52661098335](https://github.com/douglascorreacavasso/Mesa3D/actions/runs/52661098335): materialização nativa Orca 567.240.548 B e Cura mínimo 42.660.271 B; CLI dos dois passou. CI [52661330093](https://github.com/douglascorreacavasso/Mesa3D/actions/runs/52661330093): endpoint real HTTP, cubo 10 camadas, ambos aprovados pelo preflight, arquivo inesperado rejeitado, recibo criado, sem envio. CI [52661556996](https://github.com/douglascorreacavasso/Mesa3D/actions/runs/52661556996): Orca reduzido 319.492.601 B, economia 247.747.947 B (43,7%), mesmas métricas de geometria da moldura e 0 alertas. Provas são offline/estáticas, não físicas. A evidência final do próprio setup no runner será registrada separadamente.
+
+## Indicação de estado na UI
+
+`GET /api/pesquisa/fatiadores` entrega `componentes_experimentais`: motor, arquivos_presentes, materializado, integridade_verificada, manifesto_sha256, arquivos_runtime, bytes_runtime e variante (quando íntegro). Hash e inventário completos são conferidos, não apenas a existência do diretório. O consumidor deve carregar de forma assíncrona quando abrir a bancada; não executar polling a cada quadro. Nunca exibir aptidão física nem ativar envio com base nessa resposta.

@@ -49,9 +49,30 @@ def assessment(preset, ref=None):
             "comparacao_nominal_possivel":not reasons,"validacao_fisica":False,"permitir_envio":False,
             "aviso":"Comparação documental; não prova firmware, extrusora, placa, calibração ou limites reais."}
 
+def status_componentes():
+    """Read-only integrity check of fixed internal candidates. No runtime launch or download."""
+    rows=[]
+    for engine in ("OrcaSlicer","CuraEngine"):
+        row={"motor":engine,"arquivos_presentes":False,"materializado":False,"integridade_verificada":False,
+             "manifesto_sha256":None,"arquivos_runtime":0,"bytes_runtime":0,"validacao_fisica":False,"permitir_envio":False}
+        try:
+            import staged_slicer_lab as staged
+            root=staged.component_root(engine)
+            row["arquivos_presentes"]=root.is_dir()
+            if root.is_dir():
+                m=staged.verify(root,engine)
+                notice=json.loads((root/"NOTICE.json").read_text(encoding="utf8"))
+                row.update(materializado=True,integridade_verificada=True,manifesto_sha256=hashlib.sha256((root/"manifest.json").read_bytes()).hexdigest(),
+                           arquivos_runtime=m["runtime_files"],bytes_runtime=m["runtime_bytes"],variante=notice.get("layout","candidato interno"),
+                           aviso="Integridade de arquivos confirmada; não é homologação física.")
+        except (ValueError,OSError,ImportError,KeyError,RuntimeError) as e:
+            row["erro"]=str(e)[:350]
+        rows.append(row)
+    return rows
+
 def fontes():
     c=catalog();r=reference()
-    return {"schema":c["schema"],"referencia":r,"fontes":c["fontes"],"artefatos":c["artefatos"],"presets":[{**p,"avaliacao":assessment(p,r)} for p in c["presets"]],
+    return {"schema":c["schema"],"referencia":r,"fontes":c["fontes"],"artefatos":c["artefatos"],"componentes_experimentais":status_componentes(),"presets":[{**p,"avaliacao":assessment(p,r)} for p in c["presets"]],
             "recomendações":["Não usar SK1/SP-5 Klipper em BlueR Marlin.","Não importar retração 8 mm do Cura BlueR genérico no direct drive.","Confirmar revisão de placa, drivers e firmware na máquina antes de qualquer ação física."]}
 
 def inspect_candidate(engine,text,provenance="declarado"):

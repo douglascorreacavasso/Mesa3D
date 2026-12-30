@@ -17,6 +17,16 @@ def cube():
     return {"posicoes":pack("f",[t for x,y,z in vertices for t in (x,z,-y)]),"indices":pack("I",[i for face in faces for i in face])}
 
 class Pesquisa(unittest.TestCase):
+    def test_status_verifica_componente_e_nao_aprova_fisico(self):
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td);(root/"manifest.json").write_text("{}");(root/"NOTICE.json").write_text('{"layout":"teste isolado"}')
+            with patch("staged_slicer_lab.component_root",return_value=root),patch("staged_slicer_lab.verify",return_value={"runtime_files":3,"runtime_bytes":10}):
+                a=L.fontes()["componentes_experimentais"]
+                self.assertTrue(all(x["materializado"] and x["integridade_verificada"] and len(x["manifesto_sha256"])==64 for x in a))
+                self.assertTrue(all(not x["validacao_fisica"] and not x["permitir_envio"] for x in a))
+            with patch("staged_slicer_lab.component_root",return_value=root),patch("staged_slicer_lab.verify",side_effect=ValueError("hash divergente")):
+                a=L.fontes()["componentes_experimentais"]
+                self.assertTrue(all(x["arquivos_presentes"] and not x["materializado"] and not x["integridade_verificada"] for x in a))
     def test_referencia(self):
         r=L.reference()
         self.assertEqual(r["mesa_mm"],[235,235,280]);self.assertEqual(r["retracao_mm"],1.5)
