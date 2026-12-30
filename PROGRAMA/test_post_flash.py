@@ -1,6 +1,6 @@
 import unittest,tempfile,json,re
 from pathlib import Path
-from post_flash import PostFlashSurvey,scale_check,READS
+from post_flash import PostFlashSurvey,scale_check,READS,is_calibration_frame_request,is_calibration_frame_gcode
 from primeira_camada import generate
 class Fake:
     def __init__(self):
@@ -75,6 +75,13 @@ class TestPostFlash(unittest.TestCase):
         self.survey();self.c.target=200
         with self.assertRaises(ValueError):self.s.generation_center(self.c,self.data())
         self.assertTrue(set(self.c.sent)<=set(READS))
+    def test_calibration_model_names_route_to_dedicated_gate(self):
+        for motor in ("prusa","scan3d","local","avancado"):
+            self.assertTrue(is_calibration_frame_request({"motor":motor,"pecas":[{"nome":"Moldura conectada.STL"}]}))
+        self.assertTrue(is_calibration_frame_request({"nome":"moldura20-mm.gcode","pecas":[]}))
+        self.assertFalse(is_calibration_frame_request({"nome":"moldura decorativa 200mm","pecas":[]}))
+        self.assertTrue(is_calibration_frame_gcode("; printing object moldura20.stl\nG28","generic.gcode"))
+        self.assertFalse(is_calibration_frame_gcode("; regular cube\nG28","cube.gcode"))
     def test_frame_and_mini_use_confirmed_center(self):
         self.survey();center=self.s.generation_center(self.c,self.data())
         for mode,size,n in [("moldura20",20,2),("economica20",20,2),("mini",5,3)]:

@@ -248,6 +248,8 @@ def verificar_envio(texto,d):
     if not s.get('conectado') or s.get('imprimindo') or (CON.trab and CON.trab.is_alive()): raise ValueError('Conecte uma impressora ociosa e aguarde o encerramento do envio anterior.')
     info=s.get('info',{})
     if info.get('porta')=='VIRTUAL': return
+    if post_flash.is_calibration_frame_gcode(texto," ".join(str(d.get(k) or "") for k in ("nome","arquivo","modelo"))):
+        raise ValueError("Moldura de calibração: somente candidato exportado pelo cartão dedicado pós-flash; envio USB genérico bloqueado.")
     if info.get('firmware')!='Marlin':
         raise ValueError(printer_setup.active_firmware_error(info))
     if d.get('perfil_cartesiano_confirmado') is not True:
@@ -305,6 +307,8 @@ def _arquivo_permitido(cam):
 
 # ---------------------------------------------------------------- fatiar (motor do SCAN3D)
 def fatiar(d):
+    if post_flash.is_calibration_frame_request(d):
+        raise ValueError("Modelo de calibração: use Testes universais > Moldura e o perfil pós-flash. Prusa/Orca/Cura ficam disponíveis para comparação offline sem exportação física desta moldura.")
     if d.get("motor") not in (None, "auto", "scan3d", "prusa", "local", "avancado"):
         raise ValueError("Motor de fatiamento desconhecido.")
     if d.get("motor") == "prusa":
@@ -500,7 +504,10 @@ def gravar_cartao(d):
     """Copia o G-code fatiado para a raiz do cartão (só quando a pessoa clica)."""
     import shutil
     cam = _arquivo_permitido(d["arquivo"])
-    if fatiador_local.MARKER in open(cam,encoding="utf-8",errors="replace").read():
+    card_text=open(cam,encoding="utf-8",errors="replace").read()
+    if post_flash.is_calibration_frame_gcode(card_text,str(d.get("nome") or "")+" "+os.path.basename(cam)):
+        raise ValueError("Moldura de calibração: gere e revise pelo cartão dedicado pós-flash; cópia SD genérica bloqueada.")
+    if fatiador_local.MARKER in card_text:
         raise ValueError("Trajetória experimental: exportação para cartão bloqueada.")
     unidade = str(d.get("unidade", ""))
     if unidade not in [c["unidade"] for c in cartoes()]:

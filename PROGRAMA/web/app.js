@@ -1502,6 +1502,11 @@ const EXTRAS = {
 
 function abrirGcode(texto, nome) {
   try {
+    const known=v=>/moldura20|molduraconectada|moldurateste|molduraeconomica|economica20|contorno20/.test(String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,''));
+    if(known(nome)||texto.slice(0,200000).split('\n').some(l=>l.trimStart().startsWith(';')&&known(l))){
+      texto=SIM_MARK+'\n'+texto;
+      aviso('Moldura importada: apenas inspeção. Gere novamente pelo cartão dedicado pós-flash.',true);
+    }
     S.apenasGcode = true;
     mostrarGcode(texto, { nome: nome.replace(/\.[^.]+$/, ''), arquivo: null });
     trocarAba('visualizar');

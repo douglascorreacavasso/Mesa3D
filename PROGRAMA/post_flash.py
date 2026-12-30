@@ -181,3 +181,26 @@ class PostFlashSurvey:
         if cx-12<low[0] or cx+12>high[0] or cy-12<low[1] or cy+12>high[1]:
             raise ValueError("Moldura não cabe nos limites lógicos M211.")
         return [cx,cy]
+
+
+def is_calibration_frame_request(data):
+    """Identify distributed calibration model names; ordinary custom frame designs remain separate.
+    The dedicated physical candidate route is the only approved path for these test models.
+    """
+    import unicodedata
+    def normalized(value):
+        text=unicodedata.normalize("NFKD",str(value or "")).encode("ascii","ignore").decode().lower()
+        return re.sub(r"[^a-z0-9]+","",text)
+    names=[data.get("nome","")]
+    pieces=data.get("pecas")
+    if isinstance(pieces,list):names.extend(p.get("nome","") for p in pieces if isinstance(p,dict))
+    return any(any(tag in normalized(n) for tag in ("moldura20","molduraconectada","moldurateste","molduraeconomica","economica20","contorno20")) for n in names)
+
+
+def is_calibration_frame_gcode(text,name=""):
+    if is_calibration_frame_request({"nome":name}):return True
+    if not isinstance(text,str):return False
+    # Detect known model labels in common slicer comments; not arbitrary geometry recognition.
+    for line in text[:200000].splitlines():
+        if line.lstrip().startswith(";") and is_calibration_frame_request({"nome":line}):return True
+    return False
