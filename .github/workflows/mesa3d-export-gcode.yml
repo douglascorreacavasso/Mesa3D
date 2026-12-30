@@ -1,0 +1,36 @@
+name: Mesa3D G-code export
+on:
+  pull_request:
+    paths:
+      - 'PROGRAMA/export_gcode.py'
+      - 'PROGRAMA/web/gcode-export.mjs'
+      - 'PROGRAMA/web/app.js'
+      - 'PROGRAMA/web/first-layer.js'
+      - 'PROGRAMA/servidor.py'
+      - 'tests/test_export_gcode*.py'
+      - 'tests/test_gcode_export.mjs'
+      - '.github/workflows/mesa3d-export-gcode.yml'
+  workflow_dispatch:
+jobs:
+  export-contract:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: PROGRAMA
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python tests/test_export_gcode.py -v
+      - run: node --test tests/test_gcode_export.mjs
+      - if: runner.os == 'Windows'
+        run: python -m pip install pywebview==6.2.1
+      - if: runner.os == 'Windows'
+        run: python tests/test_export_gcode_webview.py

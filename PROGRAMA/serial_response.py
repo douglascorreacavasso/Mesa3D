@@ -61,15 +61,23 @@ class Response:
         self.seen=False
         self.done=False
         self.failed=False
+        self.received=0
+        self.early_acks=0
+        self.thermal_ignored=0
+
+    def diagnostic(self):
+        return {"linhas_recebidas":self.received,"payload_correlato":self.seen,"ack_correlato":self.done and not self.failed,"acks_antes_payload":self.early_acks,"temperaturas_ignoradas":self.thermal_ignored}
 
     def feed(self,line):
         line=str(line).strip()
+        if line:self.received+=1
         if is_failure(line):
             self.lines.append(line)
             self.failed=True
             self.done=True
             return
         if self.command!="M105" and thermal(line):
+            self.thermal_ignored+=1
             return
         if not self.query:
             if is_ack(line) and not PLAIN_ACK.fullmatch(line):
@@ -91,6 +99,7 @@ class Response:
                 self.done=True
             return
         if is_ack(line):
+            if not self.seen:self.early_acks+=1
             if self.command != 'M105' and self.seen and PLAIN_ACK.fullmatch(line):
                 self.lines.append(line)
                 self.done=True

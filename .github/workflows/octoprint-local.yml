@@ -1,0 +1,52 @@
+name: Mesa3D - OctoPrint local e exclusividade COM
+on:
+  pull_request:
+    paths:
+      - 'PROGRAMA/octoprint_local.py'
+      - 'PROGRAMA/servidor.py'
+      - 'PROGRAMA/impressoras.py'
+      - 'PROGRAMA/serial_response.py'
+      - 'PROGRAMA/web/app.js'
+      - 'PROGRAMA/web/index.html'
+      - 'PROGRAMA/web/printer-discovery.mjs'
+      - 'PROGRAMA/web/octoprint-local.mjs'
+      - 'PROGRAMA/test_octoprint_local.py'
+      - 'DISTRIBUICAO/test_octoprint_browser.py'
+      - '.github/workflows/octoprint-local.yml'
+  workflow_dispatch:
+jobs:
+  synthetic:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy shapely
+      - run: python -m unittest test_octoprint_local test_serial_response test_firmware_identity test_printer_discovery test_frame_usb test_post_flash
+        working-directory: PROGRAMA
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node PROGRAMA/web/test-printer-discovery.mjs
+  browser:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright
+      - run: python -m playwright install chromium
+      - run: python DISTRIBUICAO/test_octoprint_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: octoprint-local-${{ matrix.os }}
+          path: docs/browser-results/octoprint-local/
