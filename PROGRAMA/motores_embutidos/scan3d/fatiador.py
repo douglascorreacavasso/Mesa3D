@@ -51,7 +51,7 @@ PADRAO = dict(altura_camada=0.2, primeira_camada=0.24, largura_linha=0.42, pared
               ajuste_z=0.0, fluxo=100, fluxo_primeira=100, purga_extra=0.0,
               # 07/12 tarde: preenchimento mais forte perto da parede (faixa em mm e densidade dela) e faixas de altura com
               # preenchimento próprio: [{"z_de": 0, "z_ate": 5, "preenchimento": 100, "padrao": "linhas"}, ...]
-              reforco_borda_mm=0.0, reforco_borda=0, faixas=None, otimizar_trajetos=False)
+              reforco_borda_mm=0.0, reforco_borda=0, faixas=None, fluxo_por_camada=None, otimizar_trajetos=False)
 # 06/12: a impressora do doug (achada em D:\PROGRAMAS\MY_AI\08_HARDWARE_MAQUINAS_E_INTEGRACOES\TwoTrees BLU-3 V2): números do perfil
 # do PrusaSlicer que já foi testado lá (0.20mm QUALITY + Generic PLA). Só números de máquina, nenhum código copiado.
 _BLU3 = dict(mesa=[235, 235, 280], altura_camada=0.2, primeira_camada=0.2, largura_linha=0.45, paredes=3, camadas_topo=5, camadas_base=4,
@@ -335,6 +335,18 @@ def preenchimento(regiao, padrao, densidade, k, z, largura):
     return _giroide(regiao, z, esp)
 
 
+def normalizar_fluxo_camadas(value):
+    if value is None:return []
+    if not isinstance(value,list) or len(value)>20:raise ValueError("Fluxo por camada: lista de até 20 faixas.")
+    result=[];prior=0
+    for item in sorted(value,key=lambda x:x.get("de",0) if isinstance(x,dict) and type(x.get("de")) is int else 0):
+        if not isinstance(item,dict) or set(item)!={"de","ate","fluxo"}:raise ValueError("Fluxo por camada: use de/ate/fluxo.")
+        lo,hi,f=item["de"],item["ate"],item["fluxo"]
+        if type(lo) is not int or type(hi) is not int or type(f) not in (int,float) or not (1<=lo<=hi<=CAMADAS_MAX) or not math.isfinite(f) or not 50<=f<=150 or lo<=prior:
+            raise ValueError("Fluxo por camada: faixas sem sobreposição, camadas 1..4000, fluxo 50..150%.")
+        prior=hi;result.append({"de":lo,"ate":hi,"fluxo":float(f)})
+    return result
+
 def fatiar(pecas, ajustes=None, ao_progredir=None):
     a = dict(PADRAO)
     perfil = str((ajustes or {}).get("perfil") or "")
@@ -344,6 +356,7 @@ def fatiar(pecas, ajustes=None, ao_progredir=None):
         a.update({k: v for k, v in PERFIS[perfil].items() if k in PADRAO})
     a.update({k: v for k, v in (ajustes or {}).items() if k in PADRAO})
     a["perfil"] = perfil
+    a["fluxo_por_camada"] = normalizar_fluxo_camadas(a.get("fluxo_por_camada"))
     if type(a["otimizar_trajetos"]) is not bool:
         raise ValueError("otimizar_trajetos: use booleano")
     if a["costura"] not in ("atras", "solta"):
@@ -503,6 +516,7 @@ def fatiar(pecas, ajustes=None, ao_progredir=None):
     if a["otimizar_trajetos"]:
         from .trajetos import optimize_layers
         camadas = optimize_layers(camadas, float(a["viagem_min_retracao"]))
+    if any(f["ate"]>len(camadas) for f in a["fluxo_por_camada"]):raise ValueError("Faixa de fluxo ultrapassa as camadas da peça.")
     gcode, est = _gcode(camadas, a)
     return dict(camadas=camadas, gcode=gcode, resumo=dict(camadas=n, altura_mm=round(alt, 2), tamanho_mm=[round(float(tam[0]), 1), round(float(tam[1]), 1)],
                                                          segundos_fatiando=round(time.time() - t0, 1), **est), ajustes=a)
@@ -551,6 +565,8 @@ def _gcode(camadas, a):
         secao = max(0.0, (w - hz) * hz) + math.pi * (hz / 2) ** 2     # fio achatado: retângulo + 2 meias-luas
         secao_ponte = float(a["fluxo_ponte"]) * math.pi * (float(a["bico"]) / 2) ** 2   # na ponte o fio pende redondo
         L.append(";LAYER:%d" % k)
+        layer_flow = next((f["fluxo"]/100.0 for f in a.get("fluxo_por_camada",[]) or [] if f["de"]<=k+1<=f["ate"]), flx1 if k==0 else flx)
+        if a.get("fluxo_por_camada"):L.append(";FLOW_MESA3D:%.3f" % (100*layer_flow))
         if ret and not retraido:                     # troca de camada com o bico retraído
             L.append("G1 E-%.3f F%d" % (ret, vret * 60))
             retraido = True
@@ -599,7 +615,7 @@ def _gcode(camadas, a):
                     lm = (la + lb) / 2
                     sec = max(0.0, (lm - hz) * hz) + math.pi * (hz / 2) ** 2 if lm >= hz else math.pi / 4 * lm * hz
                 la = lb
-                e = d * sec / area_fil * (flx1 if k == 0 else flx)
+                e = d * sec / area_fil * layer_flow
                 E_total += e
                 seg += d / v
                 if depositos is None:

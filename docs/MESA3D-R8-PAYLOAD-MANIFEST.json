@@ -1,0 +1,81 @@
+{
+  "base": "2bec39a39b1391565160316caacec89cfea8c1b0",
+  "scope": "candidate only, no install",
+  "entries": [
+    {
+      "path": "PROGRAMA/servidor.py",
+      "sha256": "87e0b2d9cc7eea719dd71dd6cefd7399d33e6eb29ab840b53e5bfa103f0ec097",
+      "bytes": 47542
+    },
+    {
+      "path": "PROGRAMA/web/index.html",
+      "sha256": "dc07ccf3af31d62f6a74de22b86582fb406b9d8b203e16d37bb946a123b71324",
+      "bytes": 42800
+    },
+    {
+      "path": "PROGRAMA/web/app.js",
+      "sha256": "0d5f4b5be260cdeecd9236014061b7982ebd31489326ccde9c11adc16a114af8",
+      "bytes": 242922
+    },
+    {
+      "path": "PROGRAMA/motores_embutidos/scan3d/fatiador.py",
+      "sha256": "1549597fb975e5f68ff0d470026859298fd984eb2c5f0a480481494d1d193cbd",
+      "bytes": 40469
+    },
+    {
+      "path": "PROGRAMA/octoprint_integrado.py",
+      "sha256": "23ad6918da1c3ad5d00decd7861b4104547e718b8f9288d988242ece7afe74f2",
+      "bytes": 28280
+    },
+    {
+      "path": "PROGRAMA/test_octoprint_r8.py",
+      "sha256": "1a2c928fd691bfa8cc76ecb10a360f7def01f85ef51358d4f0efaa6873e31088",
+      "bytes": 10207
+    },
+    {
+      "path": "PROGRAMA/web/octoprint-r8.js",
+      "sha256": "a0ab00af350df351667ea1cd1b5510fa7bbba4ff285eb3f12f493d17b4ada20b",
+      "bytes": 8670
+    },
+    {
+      "path": "PROGRAMA/web/octoprint-r8.css",
+      "sha256": "4bb064a66726c221d6fbe1e9d4d5f34d3715486ca287e0b6e6d7f5d9fab9fef7",
+      "bytes": 2310
+    },
+    {
+      "path": "PROGRAMA/motores_embutidos/octoprint_motriz/estado.json",
+      "sha256": "195af03e2af9355cc98e4175cfc03ba294946f354cd6cd589205ceb86186a11c",
+      "bytes": 3762
+    },
+    {
+      "path": "PROGRAMA/motores_embutidos/octoprint_motriz/estado.py",
+      "sha256": "c77a3392b65e3435efede3d1bf0f4330bf5f46d4c44977adca6e8a49183025a2",
+      "bytes": 1461
+    },
+    {
+      "path": "PROGRAMA/motores_embutidos/octoprint_motriz/manifest.json",
+      "sha256": "23c4558fd0eda5042671aa2f80338b0097c0d7d123f4e1ebd533c20b46dc5e2a",
+      "bytes": 1017
+    },
+    {
+      "path": "PROGRAMA/motores_embutidos/octoprint_motriz/progresso.json",
+      "sha256": "1551dfb9f72606fa185e0792c9297027ae619097895f1542de0b9a7af2c75175",
+      "bytes": 3337
+    },
+    {
+      "path": "PROGRAMA/motores_embutidos/octoprint_motriz/progresso.py",
+      "sha256": "a63b93cafe905445d85a3ab2de6e7c537ae740c1ea6cab490b38fecebf8d0c9d",
+      "bytes": 1104
+    },
+    {
+      "path": "PROGRAMA/motores_embutidos/octoprint_motriz/temperatura.json",
+      "sha256": "c526987c1e96a11c75faaea2ceca3aab9a178c372d0693ab0b0c98ac7b01ce91",
+      "bytes": 3043
+    },
+    {
+      "path": "PROGRAMA/motores_embutidos/octoprint_motriz/temperatura.py",
+      "sha256": "1d449ad1826f182859e5f0e75a1796ca60c624d2d4829fefb1480d83931a3589",
+      "bytes": 884
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "estado": {
+    "slug": "octoprint-estado-observado",
+    "version": "0.1.0",
+    "sha256": "c77a3392b65e3435efede3d1bf0f4330bf5f46d4c44977adca6e8a49183025a2",
+    "contract_sha256": "195af03e2af9355cc98e4175cfc03ba294946f354cd6cd589205ceb86186a11c",
+    "scope": "pure observational MOTRIZ motor, no machine authority"
+  },
+  "progresso": {
+    "slug": "octoprint-progresso-observado",
+    "version": "0.1.0",
+    "sha256": "a63b93cafe905445d85a3ab2de6e7c537ae740c1ea6cab490b38fecebf8d0c9d",
+    "contract_sha256": "1551dfb9f72606fa185e0792c9297027ae619097895f1542de0b9a7af2c75175",
+    "scope": "pure observational MOTRIZ motor, no machine authority"
+  },
+  "temperatura": {
+    "slug": "octoprint-serie-temperatura",
+    "version": "0.1.0",
+    "sha256": "1d449ad1826f182859e5f0e75a1796ca60c624d2d4829fefb1480d83931a3589",
+    "contract_sha256": "c526987c1e96a11c75faaea2ceca3aab9a178c372d0693ab0b0c98ac7b01ce91",
+    "scope": "pure observational MOTRIZ motor, no machine authority"
+  }
+}
