@@ -464,10 +464,12 @@ class Conexao:
         linhas = [l for l in linhas if l]
         job_id=self.journal.start(texto,nome,dict(self.info),len(linhas)) if self.journal and not isinstance(self.porta,Virtual) else None
         self.estado.update(imprimindo=True, pausado=False, linha=0, total=len(linhas), arquivo=nome, inicio=time.time(), camada=0, z=0.0, pausa_confirmada=False, erro_envio="", erro_diario="", checkpoint_confirmadas=0 if job_id else None)
-        self.trab = threading.Thread(target=self._enviar, args=(linhas,job_id), daemon=True)
+        dedicated=bool(teste and teste.get("moldura_pos_flash"))
+        args=(linhas,job_id,self.porta) if dedicated else (linhas,job_id)
+        self.trab = threading.Thread(target=self._enviar, args=args, daemon=True)
         self.trab.start()
 
-    def _enviar(self, linhas, job_id=None):
+    def _enviar(self, linhas, job_id=None, pinned_port=None):
         last_saved = 0
         last_attempt = time.monotonic()
         def checkpoint(n,status='sending'):
@@ -490,6 +492,9 @@ class Conexao:
                 self.estado["pausa_confirmada"] = True
                 time.sleep(0.2)
             self.estado["pausa_confirmada"] = False
+            if pinned_port is not None and self.porta is not pinned_port:
+                self.estado["erro_envio"]="Conexão da moldura mudou; transporte interrompido."
+                break
             if not self.estado["imprimindo"] or not self.porta:
                 break
             m = re.search(r"\bZ([\d.]+)", l)
@@ -499,7 +504,13 @@ class Conexao:
                     self.estado["camada"] += 1
                 self.estado["z"] = z
             try:
-                resposta = self.comando(l, 30)
+                if pinned_port is not None:
+                    # Do not issue the next command to a replacement port. Thermal waits can take several minutes.
+                    cmd=l.split()[0].upper()
+                    limit=300 if cmd in ("M109","M190") else 120 if cmd in ("G28","M400") else 30
+                    resposta=self.comando(l,limit,expected_port=pinned_port)
+                else:
+                    resposta = self.comando(l, 30)
                 if not SW.valid_ack(resposta):
                     raise RuntimeError("resposta sem confirmação válida; envio interrompido")
             except Exception as e:
@@ -510,6 +521,12 @@ class Conexao:
             if job_id and ((i+1)%25==0 or time.monotonic()-last_attempt>=5):checkpoint(i+1)
             if rapido:
                 time.sleep(0.004)
+        if pinned_port is not None and self.estado["erro_envio"]:
+            with self.trava:
+                if self.porta is pinned_port:
+                    self._cancelar_termico()
+                else:
+                    self.estado["cancelamento_termico"]={"confirmado":False,"detalhe":"Conexão mudou; confira aquecimento e segurança no painel físico."}
         checkpoint(self.estado['linha'],'sent' if self.estado['linha']==len(linhas) else 'interrupted')
         self.estado.update(imprimindo=False, pausado=False, pausa_confirmada=False)
         self._log("fim do envio (%d de %d linhas)" % (self.estado["linha"], self.estado["total"]))
@@ -518,9 +535,14 @@ class Conexao:
         self.estado["pausado"] = bool(sim)
         if not sim: self.estado["pausa_confirmada"] = False
 
-    def cancelar(self):
-        self.estado["imprimindo"] = False
+    def cancelar(self, *, expected_port=None):
+        if expected_port is None:
+            self.estado["imprimindo"] = False
+            with self.trava:self._cancelar_termico()
+            return
         with self.trava:
+            if self.porta is not expected_port:return
+            self.estado["imprimindo"] = False
             self._cancelar_termico()
 
     def _cancelar_termico(self):

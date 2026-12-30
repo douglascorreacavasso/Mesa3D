@@ -21,11 +21,42 @@
       <svg id="flPreview" viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="Vista superior da trajetória real" hidden style="max-width:100%;background:#102f45;border:1px solid #286478"><polyline id="flLine" fill="none" stroke="#26e5b5" stroke-width="4"/></svg>
       <p id="flResult" role="status" aria-live="polite"></p>
       <button id="flExport" disabled>Exportar G-code candidato</button>
-      <p class="nota">Não imprime, não abre COM e não identifica firmware. O envio físico continua sujeito ao adaptador homologado, à revisão manual e à segurança da máquina.</p></div>`;
+      <fieldset id="flUsbPanel" hidden><legend>Envio USB dedicado deste recibo</legend>
+      <p>Envio manual somente após verificações físicas. A impressão começa fria; aguarde bico e mesa ≤45 °C e alvos zerados. ACK não prova movimento.</p>
+      <label><input type="checkbox" id="flUsbFlow"> Vi filamento realmente saindo no teste de fluxo e confirmei material.</label>
+      <label><input type="checkbox" id="flUsbPlane"> Conferi plano/nivelamento, perfil cartesiano, home e folga física do cabeçote; área desobstruída.</label>
+      <label><input type="checkbox" id="flUsbStopConfirm"> Estou presente e com parada física acessível; entendo que pausa/stop do host não é parada de emergência.</label>
+      <div class="botoes"><button id="flUsbSend" disabled>Confirmar e iniciar USB</button><button id="flUsbStop" hidden>Solicitar parada do envio USB</button></div><progress id="flUsbProgress" hidden></progress><p id="flUsbStatus" role="status" aria-live="polite"></p></fieldset>
+      <p class="nota">Gerar/exportar não imprime nem abre COM. Envio USB é uma segunda ação explícita, vinculada a este recibo, à configuração física validada e ao adaptador Marlin reconhecido.</p></div>`;
   document.body.append(dialog);
   const q=id=>dialog.querySelector('#'+id);
-  let result=null, generation=0, calibration=null;
-  const invalidate=()=>{generation++; result=null;q('flExport').disabled=true;q('flPreview').setAttribute('hidden','');q('flResult').textContent='';q('flProgress').hidden=true;q('flGenerate').disabled=!!window.MESA_PREVIEW||calibration?.estado!=='validada';};
+  let result=null, generation=0, calibration=null, usbReceipt=null, activeUSB=null, usbTimer=null, usbBusy=false;
+  const usbApi=async(path,data)=>{const r=await fetch('/api/teste/primeira-camada/'+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const j=await r.json();if(!r.ok||j.erro)throw Error(j.erro||'Falha de comunicação.');return j;};
+  const canSend=()=>!usbBusy&&!activeUSB&&!!usbReceipt&&['flUsbFlow','flUsbPlane','flUsbStopConfirm'].every(id=>q(id).checked);
+  const updateUSB=()=>{q('flUsbSend').disabled=!canSend();};
+  const statusMessage=s=>{const active=['enviando','parada_solicitada','utilizado'].includes(s.estado);q('flUsbProgress').hidden=!active;
+    if(Number.isFinite(s.linhas_total)&&s.linhas_total>0){q('flUsbProgress').max=s.linhas_total;q('flUsbProgress').value=s.linhas_ack||0;}
+    q('flUsbStop').hidden=s.estado!=='enviando';
+    q('flUsbStatus').textContent=(s.estado==='enviando'?'Transmissão em andamento · '+(s.linhas_ack||0)+'/'+(s.linhas_total||0)+' ACK.':s.estado==='transmissao_concluida'?'Transmissão concluída (ACKs), resultado físico não comprovado.':s.estado==='parada_solicitada'?'Parada solicitada ao host; confirme no painel.':s.estado==='interrompida'||s.estado==='conexao_alterada'||s.estado==='sem_recibo'?'Envio interrompido/conexão alterada. Confira o painel físico.':s.aviso||'Recibo preparado.')+(s.erro?' Erro: '+s.erro:'');
+    if(!active&&activeUSB){activeUSB=null;clearInterval(usbTimer);usbTimer=null;q('flGenerate').disabled=calibration?.estado!=='validada'||!!window.MESA_PREVIEW;}
+    updateUSB();
+  };
+  async function pollUSB(){try{const s=await usbApi('status');if(dialog.open)statusMessage(s);}catch(e){if(dialog.open)q('flUsbStatus').textContent='Estado desconhecido; verifique o painel físico. '+e.message;}}
+  for(const id of ['flUsbFlow','flUsbPlane','flUsbStopConfirm'])q(id).onchange=updateUSB;
+  q('flUsbSend').onclick=async()=>{
+    if(!canSend()||!confirm('Confirma iniciar AGORA o envio USB deste recibo de moldura, com máquina ociosa, fria, nivelada, fluxo observado e parada física acessível?'))return;
+    usbBusy=true;updateUSB();q('flUsbStatus').textContent='Revalidando configuração e recibo antes do envio…';
+    const r=usbReceipt;
+    try{const s=await usbApi('enviar',{recibo_id:r.id,sha256:r.sha256,confirmado:true,fluxo_confirmado:q('flUsbFlow').checked,nivelamento_confirmado:q('flUsbPlane').checked,home_folga_confirmados:q('flUsbPlane').checked,perfil_cartesiano_confirmado:q('flUsbPlane').checked,parada_fisica_acessivel:q('flUsbStopConfirm').checked});
+      activeUSB=r;usbReceipt=null;q('flGenerate').disabled=true;statusMessage(s);if(activeUSB&&dialog.open)usbTimer=setInterval(pollUSB,1000);}
+    catch(e){q('flUsbStatus').textContent='Envio não confirmado: '+e.message+' Confira a máquina antes de repetir.';usbReceipt=null;}
+    finally{usbBusy=false;updateUSB();}
+  };
+  q('flUsbStop').onclick=async()=>{
+    if(!activeUSB||!confirm('Solicitar parada do envio? Se houver risco, use o controle físico imediatamente.'))return;
+    try{const r=activeUSB;const s=await usbApi('parar',{recibo_id:r.id,sha256:r.sha256,confirmado:true});statusMessage(s);}catch(e){q('flUsbStatus').textContent='Parada não confirmada: '+e.message+' Verifique o painel físico.';}
+  };
+  const invalidate=()=>{generation++; result=null;usbReceipt=null;if(!activeUSB){q('flUsbPanel').hidden=true;}updateUSB();q('flExport').disabled=true;q('flPreview').setAttribute('hidden','');q('flResult').textContent='';q('flProgress').hidden=true;q('flGenerate').disabled=!!window.MESA_PREVIEW||calibration?.estado!=='validada'||!!activeUSB;};
   q('firstLayerForm').addEventListener('input',invalidate);
   const applyMode=()=>{
     const mini=q('flMode').value==='mini';
@@ -36,7 +67,7 @@
   q('flMode').addEventListener('change',()=>{applyMode();invalidate();});
   q('flClose').onclick=()=>dialog.close();
   dialog.addEventListener('cancel',e=>{e.preventDefault();dialog.close();});
-  dialog.addEventListener('close',()=>{invalidate();document.getElementById('btUniversal')?.focus();});
+  dialog.addEventListener('close',()=>{clearInterval(usbTimer);usbTimer=null;invalidate();document.getElementById('btUniversal')?.focus();});
   q('flCalibrate').onclick=()=>{dialog.close();window.MesaPostFlashOpen?.();};
   q('flFlowReview').onclick=()=>{dialog.close();window.MesaPrinterReview?.();};
   const onOpen=()=>{
@@ -48,16 +79,17 @@
     if(window.MESA_PREVIEW)q('flResult').textContent='Use a instalação Mesa3D local para gerar e validar o G-code.';
     q('flBody').scrollTop=0;
     dialog.showModal();q('flClose').focus();
+    if(activeUSB){q('flUsbPanel').hidden=false;pollUSB();usbTimer=setInterval(pollUSB,1000);}
     q('flCalibration').textContent='Diagnóstico válido e centro físico associado são obrigatórios.';
     if(!window.MESA_PREVIEW)fetch('/api/pos-flash/status').then(r=>r.json()).then(s=>{
       if(!dialog.open)return;
-      calibration=s;q('flGenerate').disabled=s.estado!=='validada';
+      calibration=s;q('flGenerate').disabled=s.estado!=='validada'||!!activeUSB;
       q('flCalibration').textContent=s.estado==='validada'?'Centro lógico confirmado: '+s.centro_logico_mm.join(', ')+' mm · medidas físicas registradas separadamente.':'Conclua as medidas físicas pós-flash antes de exportar.';
     }).catch(()=>{q('flCalibration').textContent='Não foi possível verificar o centro. Geração bloqueada.';});
   };
   q('firstLayerForm').onsubmit=async event=>{
     event.preventDefault();
-    if(window.MESA_PREVIEW||calibration?.estado!=='validada'||!event.target.reportValidity())return;
+    if(window.MESA_PREVIEW||activeUSB||calibration?.estado!=='validada'||!event.target.reportValidity())return;
     invalidate();const thisGeneration=++generation;
     q('flGenerate').disabled=true;q('flProgress').hidden=false;q('flResult').textContent='Fatiando contorno e conferindo comandos…';
     try {
@@ -66,7 +98,10 @@
       const res=await fetch('/api/teste/primeira-camada',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
       const r=await res.json();if(!res.ok||r.erro||!r.preflight?.aprovado_estatico||r.resumo?.camadas!==body.camadas)throw Error(r.erro||'Trajetória rejeitada.');
       if(thisGeneration!==generation||!dialog.open)return;
-      result=r;const paths=r.trajetorias_xy_mm||[r.contorno_xy_mm];const p=paths.flat();
+      result=r;usbReceipt=r.recibo_usb||null;q('flUsbPanel').hidden=!usbReceipt;
+      for(const id of ['flUsbFlow','flUsbPlane','flUsbStopConfirm'])q(id).checked=false;
+      q('flUsbStatus').textContent='Recibo preparado. Nenhuma transmissão iniciada.';updateUSB();
+      const paths=r.trajetorias_xy_mm||[r.contorno_xy_mm];const p=paths.flat();
       const xs=p.map(x=>x[0]),ys=p.map(x=>x[1]);const minX=Math.min(...xs),minY=Math.min(...ys);
       const scale=180/r.lado_mm,inset=20+r.largura_linha_mm*scale/2;
       q('flPreview').replaceChildren();

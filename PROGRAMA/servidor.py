@@ -39,6 +39,7 @@ import firmware_library
 import firmware_catalog
 import bed_calibration
 import post_flash
+import frame_usb
 import recovery_lab
 import recovery_archive
 import virtual_planner
@@ -76,6 +77,7 @@ CON.journal = printer_setup.PrintJournal(os.path.join(DADOS, "print_recovery.sql
 MACHINE_LOCK = threading.RLock()
 BED_CALIBRATION = bed_calibration.BedCalibration(os.path.join(DADOS, 'calibracao_mesa'))
 POST_FLASH = post_flash.PostFlashSurvey(os.path.join(DADOS, 'perfil_pos_flash'))
+FRAME_USB = frame_usb.FrameUSB(POST_FLASH)
 ROBIN_QUALIFICATION = robin_qualification.Qualification(IMP.ler_m115)
 ROBIN_FAMILY_XY = robin_family_xy.RobinFamilyXY(IMP.ler_m115)
 FIRMWARE_LIBRARY = firmware_library.FirmwareLibrary(SAIDA, IMP.ler_m115, SW.valid_ack, VERSAO)
@@ -670,8 +672,19 @@ POST["/api/encerrar"] = encerrar
 def primeira_camada_confirmada(d):
     with MACHINE_LOCK:
         center=POST_FLASH.generation_center(CON,d)
-        return primeira_camada.generate({**d,"centro_confirmado_mm":center,"area_confirmada_mm":POST_FLASH.public()["area_logica_mm"]})
-POST.update({"/api/teste/primeira-camada":primeira_camada_confirmada})
+        result=primeira_camada.generate({**d,"centro_confirmado_mm":center,"area_confirmada_mm":POST_FLASH.public()["area_logica_mm"]})
+        result["recibo_usb"]=FRAME_USB.register(CON,d,result)
+        return result
+def moldura_usb_enviar(d):
+    with MACHINE_LOCK,CON.trava:
+        return FRAME_USB.dispatch(CON,d)
+def moldura_usb_parar(d):
+    with MACHINE_LOCK:
+        return FRAME_USB.stop(CON,d)
+GET["/api/teste/primeira-camada/status"]=lambda d:FRAME_USB.status(CON)
+POST.update({"/api/teste/primeira-camada":primeira_camada_confirmada,
+             "/api/teste/primeira-camada/enviar":moldura_usb_enviar,
+             "/api/teste/primeira-camada/parar":moldura_usb_parar})
 POST.update({"/api/teste/labirinto-gcode":lambda d:calibracao_labirinto.generate(d.get("ajustes") or {},SAIDA),"/api/gcode/preflight":lambda d: gcode_preflight.audit(d.get("gcode", ""), tuple(map(float,d.get("mesa",[235,235,280])))),"/api/teste/iniciar":teste_iniciar,"/api/teste/diagnosticar":teste_diagnosticar})
 GET["/api/prusa/status"] = lambda d: prusa_local.engine_info()
 # Pesquisa exclusivamente offline: sem ações na conexão, não retorna G-code de envio.
