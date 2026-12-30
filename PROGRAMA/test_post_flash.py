@@ -1,4 +1,5 @@
-import unittest
+import unittest,tempfile,json
+from pathlib import Path
 from post_flash import PostFlashSurvey,scale_check,READS
 from primeira_camada import generate
 class Fake:
@@ -41,6 +42,12 @@ class TestPostFlash(unittest.TestCase):
     def test_wrong_scale_blocks_export_estimate_only(self):
         r=self.survey(360,160);self.assertEqual(r["estado"],"divergente");self.assertEqual(r["eixos"]["X"]["passos_estimativa_apenas"],80)
         with self.assertRaises(ValueError):self.s.generation_center(self.c,self.data())
+    def test_persist_observations_not_profile(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.s=PostFlashSurvey(d);r=self.survey()
+            saved=json.loads((Path(d)/r["arquivo_observacao"]).read_text(encoding="utf8"))
+            self.assertFalse(saved["perfil_alterado"]);self.assertEqual(saved["centro_logico_mm"],[100.,95.])
+            self.assertEqual(PostFlashSurvey(d).public()["estado"],"sem_sessao")
     def test_port_or_settings_change_invalidates(self):
         self.survey();self.c.step=80
         with self.assertRaises(ValueError):self.s.generation_center(self.c,self.data())

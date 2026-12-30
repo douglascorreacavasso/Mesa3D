@@ -1,5 +1,6 @@
 """Post-flash survey: read-only serial queries and operator measurements; never motion or writes."""
-import copy, math, re, time, uuid
+import copy, math, re, time, uuid, json, os, tempfile
+from pathlib import Path
 from printer_setup import reported_xyz
 from serial_win import valid_ack
 from serial_response import parse_soft_endstops
@@ -50,7 +51,20 @@ def scale_check(measured,logical,steps):
             "passos_atual":steps,"passos_estimativa_apenas":round(steps/ratio,4),
             "coerente":abs(physical-commanded)<=max(.5,commanded*.02)}
 class PostFlashSurvey:
-    def __init__(self):self.s=None;self.port=None
+    def __init__(self,directory=None):
+        self.s=None;self.port=None;self.directory=Path(directory) if directory else None
+    def persist(self):
+        if self.directory is None:return
+        self.directory.mkdir(parents=True,exist_ok=True)
+        path=self.directory/(self.s["id"]+".json")
+        tmp=None
+        try:
+            with tempfile.NamedTemporaryFile("w",encoding="utf-8",dir=self.directory,prefix=".pos-flash-",suffix=".tmp",delete=False) as f:
+                tmp=Path(f.name);json.dump(self.s,f,ensure_ascii=False,indent=2,allow_nan=False);f.flush();os.fsync(f.fileno())
+            os.replace(tmp,path);self.s["arquivo_observacao"]=path.name
+        finally:
+            if tmp is not None and tmp.exists():tmp.unlink()
+
     def public(self):return copy.deepcopy(self.s) if self.s else {"estado":"sem_sessao"}
     def bind(self,conn):
         info=idle(conn)
@@ -115,7 +129,12 @@ class PostFlashSurvey:
                      centro_coerente=center_ok,estado="validada" if center_ok and all(x["coerente"] for x in axes.values()) else "divergente",
                      comprovacao_mecanica="medidas e posição observadas pelo operador; não calibração certificada",
                      perfil_alterado=False,validado_unix=time.time())
-            s["rev"]+=1;return self.public()
+            s["rev"]+=1
+            try:self.persist()
+            except Exception:
+                s["estado"]="erro_armazenamento"
+                raise
+            return self.public()
         raise ValueError("Ação desconhecida.")
     def generation_center(self,conn,data):
         self.bind(conn);s=self.s
