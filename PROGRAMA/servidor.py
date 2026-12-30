@@ -32,6 +32,7 @@ import primeira_camada
 import calibracao_labirinto
 import printer_setup
 import printer_discovery
+import bed_calibration
 import recovery_lab
 import recovery_archive
 import virtual_planner
@@ -67,6 +68,7 @@ KNOW = Knowledge(DADOS)
 CON = IMP.Conexao()
 CON.journal = printer_setup.PrintJournal(os.path.join(DADOS, "print_recovery.sqlite"))
 MACHINE_LOCK = threading.RLock()
+BED_CALIBRATION = bed_calibration.BedCalibration(os.path.join(DADOS, 'calibracao_mesa'))
 PROBE_LOCK = threading.Lock()
 RECOVERY_LAB_LOCK = threading.Lock()
 ACHADAS = {"serial": [], "rede": [], "portas_sistema": [], "procurando": False, "quando": ""}
@@ -623,6 +625,12 @@ def desconectar_seguro(d):
 
 POST['/api/desconectar']=desconectar_seguro
 POST['/api/assistente/acao']=assistente_acao
+
+def calibracao_mesa_acao(d):
+    with MACHINE_LOCK:
+        return BED_CALIBRATION.action(CON,d)
+
+POST['/api/calibracao/acao']=calibracao_mesa_acao
 def recuperacao_identidade(report):
     checkpoint=report.get('checkpoint')
     current=dict(CON.info)

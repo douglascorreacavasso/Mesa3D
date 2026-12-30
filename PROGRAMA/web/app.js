@@ -21,6 +21,7 @@ import {connectorFrame,extremePlane,suggestConnectorFaces} from './connector-pla
 import {validAssembly,classifyLink,assemblyReport,assemblyManual,assemblyStepState,resolveAssemblyStepMotion,makeLinkTrajectory,transformLinkTrajectory,planAssemblySequence,planGroupJoin,protectJoinFace} from './assembly-core.mjs';
 
 import {mountDetection, requestInventory} from './printer-discovery.mjs';
+import {openBedCalibration} from './bed-calibration.mjs';
 
 const SIM_MARK = "; MESA3D_SIMULACAO_NAO_IMPRIMIR";
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1612,30 +1613,14 @@ async function retomar() {
 
 // ---------------------------------------------------------------- nivelar a mesa (BLU-3 tem nivelamento manual)
 function nivelar() {
-  const [X, Y] = MESA, k = 30, pts = [[k, k, 'frente esquerda'], [X - k, k, 'frente direita'], [X - k, Y - k, 'fundo direita'], [k, Y - k, 'fundo esquerda'], [X / 2, Y / 2, 'centro']];
-  const c = janela('Nivelar a mesa (BLU-3 V2 i3)', `<p>A sua BLU-3 não tem sensor: o nivelamento é pelos 4 botões embaixo da mesa. É o que resolve “começa alto e não sai filamento”.</p>
-    <p><b>Jeito 1, pelo cartão:</b> gera um arquivo que esquenta, faz o home e para o bico em cada canto e no centro (2 voltas, 20 s em cada ponto). Em cada parada passe uma folha de papel e gire o botão até o papel raspar de leve. No fim ele imprime 5 quadradinhos de uma camada para conferir.</p>
-    <div class="botoes"><button class="principal" id="nvArq">Gerar arquivo de nivelamento</button></div>
-    <p><b>Jeito 2, pela USB</b> (impressora conectada em “Impressora pela USB”): você manda o bico para cada ponto e ajusta com calma.</p>
-    <div class="botoes"><button data-g="M104 S${S.aj.temp_bico || 205}\nM140 S${S.aj.temp_mesa || 60}">Esquentar (bico e mesa)</button><button data-g="G28">Home (G28)</button>${pts.map(p => `<button data-g="G90\nG1 Z5 F600\nG1 X${p[0].toFixed(0)} Y${p[1].toFixed(0)} F3000\nG1 Z0 F300">${p[2]}</button>`).join('')}</div>
-    <div class="botoes"><button data-g="G91\nG1 Z0.1 F300\nG90">Z +0,1</button><button data-g="G91\nG1 Z-0.1 F300\nG90">Z −0,1</button><button data-g="G91\nG1 Z0.02 F300\nG90">Z +0,02</button><button data-g="G91\nG1 Z-0.02 F300\nG90">Z −0,02</button><button data-g="M114">Onde está? (M114)</button><button data-g="G1 Z10 F600\nM84">Subir e soltar motores</button></div>
-    <div class="log" id="nvLog"></div>`);
-  c.querySelector('#nvArq').onclick = async () => {
-    try {
-      const r = await api('/api/nivelamento', { mesa: MESA, temp_bico: S.aj.temp_bico_primeira || S.aj.temp_bico, temp_mesa: S.aj.temp_mesa });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.texto_gcode], { type: 'text/plain' })); a.download = 'nivelamento_BLU3.gcode'; a.click();
-      S.nivelArquivo = r.gcode;
-      c.querySelector('#nvLog').textContent = 'Arquivo gerado: ' + r.gcode + '\n(e uma cópia em Downloads). Grave no cartão e imprima pela tela da impressora.';
-    } catch (e) { aviso(e.message, true); }
-  };
-  c.querySelectorAll('[data-g]').forEach(b => (b.onclick = async () => {
-    const log = c.querySelector('#nvLog');
-    for (const linha of b.dataset.g.split('\n')) {
-      try { const r = await api('/api/comando', { linha, espera: linha.startsWith('G28') ? 60 : 8 }); log.textContent += `>> ${linha}\n${(r.resposta || []).join('\n')}\n`; }
-      catch (e) { log.textContent += `>> ${linha}\n   (não foi: ${e.message})\n`; break; }
-      log.scrollTop = log.scrollHeight;
-    }
-  }));
+  return openBedCalibration({janela,api,mesa:MESA.slice(),preview:!!window.MESA_PREVIEW,openConnection:painelImpressora,
+    legacyExport:async()=>{
+      const r=await api('/api/nivelamento',{mesa:MESA,temp_bico:S.aj.temp_bico_primeira||S.aj.temp_bico,temp_mesa:S.aj.temp_mesa});
+      const a=document.createElement('a');const url=URL.createObjectURL(new Blob([r.texto_gcode],{type:'text/plain'}));
+      a.href=url;a.download='nivelamento_BLU3.gcode';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      S.nivelArquivo=r.gcode;
+      return 'Arquivo legado gerado para revisão: '+r.gcode+'. Nenhuma execução automática.';
+    }});
 }
 
 // Biblioteca universal: geometrias STL reais distribuídas junto do site e do instalador.
@@ -1689,7 +1674,7 @@ mountDetection({root:$('#detectorImpressora'),request:requestInventory,openPanel
 let vigiaImp = null;
 async function painelImpressora(preferredPort = '') {
   const c = janela('Impressora pela USB', `<div class="botoes"><button id="ipProcurar" title="Consulta somente a porta selecionada após autorização">Identificar firmware da porta</button><select id="ipPorta"></select><select id="ipBaud"><option>115200</option><option>250000</option></select><button class="principal" id="ipConectar">Conectar</button><button id="ipDesconectar">Desconectar</button></div>
-    <p id="ipEstado" class="nota">—</p><progress id="ipScanProgress" aria-label="Progresso da comunicação" hidden></progress><p id="ipScanPhase" role="status" aria-live="polite"></p><h4>Primeira conexão — assistente guiado</h4><p id="ipDetected" role="status"></p><p>1. Ligue a impressora, conecte o USB e selecione a porta detectada. A porta COM é uma evidência, não identificação do firmware. Se necessário, autorize a identificação somente da porta escolhida; abrir COM pode reiniciar a placa. A conexão não é automática: confirme o equipamento correto e o perfil.</p><p id="ipDims"></p><label><input type="checkbox" id="ipProfile"> Confirmei dimensões físicas, origem e modelo Marlin cartesiano.</label><p>2. Identifique firmware, posição e temperatura. Com mesa vazia, faça homing pelo painel da máquina e eleve o bico pelo painel até pelo menos 5 mm.</p><button id="ipIdentify">Consultar firmware e sensores</button><label><input type="checkbox" id="ipHomed"> Homing concluído, bico elevado, área livre.</label><div class="botoes"><button data-axis="X">Testar X (2 mm)</button><button data-axis="Y">Testar Y (2 mm)</button><button data-axis="Z">Elevar Z (2 mm)</button></div><p>3. Verifique o movimento. Pré-aqueça pelo painel da impressora conforme o filamento, mantenha o bico livre e o material inserido.</p><label><input type="checkbox" id="ipFree"> Bico livre, filamento inserido e temperatura adequada.</label><button id="ipExtrude">Testar 2 mm de alimentação</button><p>O filamento saiu?</p><button id="ipFlowYes">Sim</button> <button id="ipFlowNo">Não</button><p id="ipGuide" class="nota" role="status"></p><button id="ipTests">Abrir testes iniciais</button> <button id="ipRecovery">Avaliar recuperação de impressão</button>
+    <p id="ipEstado" class="nota">—</p><progress id="ipScanProgress" aria-label="Progresso da comunicação" hidden></progress><p id="ipScanPhase" role="status" aria-live="polite"></p><h4>Primeira conexão — assistente guiado</h4><p id="ipDetected" role="status"></p><p>1. Ligue a impressora, conecte o USB e selecione a porta detectada. A porta COM é uma evidência, não identificação do firmware. Se necessário, autorize a identificação somente da porta escolhida; abrir COM pode reiniciar a placa. A conexão não é automática: confirme o equipamento correto e o perfil.</p><p id="ipDims"></p><label><input type="checkbox" id="ipProfile"> Confirmei dimensões físicas, origem e modelo Marlin cartesiano.</label><p>2. Identifique firmware, posição e temperatura. Com mesa vazia, faça homing pelo painel da máquina e eleve o bico pelo painel até pelo menos 5 mm.</p><button id="ipIdentify">Consultar firmware e sensores</button><label><input type="checkbox" id="ipHomed"> Homing concluído, bico elevado, área livre.</label><div class="botoes"><button data-axis="X">Testar X (2 mm)</button><button data-axis="Y">Testar Y (2 mm)</button><button data-axis="Z">Elevar Z (2 mm)</button></div><p>3. Verifique o movimento. Pré-aqueça pelo painel da impressora conforme o filamento, mantenha o bico livre e o material inserido.</p><label><input type="checkbox" id="ipFree"> Bico livre, filamento inserido e temperatura adequada.</label><button id="ipExtrude">Testar 2 mm de alimentação</button><p>O filamento saiu?</p><button id="ipFlowYes">Sim</button> <button id="ipFlowNo">Não</button><p id="ipGuide" class="nota" role="status"></p><button id="ipTests">Abrir testes iniciais</button> <button id="ipCalibrarMesa">Calibrar mesa · 4 cantos</button> <button id="ipRecovery">Avaliar recuperação de impressão</button>
     <div class="botoes"><button class="principal" id="ipImprimir">Imprimir o G-code fatiado</button><button id="ipPausar">Pausar / continuar</button><button id="ipCancelar">Cancelar</button><button class="perigo" id="ipEmerg">PARADA DE EMERGÊNCIA</button></div>
     <div class="botoes"><input id="ipCmd" placeholder="comando G-code (ex.: M105)" style="flex:1"><button id="ipEnviarCmd">Enviar</button></div>
     <div class="log" id="ipLog"></div>
@@ -1760,7 +1745,7 @@ async function painelImpressora(preferredPort = '') {
   el('ipExtrude').onclick=()=>{flowTested=false;if(el('ipFree').checked&&confirm('Confirma bico livre, material compatível e teste supervisionado de 2 mm de alimentação?'))setup('extrusao',{bico_livre:true});};
   el('ipFlowYes').onclick=()=>{el('ipGuide').textContent=flowTested?'Fluxo observado pelo operador. Desligue o aquecimento pelo painel se não for imprimir. Abra os testes iniciais ou prepare o seu arquivo.':'Execute primeiro o teste de alimentação.';};
   el('ipFlowNo').onclick=()=>{el('ipGuide').textContent='Não repita automaticamente. Verifique rolo, alimentação, posição do filamento, engrenagem e obstrução. Desligue o aquecimento se não estiver trabalhando; siga o manual do fabricante.';};
-  el('ipTests').onclick=()=>{fecharJanela();abrirTestesUniversais();};el('ipRecovery').onclick=()=>{fecharJanela();retomar();};
+  el('ipTests').onclick=()=>{fecharJanela();abrirTestesUniversais();};el('ipCalibrarMesa').onclick=()=>{fecharJanela();nivelar();};el('ipRecovery').onclick=()=>{fecharJanela();retomar();};
   c.querySelector('#ipDesconectar').onclick = faz(() => api('/api/desconectar', {}));
   c.querySelector('#ipPausar').onclick = faz(async () => { const s = await api('/api/situacao'); await api('/api/pausar', { sim: !s.pausado }); });
   c.querySelector('#ipCancelar').onclick = faz(() => api('/api/cancelar', {}));

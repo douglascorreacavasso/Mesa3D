@@ -1,0 +1,52 @@
+name: Mesa 3D - calibração guiada de quatro cantos
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'PROGRAMA/bed_calibration.py'
+      - 'PROGRAMA/test_bed_calibration.py'
+      - 'PROGRAMA/web/bed-calibration.mjs'
+      - 'PROGRAMA/web/app.js'
+      - 'PROGRAMA/servidor.py'
+      - 'DISTRIBUICAO/test_bed_calibration_ui.py'
+      - '.github/workflows/bed-calibration.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'PROGRAMA/bed_calibration.py'
+      - 'PROGRAMA/test_bed_calibration.py'
+      - 'PROGRAMA/web/bed-calibration.mjs'
+      - 'PROGRAMA/web/app.js'
+      - 'PROGRAMA/servidor.py'
+      - 'DISTRIBUICAO/test_bed_calibration_ui.py'
+      - '.github/workflows/bed-calibration.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Transporte simulado (não usa USB)
+        working-directory: PROGRAMA
+        run: python -m unittest -v test_bed_calibration
+      - name: Sintaxe do módulo de interface
+        run: node --check PROGRAMA/web/bed-calibration.mjs
+      - run: python -m pip install playwright
+      - if: runner.os == 'Linux'
+        run: python -m playwright install --with-deps chromium
+      - if: runner.os == 'Windows'
+        run: python -m playwright install chromium
+      - name: Interface Chromium com API fictícia (não usa USB)
+        run: python DISTRIBUICAO/test_bed_calibration_ui.py
