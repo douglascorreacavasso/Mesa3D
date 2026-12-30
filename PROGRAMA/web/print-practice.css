@@ -16,3 +16,20 @@ body.practice-compact #barraTopo :is([data-acao="instMais"],[data-acao="instMeno
 #selectionToolbar button{padding:5px 9px;width:auto;min-width:0;font-size:12px}#selectionCount{font-size:11px;color:var(--texto2);padding:0 4px}
 #mesaSelectionRect{position:fixed;z-index:8000;pointer-events:none;border:1px dashed #38ff9c;background:#38ff9c22}
 #mesaSelectionRect[hidden]{display:none!important}#tela3d:focus{outline:none}
+
+/* R6 contextual editing. Yellow silhouette is drawn separately from actual geometry. */
+#selectionToolbar{flex-wrap:wrap;justify-content:center;max-width:min(880px,92%);white-space:normal}
+#selectionToolbar[hidden],#selectionToolbar [hidden]{display:none!important}
+#selectionActions{display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:center}
+#selectionActions button{color:#ffde51;border:1px solid #a88e36;background:#302d1c;font-weight:600}
+#selectionActions button:hover{background:#514619}
+#selectionActions button:disabled{opacity:.45}
+#selectionCount{color:#f5d955;font-weight:600}
+.mesa-context-ready{outline:1px solid #f7d94e!important;box-shadow:0 0 7px #ffda5848!important}
+.mesa-context-muted{opacity:.48}
+#mesaSelectionRect{border-color:#ffe34e;background:#ffe34e22}
+@media(max-width:900px){#selectionToolbar{top:58px;max-width:80%}#selectionToolbar button{font-size:11px;padding:4px 6px}}
+#selectionToolbar{width:max-content;max-width:calc(100% - 112px);padding:5px 7px;gap:7px}
+#selectionToolbar button{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:auto;min-width:max-content;height:32px;padding:0 9px;white-space:nowrap}
+#selectionCount{flex:0 0 auto;white-space:nowrap}#selectionActions{flex:0 1 auto}
+@media(max-width:760px){#selectionToolbar{max-width:calc(100% - 90px)}#selectionToolbar button{height:29px;padding:0 6px}}
