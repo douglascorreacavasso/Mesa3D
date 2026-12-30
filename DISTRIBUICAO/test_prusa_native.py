@@ -1,9 +1,11 @@
 """Actual external PrusaSlicer test; no mock, no connected machine."""
-import base64,struct,tempfile,sys,json
+import base64,struct,tempfile,sys,json,argparse
 from pathlib import Path
-R=Path(__file__).resolve().parents[1];sys.path.insert(0,str(R/'PROGRAMA'))
-from prusa_local import executable,slice_model
-assert executable(),'PrusaSlicer must be installed for this test'
+R=Path(__file__).resolve().parents[1]
+parser=argparse.ArgumentParser();parser.add_argument("--program-root",type=Path,default=R/"PROGRAMA");parser.add_argument("--require-embedded",action="store_true");args=parser.parse_args();sys.path.insert(0,str(args.program_root))
+from prusa_local import executable,slice_model,engine_info
+assert executable(),'PrusaSlicer indisponível'
+if args.require_embedded: assert engine_info()['embutido'] and Path(executable()).is_relative_to(args.program_root/'motores_embutidos'),engine_info()
 # Read the distributed labyrinth STL and convert to the frontend's transport convention.
 b=(R/'PROGRAMA/web/testes-universais/labirinto.stl').read_bytes();n=struct.unpack_from('<I',b,80)[0];assert len(b)==84+50*n
 pos=[];ix=[]

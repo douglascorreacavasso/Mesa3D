@@ -5,6 +5,39 @@ VERSION = '3.3B'
 URL = 'http://127.0.0.1:8862/'
 BASE = Path(__file__).resolve().parent
 
+def unattended(args):
+    return any(flag in args for flag in ('--check', '--no-ui', '--smoke-native'))
+
+def windows_gui_python(executable, exists=lambda p:p.is_file()):
+    # Prefer the GUI-subsystem venv redirector, not a console python.exe with hidden flags.
+    path = Path(executable).with_name('pythonw.exe')
+    if not exists(path):
+        raise RuntimeError('pythonw.exe ausente; repare a instalação do Mesa 3D')
+    return str(path)
+
+def ensure_windowless_streams(data):
+    if sys.stdout is None or sys.stderr is None:
+        log = (data/'mesa3d-launcher.log').open('a', encoding='utf-8', buffering=1)
+        if sys.stdout is None: sys.stdout = log
+        if sys.stderr is None: sys.stderr = log
+
+def smoke_native(data):
+    import ctypes
+    if ctypes.windll.kernel32.GetConsoleWindow():
+        raise RuntimeError('O lançador Mesa 3D ainda abriu um console')
+    receipt = data/'mesa3d-native-smoke.json'
+    receipt.unlink(missing_ok=True)
+    os.environ['MESA3D_NATIVE_SMOKE_RECEIPT'] = str(receipt)
+    with (data/'mesa3d-native-smoke.log').open('w', encoding='utf8') as log:
+        result = subprocess.run([windows_gui_python(sys.executable), '-X', 'utf8', str(BASE/'desktop_windows.py'), '--smoke-native'],
+                                stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                                creationflags=subprocess.CREATE_NO_WINDOW, timeout=70)
+    if result.returncode != 0:
+        raise RuntimeError('Teste nativo isolado falhou. Consulte mesa3d-native-smoke.log.')
+    if not receipt.is_file() or json.loads(receipt.read_text(encoding='utf8')).get('native_smoke') != 'PASS':
+        raise RuntimeError('Recibo do teste nativo ausente ou inválido.')
+    return result.returncode
+
 def classify(state, occupied):
     if isinstance(state, dict) and 'scan3d' in state and isinstance(state.get('versao'), str):
         return 'ready' if state['versao'] == VERSION else 'old'
@@ -42,7 +75,7 @@ def data_dir():
     if sys.platform == 'darwin': return Path.home()/'Library/Application Support/Mesa3D'
     return Path(os.environ.get('XDG_DATA_HOME', Path.home()/'.local/share'))/'Mesa3D'
 
-REQUIRED=('servidor.py','web/index.html','web/app.js','web/estilo.css','perfis.py','desktop_windows.py')
+REQUIRED=('servidor.py','web/index.html','web/app.js','web/estilo.css','perfis.py','desktop_windows.py','native_chrome.py')
 def validate_install(version, exists, import_core, profiles):
     if version < (3,10): raise RuntimeError('Python 3.10 ou superior necessario')
     missing=[name for name in REQUIRED if not exists(name)]
@@ -59,14 +92,19 @@ def preflight():
     validate_install(sys.version_info, lambda name:(BASE/name).is_file(),core,profiles)
 
 def main():
-    parser=argparse.ArgumentParser(); parser.add_argument('--check',action='store_true');parser.add_argument('--browser',action='store_true');parser.add_argument('--no-ui',action='store_true');args=parser.parse_args()
+    parser=argparse.ArgumentParser(); parser.add_argument('--check',action='store_true');parser.add_argument('--browser',action='store_true');parser.add_argument('--no-ui',action='store_true');parser.add_argument('--smoke-native',action='store_true');args=parser.parse_args()
     data=data_dir();data.mkdir(parents=True,exist_ok=True);os.environ['MESA3D_DATA']=str(data);os.environ['IMP3D_PORTA']='8862'
+    if sys.platform=='win32': ensure_windowless_streams(data)
+    if args.smoke_native:
+        if sys.platform!='win32': raise RuntimeError('Teste nativo disponível somente no Windows')
+        return smoke_native(data)
     preflight()
     if args.check: print('Preflight OK');return
     def spawn():
         with (data/'mesa3d-servidor.log').open('ab') as log:
-            kwargs={'creationflags':subprocess.CREATE_NO_WINDOW|subprocess.DETACHED_PROCESS} if sys.platform=='win32' else {'start_new_session':True}
-            return subprocess.Popen([sys.executable,'-X','utf8',str(BASE/'servidor.py')],cwd=BASE,stdout=log,stderr=log,stdin=subprocess.DEVNULL,**kwargs)
+            kwargs={'creationflags':subprocess.DETACHED_PROCESS|subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform=='win32' else {'start_new_session':True}
+            interpreter=windows_gui_python(sys.executable) if sys.platform=='win32' else sys.executable
+            return subprocess.Popen([interpreter,'-X','utf8',str(BASE/'servidor.py')],cwd=BASE,stdout=log,stderr=log,stdin=subprocess.DEVNULL,**kwargs)
     print(ensure_server(probe,spawn,time.sleep),flush=True)
     if args.no_ui:return
     if sys.platform=='win32':
@@ -103,7 +141,7 @@ def open_windows_ui(explicit, data):
         def native():
             with (data/'mesa3d-desktop.log').open('ab') as log:
                 try:
-                    return subprocess.run([sys.executable,'-X','utf8',str(BASE/'desktop_windows.py')],stdout=log,stderr=log,creationflags=subprocess.CREATE_NO_WINDOW).returncode==0
+                    return subprocess.run([windows_gui_python(sys.executable),'-X','utf8',str(BASE/'desktop_windows.py')],stdin=subprocess.DEVNULL,stdout=log,stderr=log,creationflags=subprocess.CREATE_NO_WINDOW).returncode==0
                 except OSError as e:
                     print('Falha na janela nativa:',e,file=sys.stderr);return False
         def consent():
@@ -130,7 +168,7 @@ if __name__=='__main__':
             d=data_dir();d.mkdir(parents=True,exist_ok=True)
             with (d/'mesa3d-inicializacao.log').open('a',encoding='utf8') as f: traceback.print_exc(file=f)
         except OSError:pass
-        if sys.platform=='win32':
+        if sys.platform=='win32' and not unattended(sys.argv[1:]):
             import ctypes
             ctypes.windll.user32.MessageBoxW(0,str(e)+'\nLog: '+str(data_dir()/'mesa3d-inicializacao.log'),'Mesa 3D',16)
         sys.exit(1)

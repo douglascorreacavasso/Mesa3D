@@ -1,3 +1,8 @@
-# Windows x64, Python 3.13. Optional desktop and advanced geometry.
+# Windows x64 Python 3.11+; native desktop and embedded slicer/photo dependencies.
 pywebview==6.2.1
+proxy-tools==0.1.0
 shapely==2.1.2
+numpy==2.4.3
+scipy==1.17.1
+opencv-python-headless==4.13.0.92
+scikit-image==0.26.0

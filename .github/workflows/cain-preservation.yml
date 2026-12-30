@@ -1,0 +1,57 @@
+name: Mesa3D - preservar CAIN consultivo
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'PROGRAMA/web/cain-mesa*'
+      - 'PROGRAMA/web/app.js'
+      - 'PROGRAMA/web/index.html'
+      - 'PROGRAMA/web/assembly-core.mjs'
+      - 'PROGRAMA/web/connector-collision.mjs'
+      - 'PROGRAMA/web/connectors-core.mjs'
+      - 'scripts/test-cain-neural-abstract.mjs'
+      - 'DISTRIBUICAO/test_cain_mesa_browser.py'
+      - '.github/workflows/cain-preservation.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'PROGRAMA/web/cain-mesa*'
+      - 'PROGRAMA/web/app.js'
+      - 'PROGRAMA/web/index.html'
+      - 'PROGRAMA/web/assembly-core.mjs'
+      - 'PROGRAMA/web/connector-collision.mjs'
+      - 'PROGRAMA/web/connectors-core.mjs'
+      - 'scripts/test-cain-neural-abstract.mjs'
+      - 'DISTRIBUICAO/test_cain_mesa_browser.py'
+      - '.github/workflows/cain-preservation.yml'
+permissions:
+  contents: read
+jobs:
+  assembly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Montagem virtual e regressões nativas
+        working-directory: PROGRAMA/web
+        run: node --test cain-mesa-assembly.test.mjs assembly-core.test.mjs connector-collision.test.mjs connector-preview.test.mjs
+      - name: Receptor neural frio e DFS preservado
+        run: node scripts/test-cain-neural-abstract.mjs mesa3d-cain-neural-proof.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mesa3d-cain-neural-proof
+          path: mesa3d-cain-neural-proof.json
+  browser-isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python DISTRIBUICAO/test_cain_mesa_browser.py

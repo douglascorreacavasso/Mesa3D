@@ -2,7 +2,7 @@
 """IMPRESSORA 3D (Mesa 3D) — programa de verdade das telas desenhadas em TELAS_V2. Claude, 02/12/2026 (infraestrutura).
 
 Abre com INICIAR_IMPRESSORA_3D.bat. Porta 8862 (só nesta máquina, 127.0.0.1).
-O motor de fatiar e o Foto → 3D são os do SCAN3D (E:\\Projetos\\SCAN3D\\PROGRAMA), chamados direto daqui: um programa só, uma porta só.
+O motor de fatiar e Foto → 3D são módulos próprios SCAN3D incorporados ao processo Mesa3D.
 O que se aprende vai para E:\\NERAEL_GEP\\impressora3d.gep.sqlite (contrato GEP V1).
 """
 import base64
@@ -26,9 +26,15 @@ import teste_guiado
 import fatiador_local
 import fatiador_avancado
 import prusa_local
+import embedded_scan
 import gcode_preflight
+import primeira_camada
 import calibracao_labirinto
 import printer_setup
+import printer_discovery
+import robin_qualification
+import robin_family_xy
+import bed_calibration
 import recovery_lab
 import recovery_archive
 import virtual_planner
@@ -43,14 +49,14 @@ BIBLIOTECA_IMPORTADA = os.path.realpath(os.path.join(AQUI, "..", "PARA_IMPRESSOR
 USERDATA = os.environ.get("MESA3D_DATA", AQUI)
 SAIDA = os.path.join(USERDATA, "SAIDA")
 DADOS = os.path.join(USERDATA, "DADOS")
-SCAN3D = os.environ.get("IMP3D_SCAN3D", r"E:\PROJETOS\SCAN3D\PROGRAMA")
+SCAN3D = os.path.join(AQUI, "motores_embutidos")
 GEP_ARQ = os.environ.get("IMP3D_GEP", os.path.join(USERDATA, "DADOS", "impressora3d.gep.sqlite"))
 GEP_SCAN = os.environ.get("IMP3D_GEP_SCAN", os.path.join(USERDATA, "DADOS", "scan3d.gep.sqlite"))
 FORJA_GEP = os.environ.get("IMP3D_FORJA_GEP", os.path.join(AQUI, "integracoes", "gep"))
 PORTA = int(os.environ.get("IMP3D_PORTA", "8862"))
 VERSAO = "3.3B"   # 07/12: tela nova no jeito do PrusaSlicer 2.9.5, especializada na BLU-3 V2 i3
 PECAS_TESTE = os.environ.get("IMP3D_PECAS_TESTE", os.path.join(AQUI, "PECAS_TESTE"))
-PRUSA_CLI = os.environ.get("IMP3D_PRUSA", r"C:\Program Files\Prusa3D\PrusaSlicer\prusa-slicer-console.exe")
+# Executável PrusaSlicer resolvido no adaptador interno.
 ULTIMO = {}   # última peça fatiada (para Conferir G-code e Comparar com o PrusaSlicer)
 TIPOS = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json",
          ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".stl": "model/stl", ".gcode": "text/plain; charset=utf-8",
@@ -64,6 +70,9 @@ KNOW = Knowledge(DADOS)
 CON = IMP.Conexao()
 CON.journal = printer_setup.PrintJournal(os.path.join(DADOS, "print_recovery.sqlite"))
 MACHINE_LOCK = threading.RLock()
+BED_CALIBRATION = bed_calibration.BedCalibration(os.path.join(DADOS, 'calibracao_mesa'))
+ROBIN_QUALIFICATION = robin_qualification.Qualification(IMP.ler_m115)
+ROBIN_FAMILY_XY = robin_family_xy.RobinFamilyXY(IMP.ler_m115)
 PROBE_LOCK = threading.Lock()
 RECOVERY_LAB_LOCK = threading.Lock()
 ACHADAS = {"serial": [], "rede": [], "portas_sistema": [], "procurando": False, "quando": ""}
@@ -134,26 +143,14 @@ def grafo(_d=None):
 
 
 # ---------------------------------------------------------------- impressoras
-def _vigia_portas(sondar=False):
-    """Inventário passivo a cada 4 s. Sondagem ativa só quando autorizada por configuração ou botão."""
-    vistas = set()
+def _vigia_portas():
+    """Inventário passivo a cada 4 s. O startup nunca abre COM nem sonda firmware."""
     while True:
         try:
             atuais = SW.listar_portas()
             ACHADAS["portas_sistema"] = atuais
             nomes = {p["porta"] for p in atuais}
-            for p in atuais:
-                ocupada = CON.info.get("porta") == p["porta"]
-                if sondar and p["porta"] not in vistas and not ocupada:
-                    with MACHINE_LOCK, PROBE_LOCK:
-                        if CON.situacao().get('imprimindo') or CON.info.get('porta') == p['porta']: continue
-                        r = IMP.sondar_porta(p)
-                    ACHADAS["serial"] = [x for x in ACHADAS["serial"] if x["porta"] != p["porta"]] + [r]
-                    if r.get("firmware") and "radar" not in r["firmware"]:
-                        aprender("impressora_achada", "%s %s na %s" % (r["firmware"], r.get("modelo", ""), p["porta"]),
-                                 [("impressora:" + (r.get("modelo") or r["firmware"]), "impressora %s" % (r.get("modelo") or r["firmware"]), "objeto", "impressoras")])
             ACHADAS["serial"] = [x for x in ACHADAS["serial"] if x["porta"] in nomes]
-            vistas = nomes
             ACHADAS["quando"] = time.strftime("%H:%M:%S")
         except Exception:
             traceback.print_exc()
@@ -162,17 +159,24 @@ def _vigia_portas(sondar=False):
 
 def procurar(d):
     with MACHINE_LOCK, PROBE_LOCK:
-        if CON.situacao().get('imprimindo'): raise ValueError('Não sonde portas durante impressão.')
+        if CON.situacao().get("imprimindo") or (CON.trab and CON.trab.is_alive()):
+            raise ValueError("Não sonde portas durante impressão.")
+        if d.get("rede"):
+            raise ValueError("A descoberta de rede requer a central de frota dedicada.")
         return _procurar(d)
 
+
 def _procurar(d):
+    atuais = SW.listar_portas()
+    target = printer_discovery.select_serial_target(d, atuais, connected=CON.info.get("porta"))
     ACHADAS["procurando"] = True
     try:
-        atuais=SW.listar_portas()
-        ACHADAS["portas_sistema"]=atuais
-        ACHADAS["serial"] = [IMP.sondar_porta(p) for p in atuais if CON.info.get("porta") != p["porta"]]
-        if d.get("rede"):
-            ACHADAS["rede"] = IMP.procurar_rede()
+        ACHADAS["portas_sistema"] = atuais
+        # Only the explicitly authorized target. Opening COM may reset its controller.
+        result = IMP.sondar_porta(target)
+        names = {p["porta"] for p in atuais}
+        ACHADAS["serial"] = [p for p in ACHADAS["serial"]
+                              if p["porta"] in names and p["porta"] != target["porta"]] + [result]
         ACHADAS["quando"] = time.strftime("%H:%M:%S")
     finally:
         ACHADAS["procurando"] = False
@@ -187,7 +191,10 @@ def conectar(d):
     with MACHINE_LOCK, PROBE_LOCK:
         if CON.situacao().get('imprimindo') or (CON.trab and CON.trab.is_alive()): raise ValueError('Aguarde o encerramento do envio anterior.')
         mesa=printer_setup.checked_dimensions(d.get('mesa') or (220,220,250))
-        info = CON.conectar(d.get('porta','VIRTUAL'), d.get('baud',115200), mesa)
+        porta = d.get("porta", "VIRTUAL")
+        if porta != "VIRTUAL":
+            porta = printer_discovery.select_serial_target(d, SW.listar_portas(), connected=CON.info.get("porta"))["porta"]
+        info = CON.conectar(porta, d.get('baud',115200), mesa)
         info['mesa_configurada']=list(mesa)
         if info.get('porta') != 'VIRTUAL':
             evidence = next((p for p in SW.listar_portas() if p.get('porta') == info.get('porta')), {})
@@ -203,6 +210,8 @@ def comando(d):
 
 def _comando(d):
     linha = str(d.get("linha", "")).strip()
+    if not printer_setup.manual_command_allowed(CON.info, linha):
+        raise ValueError(printer_setup.active_firmware_error(CON.info))
     if linha.upper().startswith(("M502", "M997", "M500")) and not d.get("confirmado"):
         raise ValueError("%s mexe na memória/firmware da impressora: confirme antes" % linha.split()[0])
     return dict(resposta=CON.comando(linha, float(d.get("espera", 4))))
@@ -232,7 +241,9 @@ def verificar_envio(texto,d):
     if not s.get('conectado') or s.get('imprimindo') or (CON.trab and CON.trab.is_alive()): raise ValueError('Conecte uma impressora ociosa e aguarde o encerramento do envio anterior.')
     info=s.get('info',{})
     if info.get('porta')=='VIRTUAL': return
-    if info.get('firmware')!='Marlin' or d.get('perfil_cartesiano_confirmado') is not True:
+    if info.get('firmware')!='Marlin':
+        raise ValueError(printer_setup.active_firmware_error(info))
+    if d.get('perfil_cartesiano_confirmado') is not True:
         raise ValueError('Envio físico USB exige perfil Marlin cartesiano confirmado; outros firmwares precisam de adaptador homologado.')
     mesa=printer_setup.checked_dimensions(info.get('mesa_configurada'))
     if tuple(printer_setup.checked_dimensions(d.get('mesa'))) != mesa: raise ValueError('Mesa do projeto difere da conexão. Reconecte com dimensões reais.')
@@ -279,7 +290,7 @@ def teste_diagnosticar(d):
 
 def _arquivo_permitido(cam):
     cam = os.path.abspath(cam)
-    for base in (SAIDA, SIMU, os.path.join(SCAN3D, "..", "PARA_IMPRESSORA")):
+    for base in (SAIDA, SIMU, BIBLIOTECA_IMPORTADA):
         if cam.startswith(os.path.abspath(base) + os.sep):
             return cam
     raise ValueError("só arquivos das pastas SAIDA e SIMULACAO do programa")
@@ -287,30 +298,35 @@ def _arquivo_permitido(cam):
 
 # ---------------------------------------------------------------- fatiar (motor do SCAN3D)
 def fatiar(d):
+    if d.get("motor") not in (None, "auto", "scan3d", "prusa", "local", "avancado"):
+        raise ValueError("Motor de fatiamento desconhecido.")
     if d.get("motor") == "prusa":
         with TRAVA_PESADA:
             return prusa_local.slice_model(d.get("pecas") or [], d.get("ajustes") or {}, SAIDA)
-    if d.get("motor") in ("local", "avancado") or not os.path.isfile(os.path.join(SCAN3D,"scan3d","fatiador.py")):
+    if d.get("motor") in ("local", "avancado"):
         with TRAVA_PESADA:
             motor = fatiador_avancado if d.get("motor") == "avancado" else fatiador_local
             r=motor.fatiar(d.get("pecas") or [],d.get("ajustes") or {})
         return dict(resumo=r["resumo"],ajustes=r["ajustes"],previa=None,previa_cortada=False,gcode=None,texto_gcode=r["gcode"],experimental=True,avisos=r["avisos"])
-    if SCAN3D not in sys.path:
-        sys.path.insert(0, SCAN3D)
-    from scan3d import fatiador as FT
+    FT = embedded_scan.slicer()
     with TRAVA_PESADA:
         r = FT.fatiar(d.get("pecas") or [], d.get("ajustes") or {})
+    preflight = gcode_preflight.audit(r["gcode"], r["ajustes"]["mesa"])
+    if not preflight["aprovado_estatico"]:
+        raise ValueError("G-code SCAN3D não passou na pré-checagem: " + str(preflight["alertas"][:3]))
     nome = "".join(c for c in (d.get("nome") or "peca") if c.isalnum() or c in "-_")[:40] or "peca"
     gc = os.path.join(SAIDA, time.strftime("%Y%m%d_%H%M%S_") + nome + ".gcode")
     if not d.get("aula"):
-        open(gc, "w", encoding="utf-8").write(r["gcode"])
+        with open(gc, "w", encoding="utf-8") as out:
+            out.write(r["gcode"])
         a = r["ajustes"]
         aprender("fatiar", "%s: %s camadas, %s g, %s%% %s, %s paredes" % (nome, r["resumo"]["camadas"], r["resumo"]["gramas"], a["preenchimento"], a["padrao"], a["paredes"]),
                  [("peca:" + nome, "peça " + nome, "objeto", "pecas"), ("padrao:" + a["padrao"], "preenchimento " + a["padrao"], "conceito", "ajustes"),
                   ("dens:%d" % (int(a["preenchimento"]) // 10 * 10), "densidade perto de %d%%" % (int(a["preenchimento"]) // 10 * 10), "variavel", "ajustes")], gc)
     prev, cortada = (None, False) if d.get("sem_previa") else FT.previa(r["camadas"])
     return dict(resumo=r["resumo"], ajustes=r["ajustes"], previa=prev, previa_cortada=cortada, gcode=None if d.get("aula") else gc,
-                texto_gcode=r["gcode"] if len(r["gcode"]) < 40_000_000 else "")
+                texto_gcode=r["gcode"] if len(r["gcode"]) < 40_000_000 else "", preflight=preflight, motor="SCAN3D integrado", experimental=False,
+                avisos=["G-code candidato: revisão de parâmetros e homologação física obrigatórias."])
 
 
 def _fatiar_guardando(d):
@@ -338,9 +354,7 @@ def pecas_teste(_d=None):
 def _stl_temp(pecas, ajustes):
     """Peças do visor (Y para cima, já na posição da mesa) -> STL binário (Z para cima) para o PrusaSlicer."""
     import struct
-    if SCAN3D not in sys.path:
-        sys.path.insert(0, SCAN3D)
-    from scan3d import fatiador as FT
+    FT = embedded_scan.slicer()
     import numpy as np
     V, F = FT._tri_de_visor(pecas)
     P = np.stack([V[:, 0], -V[:, 2], V[:, 1]], 1)
@@ -361,28 +375,15 @@ def comparar_prusa(d):
     números lado a lado com o nosso: filamento, tempo e o quanto o contorno e a casca batem com a peça (teste de inversão)."""
     if not ULTIMO.get("pecas"):
         raise ValueError("fatie uma peça primeiro")
-    if not os.path.isfile(PRUSA_CLI):
-        raise ValueError("PrusaSlicer não achado em " + PRUSA_CLI)
-    import subprocess
-    sys.path.insert(0, os.path.join(SCAN3D, "testes"))
-    import teste_inversao_gcode as TI
-    l = PF.listar()
-    imp, pr, fil = d.get("impressora") or l["padrao"]["impressora"], d.get("impressao") or l["padrao"]["impressao"], d.get("filamento") or l["padrao"]["filamento"]
-    plano = TI.perfil_prusa_plano(PF.PACOTE, imp, pr, fil)
-    ini = os.path.join(SAIDA, "_perfil_prusa_plano.ini")
-    with open(ini, "w", encoding="utf-8") as fh:
-        for k, v in plano.items():
-            fh.write("%s = %s\n" % (k, v))
-    stl, centro = _stl_temp(ULTIMO["pecas"], ULTIMO["ajustes"])
-    out = os.path.join(SAIDA, time.strftime("%Y%m%d_%H%M%S_") + "PrusaSlicer_" + "".join(c for c in ULTIMO["nome"] if c.isalnum())[:30] + ".gcode")
+    if not ULTIMO.get("gcode"):
+        raise ValueError("Fatie primeiro com G-code revisável, não uma prévia.")
+    TI = embedded_scan.inversion()
     with TRAVA_PESADA:
         t0 = time.time()
-        r = subprocess.run([PRUSA_CLI, "--export-gcode", "--load", ini, "--center", "%.3f,%.3f" % centro, "-o", out, stl],
-                           capture_output=True, text=True, timeout=600)
+        r = prusa_local.slice_model(ULTIMO["pecas"], ULTIMO["ajustes"], SAIDA)
         seg = time.time() - t0
-    if r.returncode != 0 or not os.path.isfile(out):
-        raise ValueError("o PrusaSlicer não fatiou: " + (r.stderr or r.stdout)[-400:])
-    res = {"prusaslicer": dict(TI.resumo_gcode(out), segundos=round(seg, 1), gcode=out), "nosso": dict(TI.resumo_gcode(ULTIMO["gcode"]), **ULTIMO.get("resumo", {}))}
+    out = r["gcode"]
+    res = {"prusaslicer": dict(TI.resumo_gcode(out), segundos=round(seg,1), gcode=out), "nosso": dict(TI.resumo_gcode(ULTIMO["gcode"]), **ULTIMO.get("resumo", {}))}
     aprender("comparar_prusa", "%s: nosso %s m x PrusaSlicer %s m" % (ULTIMO["nome"], res["nosso"].get("filamento_m"), res["prusaslicer"].get("filamento_m")))
     return res
 
@@ -392,11 +393,8 @@ def conferir(d):
     compara com o corte da peça: contorno, casca coberta, plástico fora e pontes apoiadas, camada por camada."""
     if not ULTIMO.get("gcode"):
         raise ValueError("fatie uma peça primeiro")
-    sys.path.insert(0, os.path.join(SCAN3D, "testes"))
-    import teste_inversao_gcode as TI
-    if SCAN3D not in sys.path:
-        sys.path.insert(0, SCAN3D)
-    from scan3d import fatiador as FT
+    TI = embedded_scan.inversion()
+    FT = embedded_scan.slicer()
     import numpy as np
     with TRAVA_PESADA:
         V, F = FT._tri_de_visor(ULTIMO["pecas"])
@@ -525,19 +523,16 @@ def salvar(d):
 
 
 def foto3d(d):
-    """Foto → 3D com o motor do SCAN3D (silhueta da foto vira volume). Mesma conta da aba do SCAN3D."""
-    S3 = sys.modules.get("scan3d_servidor")
-    if S3 is None:            # o servidor do SCAN3D carregado pelo caminho (só funções, não abre porta)
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("scan3d_servidor", os.path.join(SCAN3D, "app", "servidor.py"))
-        S3 = importlib.util.module_from_spec(spec)
-        sys.modules["scan3d_servidor"] = S3
-        spec.loader.exec_module(S3)
+    """Reconstrói fotos em processo; arquivos servidos pela mesma instância Mesa3D."""
     with TRAVA_PESADA:
-        r = S3.foto(d)
+        r = embedded_scan.photo(d, SAIDA)
     aprender("foto3d", "foto virou 3D, confiança do recorte %.2f" % r.get("confianca_recorte", 0))
-    r["arquivos"] = {k: "http://127.0.0.1:8841" + v for k, v in (r.get("arquivos") or {}).items()}
     return r
+
+
+def video3d(d):
+    with TRAVA_PESADA:
+        return embedded_scan.video(d,SAIDA)
 
 
 def foto_exemplos(_d=None):
@@ -590,7 +585,7 @@ def recentes(_d=None):
 
 
 def estado(_d=None):
-    return dict(versao=VERSAO, scan3d=os.path.isfile(os.path.join(SCAN3D, "scan3d", "fatiador.py")), saida=SAIDA, simulacao=SIMU, gep=GEP_ARQ)
+    return dict(versao=VERSAO, **embedded_scan.status(), prusa=prusa_local.engine_info(), saida=SAIDA, simulacao=SIMU, gep=GEP_ARQ)
 
 
 GET = {"/api/perfis": perfis, "/api/cartoes": cartoes, "/api/pecas_teste": pecas_teste, "/api/estado": estado, "/api/impressoras": impressoras, "/api/situacao": lambda d: CON.situacao(), "/api/grafo": grafo,
@@ -598,11 +593,36 @@ GET = {"/api/perfis": perfis, "/api/cartoes": cartoes, "/api/pecas_teste": pecas
 POST = {"/api/procurar": procurar, "/api/conectar": conectar, "/api/desconectar": lambda d: (CON.desconectar(), {"ok": True})[1],
         "/api/comando": comando, "/api/imprimir": imprimir, "/api/pausar": lambda d: (CON.pausar(d.get("sim", True)), CON.situacao())[1],
         "/api/cancelar": lambda d: (CON.cancelar(), CON.situacao())[1], "/api/emergencia": lambda d: (CON.emergencia(), CON.situacao())[1],
-        "/api/fatiar": _fatiar_guardando, "/api/salvar": salvar, "/api/foto3d": foto3d, "/api/ajustes_perfil": ajustes_perfil,
+        "/api/fatiar": _fatiar_guardando, "/api/salvar": salvar, "/api/video3d": video3d, "/api/foto3d": foto3d, "/api/ajustes_perfil": ajustes_perfil,
         "/api/comparar_prusa": comparar_prusa, "/api/conferir": conferir, "/api/nivelamento": nivelamento, "/api/abrir_3mf": abrir_3mf, "/api/gravar_cartao": gravar_cartao,
         "/api/aprender": lambda d: (aprender(d.get("tipo", "uso"), d.get("texto", ""), [tuple(n) for n in d.get("nos", [])]), {"ok": True})[1]}
 
 
+GET["/api/deteccao/pnp"] = printer_discovery.deep_inventory
+def robin_status(d):
+    with MACHINE_LOCK:
+        return ROBIN_QUALIFICATION.status(CON)
+def robin_action(d):
+    with MACHINE_LOCK:
+        return ROBIN_QUALIFICATION.action(CON,d)
+GET["/api/qualificacao/robin"] = robin_status
+POST["/api/qualificacao/robin"] = robin_action
+def robin_cold_status(d):
+    with MACHINE_LOCK:
+        return ROBIN_FAMILY_XY.status(CON)
+def robin_cold_action(d):
+    with MACHINE_LOCK, CON.trava:
+        if d.get("acao")=="diagnosticar":
+            return ROBIN_FAMILY_XY.diagnostic(CON,d)
+        if d.get("acao")=="preparar":
+            return ROBIN_FAMILY_XY.prepare(CON,d)
+        if d.get("acao")=="executar":
+            return ROBIN_FAMILY_XY.run(CON,d)
+        if d.get("acao")=="observar":
+            return ROBIN_FAMILY_XY.observe(CON,d)
+        raise ValueError("Ação de qualificação fria desconhecida.")
+GET["/api/qualificacao/robin/frio"] = robin_cold_status
+POST["/api/qualificacao/robin/frio"] = robin_cold_action
 GET.update({"/api/gerencia":MANAGER.info,"/api/sessao":MANAGER.session,"/api/sessao/anterior":MANAGER.previous})
 POST.update({"/api/sessao":MANAGER.save,"/api/plugins/registrar":MANAGER.plugin})
 GET.update({"/api/autosave":CONT.auto,"/api/autosave/anterior":CONT.previous})
@@ -618,8 +638,9 @@ def encerrar(_d):
     threading.Timer(0.5, SERVIDOR.shutdown).start()
     return {"ok": True}
 POST["/api/encerrar"] = encerrar
+POST.update({"/api/teste/primeira-camada":primeira_camada.generate})
 POST.update({"/api/teste/labirinto-gcode":lambda d:calibracao_labirinto.generate(d.get("ajustes") or {},SAIDA),"/api/gcode/preflight":lambda d: gcode_preflight.audit(d.get("gcode", ""), tuple(map(float,d.get("mesa",[235,235,280])))),"/api/teste/iniciar":teste_iniciar,"/api/teste/diagnosticar":teste_diagnosticar})
-GET["/api/prusa/status"] = lambda d: {"disponivel":bool(prusa_local.executable()),"motor":"PrusaSlicer externo"}
+GET["/api/prusa/status"] = lambda d: prusa_local.engine_info()
 def assistente_acao(d):
     with MACHINE_LOCK:
         return printer_setup.setup_action(CON,d)
@@ -632,6 +653,12 @@ def desconectar_seguro(d):
 
 POST['/api/desconectar']=desconectar_seguro
 POST['/api/assistente/acao']=assistente_acao
+
+def calibracao_mesa_acao(d):
+    with MACHINE_LOCK:
+        return BED_CALIBRATION.action(CON,d)
+
+POST['/api/calibracao/acao']=calibracao_mesa_acao
 def recuperacao_identidade(report):
     checkpoint=report.get('checkpoint')
     current=dict(CON.info)
@@ -766,7 +793,7 @@ class H(BaseHTTPRequestHandler):
 
 
 def main():
-    threading.Thread(target=_vigia_portas, args=(os.environ.get("IMP3D_AUTO_SONDA") == "1",), daemon=True).start()
+    threading.Thread(target=_vigia_portas, daemon=True).start()
     global SERVIDOR
     srv = SERVIDOR = ThreadingHTTPServer(("127.0.0.1", PORTA), H)
     print("Impressora 3D em http://127.0.0.1:%d" % PORTA)

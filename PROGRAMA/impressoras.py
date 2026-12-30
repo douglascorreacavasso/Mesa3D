@@ -19,6 +19,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import serial_win as SW
+import serial_response as SR
 
 FIRMWARES = [("Prusa-Firmware", "Prusa"), ("Marlin", "Marlin"), ("Klipper", "Klipper"), ("RepRapFirmware", "RepRap/Duet"),
              ("Smoothieware", "Smoothie"), ("Repetier", "Repetier"), ("Sprinter", "Sprinter"), ("grbl", "GRBL (CNC/laser)")]
@@ -41,19 +42,84 @@ def mesa_do_modelo(texto):
 
 
 def ler_m115(linhas):
-    # Firmware must come from its declared name, not the model, URL or boot chatter.
-    def field(key):
-        for line in linhas:
-            m=re.search(r'(?:^|\s)'+key+r':\s*(.*?)(?=\s+[A-Z_][A-Z_0-9]*:|$)',str(line),re.ASCII)
-            if m:return m.group(1).strip()
-        return ''
-    versao=field('FIRMWARE_NAME')
-    modelo=field('MACHINE_TYPE')
-    fw=next((nome for chave,nome in FIRMWARES if re.search(r'(?<![a-z0-9])'+re.escape(chave)+r'(?![a-z0-9])',versao,re.I)),'')
+    """Interpret declared M115 identity, without guessing board, profile or dialect compatibility."""
+    lines = [str(line).strip() for line in linhas]
+
+    def fields(line, key):
+        match = re.search(r'(?:^|\s)' + key + r'\s*:\s*(.*?)(?=\s+[A-Z_][A-Z_0-9]*:|$)',
+                          line, re.ASCII)
+        return match.group(1).strip() if match else ''
+
+    canonical = []
+    legacy = []
+    for line in lines:
+        # Only an actual declaration at the start (or after an ACK), not arbitrary
+        # chatter or a vendor/model/source URL containing a familiar brand.
+        packet = re.sub(r'^ok\s+', '', line, count=1, flags=re.I)
+        if re.match(r'^FIRMWARE_NAME\s*:', packet):
+            value = fields(packet, 'FIRMWARE_NAME')
+            if value:
+                canonical.append((value, packet))
+        elif re.match(r'^Firmware\s*:', packet, re.I):
+            value = re.sub(r'^Firmware\s*:\s*', '', packet, count=1, flags=re.I).strip()
+            if value:
+                legacy.append(value)
+
+    canonical_names = list(dict.fromkeys(value for value, _ in canonical))
+    legacy_names = list(dict.fromkeys(legacy))
+    declarations = list(dict.fromkeys(canonical_names + legacy_names))
+    conflict = len(declarations) > 1
+    declared = declarations[0] if len(declarations) == 1 else ''
+    origin = ('M115:FIRMWARE_NAME' if canonical_names else 'M115:Firmware') if declared else ''
+    model_names = list(dict.fromkeys(fields(packet, 'MACHINE_TYPE') for _, packet in canonical
+                                     if fields(packet, 'MACHINE_TYPE')))
+    modelo = model_names[0] if len(model_names) == 1 else ''
+    # Only a recognized canonical name at the start of FIRMWARE_NAME is a
+    # declared family. The legacy Makerbase header is *not* a Marlin claim.
+    fw = ''
+    family = ''
+    if declared and not conflict and canonical_names:
+        fw = next((nome for chave, nome in FIRMWARES
+                   if (re.match(r'^Marlin(?:\s+v?\d[\w.\-+]*(?:\s|$)|\s*$)', declared, re.I)
+                       if nome == 'Marlin' else re.match(re.escape(chave) + r'(?![a-z0-9_])', declared, re.I))), '')
+        family = fw
+    if declared and not conflict and not fw and re.fullmatch(
+            r'Robin_nano_v[0-9]+(?:\.[0-9A-Za-z]+)+', declared, re.I):
+        fw = declared  # retain exact advertised vendor/version, never rename to Marlin
+        family = 'MKS Robin Nano'
     # GRBL may announce itself without M115; never mistake it for a printer.
-    if not fw and any(re.match(r'^\s*grbl\s+\d',str(l),re.I) for l in linhas):
-        fw='GRBL (CNC/laser)'
-    return dict(firmware=fw, modelo=modelo, versao=versao, mesa=mesa_do_modelo(modelo) if fw and not fw.startswith('GRBL') else None)
+    # An explicit conflicting identity must not be overridden with boot text.
+    if not declarations and any(re.match(r'^grbl\s+\d', line, re.I) for line in lines):
+        fw = family = 'GRBL (CNC/laser)'
+
+    capabilities = {}
+    conflicted_caps = set()
+    for line in lines:
+        match = re.fullmatch(r'Cap:\s*([A-Z][A-Z0-9_]*)\s*:\s*([01])', line, re.I)
+        if not match:
+            continue
+        key, value = match[1].upper(), int(match[2])
+        if key in conflicted_caps:
+            continue
+        if key in capabilities and capabilities[key] != value:
+            conflicted_caps.add(key)
+            del capabilities[key]
+        else:
+            capabilities[key] = value
+
+    acked = SW.valid_ack(lines)
+    compatibility = ('marlin_declarado' if fw == 'Marlin' and acked else
+                     'nao_homologada' if declarations or fw else 'nao_identificada')
+    return dict(
+        firmware=fw, modelo=modelo, versao=declared,
+        mesa=mesa_do_modelo(modelo) if fw and not fw.startswith('GRBL') and not conflict else None,
+        firmware_declarado=declared, firmware_declaracoes=declarations,
+        firmware_familia=family, firmware_origem=origin,
+        firmware_conflito=conflict, firmware_capacidades=capabilities,
+        firmware_capacidades_conflitantes=sorted(conflicted_caps),
+        firmware_capacidades_origem='declaracoes_m115',
+        firmware_compatibilidade=compatibility, m115_ack=acked,
+    )
 
 
 def sondar_porta(info, tempo=4.0):
@@ -66,9 +132,23 @@ def sondar_porta(info, tempo=4.0):
             res["erro"] = str(e)
             return res
         try:
-            p.esperar(lambda l: "start" in l.lower() or l.startswith("echo:"), 2.5)   # placa reiniciando
+            boot = p.esperar(lambda l: "start" in l.lower() or l.startswith("echo:") or re.match(r"^grbl\s+\d",l,re.I) or l.startswith("OS,"), 2.5)
+            if any(re.match(r"^grbl\s+\d",l,re.I) for l in boot):
+                res.update(ler_m115(boot), baud=baud, resposta=boot[-32:], erro="")
+                return res
+            if any(l.startswith("OS,") for l in boot):
+                res.update(firmware="OS - Olha Sonar (radar, não é impressora)", baud=baud)
+                return res
             p.escrever("\nM115\n")
-            linhas = p.esperar(lambda l: SW.is_ack(l) or SW.is_failure(l), tempo)
+            resposta = SR.Response("M115")
+            deadline = time.monotonic() + tempo
+            while time.monotonic() < deadline and not resposta.done:
+                for line in p.ler_linhas():
+                    resposta.feed(line)
+                if not resposta.done:
+                    time.sleep(0.01)
+            linhas = resposta.lines if resposta.done else [
+                l for l in resposta.lines if re.match(r"^grbl\s+\d",l,re.I) or l.startswith("OS,")]
         except OSError as e:
             res["erro"] = str(e)
             linhas = []
@@ -76,7 +156,7 @@ def sondar_porta(info, tempo=4.0):
             p.fechar()
         lid = ler_m115(linhas)
         if not any(SW.is_failure(l) for l in linhas) and (lid["firmware"].startswith("GRBL") or SW.valid_ack(linhas)):
-            res.update(lid, baud=baud, resposta=linhas[-6:], firmware=lid["firmware"] or "responde G-code (firmware não identificado)", erro="")
+            res.update(lid, baud=baud, resposta=linhas[-32:], firmware=lid["firmware"] or "responde G-code (firmware não identificado)", erro="")
             return res
         if any(l.startswith("OS,") for l in linhas):
             res.update(firmware="OS - Olha Sonar (radar, não é impressora)", baud=baud)
@@ -240,6 +320,12 @@ class Virtual:
                 self.saida.append("echo:Movimento fora da mesa ignorado" if fora else "ok")
             elif c == "M114":
                 self.saida += ["X:%.2f Y:%.2f Z:%.2f E:%.2f" % tuple(self.pos), "ok"]
+            elif c == "M119":
+                self.saida += ["x_min: open", "y_min: open", "z_min: open", "ok"]
+            elif c == "M503":
+                self.saida += ["echo: G21", "echo: M92 X80 Y80 Z400 E95", "ok"]
+            elif c == "M211":
+                self.saida += ["echo:Soft endstops: On  Min: X0 Y0 Z0  Max: X%s Y%s Z%s"%tuple(self.mesa), "ok"]
             elif c == "M112":
                 self.parada, self.alvo_bico, self.alvo_cama = True, 0, 0
                 self.saida.append("Error:Printer halted. kill() called!")
@@ -268,8 +354,9 @@ class Conexao:
         self.job_test = None
         self.journal = None
         self.estado = dict(imprimindo=False, pausado=False, linha=0, total=0, arquivo="", inicio=0, bico="", cama="", z=0.0, camada=0, erro_diario="", checkpoint_confirmadas=None)
-        self.trava = threading.Lock()
+        self.trava = threading.RLock()
         self._stop_poll = threading.Event()
+        self._stream_uncertain = False
 
     def _log(self, s):
         self.log.append(time.strftime("%H:%M:%S ") + s)
@@ -277,6 +364,8 @@ class Conexao:
 
     def conectar(self, porta, baud=115200, mesa=(220, 220, 250)):
         self.desconectar()
+        self._stream_uncertain = False
+        self.estado.pop('erro_stream_serial', None)
         try:
             if porta == "VIRTUAL":
                 self.porta, self.info = Virtual(mesa), dict(porta="VIRTUAL", firmware="Marlin (virtual)", modelo="Impressora Virtual")
@@ -287,7 +376,8 @@ class Conexao:
             r = self.comando("M115", 4)
             if porta!="VIRTUAL" and not SW.valid_ack(r):
                 raise RuntimeError("Porta abriu, mas o firmware não confirmou M115. Confira cabo, velocidade e modelo.")
-            self.info.update({k: v for k, v in ler_m115(r).items() if v})
+            identity = ler_m115(r)
+            self.info.update({k: v for k, v in identity.items() if v or k.startswith("firmware_") or k == "m115_ack"})
         except Exception:
             self.desconectar()
             raise
@@ -318,22 +408,38 @@ class Conexao:
         with self.trava:
             if self.porta is not porta or (expected_port is not None and porta is not expected_port):
                 raise RuntimeError("A conexão mudou antes do envio.")
+            if self._stream_uncertain:
+                raise RuntimeError("Fluxo serial sem correlação; pare pelo painel se necessário e reconecte somente quando seguro.")
+            # Never carry a delayed reply into a new request. A temperature
+            # report can arrive unsolicited; all other late ACK/payloads
+            # indicate that command boundaries are not reliable.
+            for late in porta.ler_linhas():
+                self._log("<< [fora da solicitação] " + late)
+                self._temp(late)
+                if not SR.thermal(late) and (SW.is_ack(late) or SW.is_failure(late) or any(
+                        SR.payload(q, late) for q in SR.QUERY if q != "M105")):
+                    self._stream_uncertain = True
+                    self.estado["erro_stream_serial"] = "Resposta atrasada antes do envio; reconexão segura necessária."
+                    raise RuntimeError(self.estado["erro_stream_serial"])
             pacote = linha + "\n"
             n = porta.escrever(pacote)
             if n != len(pacote.encode("ascii", "replace")):
+                self._stream_uncertain = True
                 raise OSError("Escrita serial incompleta; comando não confirmado.")
             self._log(">> " + linha)
-            fim, lidas = time.monotonic() + espera, []
+            fim, resposta = time.monotonic() + espera, SR.Response(linha)
             while time.monotonic() < fim:
                 ls = porta.ler_linhas()
-                lidas += ls
                 for l in ls:
                     self._log("<< " + l)
                     self._temp(l)
-                if any(SW.is_ack(l) or SW.is_failure(l) for l in ls):
-                    break
+                    resposta.feed(l)
+                if resposta.done:
+                    return resposta.lines
                 time.sleep(0.01)
-            return lidas
+            self._stream_uncertain = True
+            self.estado["erro_stream_serial"] = "Resposta sem correlação para " + linha.split()[0] + "; reconexão segura necessária."
+            raise RuntimeError(self.estado["erro_stream_serial"])
 
     def _temp(self, l):
         m = re.search(r"T:([\d.]+)\s*/([\d.]+).*B:([\d.]+)\s*/([\d.]+)", l)
@@ -414,12 +520,37 @@ class Conexao:
 
     def cancelar(self):
         self.estado["imprimindo"] = False
-        if self.porta:
-            for c in ("M104 S0", "M140 S0", "M107"):
-                try:
-                    self.comando(c, 2)
-                except Exception:
-                    pass
+        with self.trava:
+            self._cancelar_termico()
+
+    def _cancelar_termico(self):
+        self.estado["cancelamento_termico"] = {"confirmado":False,"detalhe":"Não há confirmação de alvos térmicos zerados."}
+        if not self.porta:
+            return
+        errors=[]
+        port=self.porta
+        for c in ("M104 S0", "M140 S0", "M107"):
+            try:
+                if not SW.valid_ack(self.comando(c, 4, expected_port=port)):
+                    errors.append(c.split()[0]+": sem ACK válido")
+            except Exception as exc:
+                errors.append(c.split()[0]+": "+str(exc))
+                if self._stream_uncertain or self.porta is not port:
+                    break
+        try:
+            if self._stream_uncertain or self.porta is not port:
+                raise RuntimeError("Fluxo incerto; verifique e desligue os aquecedores pelo painel físico.")
+            rows=self.comando("M105",5,expected_port=port)
+            targets=[]
+            for row in rows:
+                m=re.search(r"T(?:0)?:\s*[-+\d.]+\s*/\s*([-+\d.]+).*B:\s*[-+\d.]+\s*/\s*([-+\d.]+)",row)
+                if m and SW.is_ack(row):
+                    targets.append(tuple(map(float,m.groups())))
+            if not SW.valid_ack(rows) or targets!=[(0.,0.)]:
+                raise RuntimeError("M105 não confirmou alvos de bico e cama zerados.")
+            self.estado["cancelamento_termico"] = {"confirmado":True,"detalhe":"Alvos bico/cama reportados como zero por M105; máquina ainda pode estar quente.","erros_comando":errors}
+        except Exception as exc:
+            self.estado["cancelamento_termico"] = {"confirmado":False,"detalhe":str(exc)+" Confira temperatura e alvos no painel físico; não abandone equipamento quente.","erros_comando":errors}
 
     def emergencia(self):
         self.estado["imprimindo"] = False
