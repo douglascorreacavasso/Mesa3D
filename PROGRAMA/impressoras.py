@@ -363,6 +363,7 @@ class Conexao:
         self.log = self.log[-300:]
 
     def conectar(self, porta, baud=115200, mesa=(220, 220, 250)):
+        if getattr(self,"_frame_usb_stop_pending",False):raise RuntimeError("aguarde a conclusão da parada USB anterior")
         self.desconectar()
         self._stream_uncertain = False
         self.estado.pop('erro_stream_serial', None)
@@ -456,6 +457,7 @@ class Conexao:
             stop.wait(2)
 
     def imprimir(self, texto, nome="peça", teste=None):
+        if getattr(self,"_frame_usb_stop_pending",False):raise RuntimeError("aguarde a conclusão da parada USB anterior")
         if self.estado["imprimindo"] or (self.trab and self.trab.is_alive()):
             raise RuntimeError("já está imprimindo ou encerrando envio")
         if not self.porta: raise RuntimeError("nenhuma impressora conectada")

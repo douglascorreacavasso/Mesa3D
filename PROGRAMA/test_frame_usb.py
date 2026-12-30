@@ -39,7 +39,7 @@ class DispatchTests(unittest.TestCase):
         data={"modo":"moldura20","lado_mm":20,"camadas":2,"perfil_confirmado":True,"material":"PLA","mesa":[235,235,280],"bico":.4,"filamento":1.75,"temp_bico":200,"temp_mesa":60,"vel_primeira":15,
               "calibracao_id":v["id"],"calibracao_rev":v["rev"],"revalidar_leitura":True}
         center=self.s.generation_center(self.c,data);result=generate({**data,"centro_confirmado_mm":center,"area_confirmada_mm":v["area_logica_mm"]})
-        self.r=self.u.register(self.c,data,result);self.result=result
+        self.data=data;self.r=self.u.register(self.c,data,result);self.result=result
         return {"recibo_id":self.r["id"],"sha256":self.r["sha256"],**{k:True for k in FLAGS}}
     def test_prepare_never_starts_and_exact_receipt_dispatch_once(self):
         d=self.prepare();self.assertEqual(self.c.started,[]);self.assertNotIn("texto",self.r)
@@ -78,10 +78,17 @@ class DispatchTests(unittest.TestCase):
         d=self.prepare();self.u.dispatch(self.c,d);port=self.c.porta
         s=self.u.stop(self.c,{"recibo_id":d["recibo_id"],"sha256":d["sha256"],"confirmado":True})
         self.assertEqual(s["estado"],"parada_solicitada");self.assertFalse(self.c.estado["imprimindo"]);self.assertEqual(len(self.tasks),1)
-        self.tasks[0]();self.assertEqual(self.c.stops,[port]);self.assertFalse(self.u.status(self.c)["movimento_fisico_comprovado"])
+        self.assertEqual(self.u.status(self.c)["estado"],"parada_solicitada")
+        with self.assertRaisesRegex(ValueError,"parada anterior"):self.u.register(self.c,self.data,self.result)
+        self.tasks[0]();self.assertFalse(self.c._frame_usb_stop_pending);self.assertEqual(self.c.stops,[port]);self.assertFalse(self.u.status(self.c)["movimento_fisico_comprovado"])
         self.c.porta=object();self.assertEqual(self.u.status(self.c)["estado"],"conexao_alterada")
 
 class PinnedTransportTests(unittest.TestCase):
+    def test_pending_stop_blocks_new_print_and_new_connection(self):
+        c=connection([]);port=c.porta;c._frame_usb_stop_pending=True
+        with self.assertRaisesRegex(RuntimeError,"parada USB anterior"):c.imprimir("G1 X20")
+        with self.assertRaisesRegex(RuntimeError,"parada USB anterior"):c.conectar("VIRTUAL")
+        self.assertIs(c.porta,port);self.assertEqual(port.sent,[])
     def test_error_stops_queue_and_attempts_only_thermal_zero_when_correlated(self):
         c=connection([[["ok"]],[["Error: halted"]],[["ok"]],[["ok"]],[["ok"]],[["ok T:35 /0 B:25 /0"]]])
         port=c.porta;c.estado.update(imprimindo=True,total=3,linha=0)

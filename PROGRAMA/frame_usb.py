@@ -14,6 +14,7 @@ class FrameUSB:
         self.spawn=spawn or (lambda fn:threading.Thread(target=fn,daemon=True).start())
     def register(self,conn,data,result):
         # Called only by the trusted generation endpoint.
+        if getattr(conn,"_frame_usb_stop_pending",False):raise ValueError("Aguarde a conclusão da parada anterior.")
         state=self.survey.public()
         if state.get("estado")!="validada":raise ValueError("Perfil pós-flash não validado.")
         if not isinstance(result.get("texto_gcode"),str) or not result.get("preflight",{}).get("aprovado_estatico"):raise ValueError("Candidato sem pré-checagem.")
@@ -69,7 +70,7 @@ class FrameUSB:
         s=conn.situacao();job=s.get("teste_guiado") or {}
         if conn.porta is not r["port"] or job.get("recibo_id")!=r["id"]:
             return {**out,"estado":"conexao_alterada","aviso":"Estado físico desconhecido. Confira painel e desligue fisicamente se houver risco."}
-        active=bool(s.get("imprimindo") or (getattr(conn,"trab",None) and conn.trab.is_alive()))
+        active=bool(s.get("imprimindo") or getattr(conn,"_frame_usb_stop_pending",False) or (getattr(conn,"trab",None) and conn.trab.is_alive()))
         done=not active and s.get("total",0)>0 and s.get("linha",0)==s.get("total",-1) and not s.get("erro_envio") and r["estado"]!="parada_solicitada"
         return {**out,"estado":"enviando" if active and r["estado"]=="utilizado" else "parada_solicitada" if active else "transmissao_concluida" if done else "interrompida",
                 "linhas_ack":s.get("linha",0),"linhas_total":s.get("total",0),"erro":s.get("erro_envio",""),"termico":s.get("cancelamento_termico"),
@@ -82,5 +83,12 @@ class FrameUSB:
         r["estado"]="parada_solicitada"
         # Stop the host queue immediately. A blocking thermal command may still finish; no false emergency stop claim.
         conn.estado["imprimindo"]=False
-        self.spawn(lambda:conn.cancelar(expected_port=r["port"]))
+        conn._frame_usb_stop_pending=True
+        def finish_stop():
+            try:conn.cancelar(expected_port=r["port"])
+            finally:conn._frame_usb_stop_pending=False
+        try:self.spawn(finish_stop)
+        except Exception:
+            conn._frame_usb_stop_pending=False
+            raise
         return {**self.public(),"aviso":"Parada solicitada ao host; não é parada de emergência. Verifique o painel físico imediatamente se houver risco."}

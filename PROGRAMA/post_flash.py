@@ -39,6 +39,7 @@ def endstops(lines):
     return report
 def idle(conn):
     state=conn.situacao();info=state.get("info",{})
+    if getattr(conn,"_frame_usb_stop_pending",False):raise ValueError("Aguarde a conclusão da parada USB anterior.")
     if not state.get("conectado") or state.get("imprimindo") or (getattr(conn,"trab",None) and conn.trab.is_alive()) or not getattr(conn,"porta",None):
         raise ValueError("Conecte a impressora real e ociosa; não execute durante impressão.")
     if info.get("porta")=="VIRTUAL" or not info.get("porta"):raise ValueError("Simulação não comprova geometria física.")
