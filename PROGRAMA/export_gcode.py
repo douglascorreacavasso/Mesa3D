@@ -106,13 +106,48 @@ def export_gcode(request, folder=None):
     reported = request.get("sha256")
     if not isinstance(reported, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", reported) or reported.lower() != expected:
         raise ValueError("O hash do conteúdo não corresponde; exportação cancelada.")
+    return _write_verified(data, stem, ".gcode", folder)
+
+
+CATALOG_STL = {
+    "labirinto": "labirinto.stl",
+    "rolamento": "rolamento.stl",
+    "piramide": "piramide.stl",
+    "cupula": "cupula.stl",
+}
+
+
+def export_catalog_stl(request, catalog_dir, folder=None):
+    """Export only one of the four official fixed catalog entries, as original bytes."""
+    if not isinstance(request, dict):
+        raise ValueError("Solicitação STL inválida.")
+    model = request.get("id")
+    if not isinstance(model, str) or model not in CATALOG_STL:
+        raise ValueError("Modelo STL não pertence ao catálogo de quatro peças.")
+    name = CATALOG_STL[model]
+    catalog = Path(catalog_dir).resolve(strict=True)
+    source = catalog / name
+    if source.is_symlink() or not source.is_file() or source.resolve().parent != catalog:
+        raise ValueError("STL original do catálogo indisponível.")
+    if not 0 < source.stat().st_size <= MAX_BYTES:
+        raise ValueError("STL do catálogo vazio ou grande demais.")
+    data = source.read_bytes()
+    if not 0 < len(data) <= MAX_BYTES:
+        raise ValueError("STL do catálogo vazio ou grande demais.")
+    result = _write_verified(data, name[:-4], ".stl", folder)
+    result["id"] = model
+    return result
+
+
+def _write_verified(data, stem, extension, folder):
+    expected = hashlib.sha256(data).hexdigest()
     base = Path(folder) if folder is not None else downloads_folder()
     if not base.is_absolute() or not base.is_dir():
         raise OSError("A pasta Downloads resolvida não está disponível: %s" % base)
     base = base.resolve(strict=True)
     for count in range(10000):
         suffix = "" if count == 0 else " (%d)" % count
-        target = base / (stem + suffix + ".gcode")
+        target = base / (stem + suffix + extension)
         try:
             stream = target.open("xb")
         except FileExistsError:
