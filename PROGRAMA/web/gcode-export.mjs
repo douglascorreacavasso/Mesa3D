@@ -27,3 +27,26 @@ export async function saveGcode(text, filename, options = {}) {
     throw Error(result.erro || 'A gravação não pôde ser confirmada. Confira a pasta Downloads antes de repetir.');
   return { confirmed: true, path: result.caminho, bytes: result.bytes, name: result.nome, sha256: result.sha256 };
 }
+
+const STL_CATALOG = {
+  labirinto:'labirinto.stl', rolamento:'rolamento.stl',
+  piramide:'piramide.stl', cupula:'cupula.stl'
+};
+export async function saveCatalogStl(id, options = {}) {
+  if (!Object.hasOwn(STL_CATALOG,id)) throw Error('Escolha um dos quatro modelos STL originais.');
+  const name=STL_CATALOG[id];
+  const local=options.local ?? (globalThis.window?.MESA_LOCAL_SERVER === true);
+  if (!local) {
+    const doc=options.document ?? globalThis.document;
+    const a=doc.createElement('a');a.href='testes-universais/'+name;a.download=name;a.click();
+    return {confirmed:false,name};
+  }
+  const response=await (options.fetch ?? globalThis.fetch)('/api/exportar-stl-universal',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok || result.ok!==true || result.id!==id || !/^[0-9a-f]{64}$/.test(result.sha256||'') ||
+      !Number.isSafeInteger(result.bytes) || result.bytes<=0 || typeof result.caminho!=='string' || !result.caminho)
+    throw Error(result.erro||'A gravação STL não pôde ser confirmada. Confira Downloads antes de repetir.');
+  return {confirmed:true,path:result.caminho,name:result.nome,bytes:result.bytes,sha256:result.sha256};
+}
