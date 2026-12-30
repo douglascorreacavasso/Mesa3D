@@ -32,6 +32,7 @@ import primeira_camada
 import calibracao_labirinto
 import printer_setup
 import printer_discovery
+import robin_qualification
 import bed_calibration
 import recovery_lab
 import recovery_archive
@@ -69,6 +70,7 @@ CON = IMP.Conexao()
 CON.journal = printer_setup.PrintJournal(os.path.join(DADOS, "print_recovery.sqlite"))
 MACHINE_LOCK = threading.RLock()
 BED_CALIBRATION = bed_calibration.BedCalibration(os.path.join(DADOS, 'calibracao_mesa'))
+ROBIN_QUALIFICATION = robin_qualification.Qualification(IMP.ler_m115)
 PROBE_LOCK = threading.Lock()
 RECOVERY_LAB_LOCK = threading.Lock()
 ACHADAS = {"serial": [], "rede": [], "portas_sistema": [], "procurando": False, "quando": ""}
@@ -595,6 +597,14 @@ POST = {"/api/procurar": procurar, "/api/conectar": conectar, "/api/desconectar"
 
 
 GET["/api/deteccao/pnp"] = printer_discovery.deep_inventory
+def robin_status(d):
+    with MACHINE_LOCK:
+        return ROBIN_QUALIFICATION.status(CON)
+def robin_action(d):
+    with MACHINE_LOCK:
+        return ROBIN_QUALIFICATION.action(CON,d)
+GET["/api/qualificacao/robin"] = robin_status
+POST["/api/qualificacao/robin"] = robin_action
 GET.update({"/api/gerencia":MANAGER.info,"/api/sessao":MANAGER.session,"/api/sessao/anterior":MANAGER.previous})
 POST.update({"/api/sessao":MANAGER.save,"/api/plugins/registrar":MANAGER.plugin})
 GET.update({"/api/autosave":CONT.auto,"/api/autosave/anterior":CONT.previous})

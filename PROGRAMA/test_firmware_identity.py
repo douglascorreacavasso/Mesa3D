@@ -81,7 +81,8 @@ class IdentityTests(unittest.TestCase):
 
     def test_probe_in_memory_only(self):
         fake = Mock()
-        fake.esperar.side_effect = [["start"], ROBIN]
+        fake.esperar.return_value = ["start"]
+        fake.ler_linhas.side_effect = [["ok T:42 /0 B:25 /0"], ROBIN]
         with patch.object(imp.SW, "Porta", return_value=fake) as opener:
             got = imp.sondar_porta({"porta":"COM7"})
         opener.assert_called_once_with("COM7",115200)
@@ -90,10 +91,19 @@ class IdentityTests(unittest.TestCase):
         self.assertEqual(got["firmware"], "Robin_nano_v2.0.3.c")
         self.assertTrue(got["m115_ack"])
 
+    def test_non_printer_boot_is_identified_without_gcode(self):
+        fake=Mock()
+        fake.esperar.return_value=["Grbl 1.1h"]
+        with patch.object(imp.SW,"Porta",return_value=fake):
+            got=imp.sondar_porta({"porta":"COM_TEST"})
+        self.assertTrue(got["firmware"].startswith("GRBL"))
+        fake.escrever.assert_not_called()
+        fake.fechar.assert_called_once()
+
     def test_connection_preserves_vendor_and_never_starts_real_thread(self):
         fake = Mock()
         fake.escrever.side_effect = lambda text:len(text.encode("ascii"))
-        fake.ler_linhas.return_value = ROBIN
+        fake.ler_linhas.side_effect = [[], ROBIN]
         connection = imp.Conexao()
         with patch.object(imp.SW, "Porta", return_value=fake), patch.object(imp.threading,"Thread") as thread:
             try:

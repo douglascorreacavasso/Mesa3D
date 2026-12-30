@@ -37,13 +37,16 @@ class SerialProtocol(unittest.TestCase):
    self.assertFalse(valid_ack(lines),lines)
  def test_serial_transport(self):
   class Port:
-   def __init__(self,reply,short=False):self.reply=reply;self.short=short;self.writes=[]
+   def __init__(self,reply,short=False):self.reply=reply;self.short=short;self.writes=[];self.pending=[]
    def escrever(self,packet):
     self.writes.append(packet)
+    self.pending=list(self.reply)
     return len(packet)-int(self.short)
-   def ler_linhas(self):return self.reply
+   def ler_linhas(self):
+    lines,self.pending=self.pending,[]
+    return lines
   c=Conexao();p=Port([' OK T:20 /0']);c.porta=p
-  self.assertEqual(c.comando('M105',.1),p.reply)
+  self.assertEqual(c.comando('M105',.1),[x.strip() for x in p.reply])
   with self.assertRaises(ValueError):c.comando('M105\nM104 S200',.1)
   with self.assertRaises(ValueError):c.comando('M105',float('nan'))
   with self.assertRaises(RuntimeError):c.comando('M105',.1,expected_port=object())
@@ -61,6 +64,7 @@ class SerialProtocol(unittest.TestCase):
   class Port:
    closed=False
    def esperar(self,*args):return []
+   def ler_linhas(self):return []
    def escrever(self,packet):raise OSError('disconnected')
    def fechar(self):self.closed=True
   c=Conexao();p=Port()
@@ -89,12 +93,17 @@ class FirmwareIdentity(unittest.TestCase):
   from unittest.mock import patch
   from impressoras import sondar_porta
   class Port:
-   def __init__(self,*a):pass
-   def esperar(self,*a):return ['FIRMWARE_NAME:Marlin 2.1 MACHINE_TYPE:Ender-3']
-   def escrever(self,p):return len(p)
+   def __init__(self,*a):self.pending=[]
+   def esperar(self,*a):return ['start']
+   def escrever(self,p):
+    self.pending=['FIRMWARE_NAME:Marlin 2.1 MACHINE_TYPE:Ender-3']
+    return len(p)
+   def ler_linhas(self):
+    lines,self.pending=self.pending,[]
+    return lines
    def fechar(self):pass
   with patch('impressoras.SW.Porta',Port):
-   self.assertFalse(sondar_porta({'porta':'COM7'})['firmware'])
+   self.assertFalse(sondar_porta({'porta':'COM7'},tempo=.03)['firmware'])
 
 class NetworkDiscovery(unittest.TestCase):
  def test_false_positive(self):

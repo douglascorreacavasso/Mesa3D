@@ -19,6 +19,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import serial_win as SW
+import serial_response as SR
 
 FIRMWARES = [("Prusa-Firmware", "Prusa"), ("Marlin", "Marlin"), ("Klipper", "Klipper"), ("RepRapFirmware", "RepRap/Duet"),
              ("Smoothieware", "Smoothie"), ("Repetier", "Repetier"), ("Sprinter", "Sprinter"), ("grbl", "GRBL (CNC/laser)")]
@@ -131,9 +132,23 @@ def sondar_porta(info, tempo=4.0):
             res["erro"] = str(e)
             return res
         try:
-            p.esperar(lambda l: "start" in l.lower() or l.startswith("echo:"), 2.5)   # placa reiniciando
+            boot = p.esperar(lambda l: "start" in l.lower() or l.startswith("echo:") or re.match(r"^grbl\s+\d",l,re.I) or l.startswith("OS,"), 2.5)
+            if any(re.match(r"^grbl\s+\d",l,re.I) for l in boot):
+                res.update(ler_m115(boot), baud=baud, resposta=boot[-32:], erro="")
+                return res
+            if any(l.startswith("OS,") for l in boot):
+                res.update(firmware="OS - Olha Sonar (radar, não é impressora)", baud=baud)
+                return res
             p.escrever("\nM115\n")
-            linhas = p.esperar(lambda l: SW.is_ack(l) or SW.is_failure(l), tempo)
+            resposta = SR.Response("M115")
+            deadline = time.monotonic() + tempo
+            while time.monotonic() < deadline and not resposta.done:
+                for line in p.ler_linhas():
+                    resposta.feed(line)
+                if not resposta.done:
+                    time.sleep(0.01)
+            linhas = resposta.lines if resposta.done else [
+                l for l in resposta.lines if re.match(r"^grbl\s+\d",l,re.I) or l.startswith("OS,")]
         except OSError as e:
             res["erro"] = str(e)
             linhas = []
@@ -305,6 +320,10 @@ class Virtual:
                 self.saida.append("echo:Movimento fora da mesa ignorado" if fora else "ok")
             elif c == "M114":
                 self.saida += ["X:%.2f Y:%.2f Z:%.2f E:%.2f" % tuple(self.pos), "ok"]
+            elif c == "M119":
+                self.saida += ["x_min: open", "y_min: open", "z_min: open", "ok"]
+            elif c == "M503":
+                self.saida += ["echo: G21", "echo: M92 X80 Y80 Z400 E95", "ok"]
             elif c == "M112":
                 self.parada, self.alvo_bico, self.alvo_cama = True, 0, 0
                 self.saida.append("Error:Printer halted. kill() called!")
@@ -333,8 +352,9 @@ class Conexao:
         self.job_test = None
         self.journal = None
         self.estado = dict(imprimindo=False, pausado=False, linha=0, total=0, arquivo="", inicio=0, bico="", cama="", z=0.0, camada=0, erro_diario="", checkpoint_confirmadas=None)
-        self.trava = threading.Lock()
+        self.trava = threading.RLock()
         self._stop_poll = threading.Event()
+        self._stream_uncertain = False
 
     def _log(self, s):
         self.log.append(time.strftime("%H:%M:%S ") + s)
@@ -342,6 +362,8 @@ class Conexao:
 
     def conectar(self, porta, baud=115200, mesa=(220, 220, 250)):
         self.desconectar()
+        self._stream_uncertain = False
+        self.estado.pop('erro_stream_serial', None)
         try:
             if porta == "VIRTUAL":
                 self.porta, self.info = Virtual(mesa), dict(porta="VIRTUAL", firmware="Marlin (virtual)", modelo="Impressora Virtual")
@@ -384,22 +406,38 @@ class Conexao:
         with self.trava:
             if self.porta is not porta or (expected_port is not None and porta is not expected_port):
                 raise RuntimeError("A conexão mudou antes do envio.")
+            if self._stream_uncertain:
+                raise RuntimeError("Fluxo serial sem correlação; pare pelo painel se necessário e reconecte somente quando seguro.")
+            # Never carry a delayed reply into a new request. A temperature
+            # report can arrive unsolicited; all other late ACK/payloads
+            # indicate that command boundaries are not reliable.
+            for late in porta.ler_linhas():
+                self._log("<< [fora da solicitação] " + late)
+                self._temp(late)
+                if not SR.thermal(late) and (SW.is_ack(late) or SW.is_failure(late) or any(
+                        SR.payload(q, late) for q in SR.QUERY if q != "M105")):
+                    self._stream_uncertain = True
+                    self.estado["erro_stream_serial"] = "Resposta atrasada antes do envio; reconexão segura necessária."
+                    raise RuntimeError(self.estado["erro_stream_serial"])
             pacote = linha + "\n"
             n = porta.escrever(pacote)
             if n != len(pacote.encode("ascii", "replace")):
+                self._stream_uncertain = True
                 raise OSError("Escrita serial incompleta; comando não confirmado.")
             self._log(">> " + linha)
-            fim, lidas = time.monotonic() + espera, []
+            fim, resposta = time.monotonic() + espera, SR.Response(linha)
             while time.monotonic() < fim:
                 ls = porta.ler_linhas()
-                lidas += ls
                 for l in ls:
                     self._log("<< " + l)
                     self._temp(l)
-                if any(SW.is_ack(l) or SW.is_failure(l) for l in ls):
-                    break
+                    resposta.feed(l)
+                if resposta.done:
+                    return resposta.lines
                 time.sleep(0.01)
-            return lidas
+            self._stream_uncertain = True
+            self.estado["erro_stream_serial"] = "Resposta sem correlação para " + linha.split()[0] + "; reconexão segura necessária."
+            raise RuntimeError(self.estado["erro_stream_serial"])
 
     def _temp(self, l):
         m = re.search(r"T:([\d.]+)\s*/([\d.]+).*B:([\d.]+)\s*/([\d.]+)", l)
@@ -480,12 +518,37 @@ class Conexao:
 
     def cancelar(self):
         self.estado["imprimindo"] = False
-        if self.porta:
-            for c in ("M104 S0", "M140 S0", "M107"):
-                try:
-                    self.comando(c, 2)
-                except Exception:
-                    pass
+        with self.trava:
+            self._cancelar_termico()
+
+    def _cancelar_termico(self):
+        self.estado["cancelamento_termico"] = {"confirmado":False,"detalhe":"Não há confirmação de alvos térmicos zerados."}
+        if not self.porta:
+            return
+        errors=[]
+        port=self.porta
+        for c in ("M104 S0", "M140 S0", "M107"):
+            try:
+                if not SW.valid_ack(self.comando(c, 4, expected_port=port)):
+                    errors.append(c.split()[0]+": sem ACK válido")
+            except Exception as exc:
+                errors.append(c.split()[0]+": "+str(exc))
+                if self._stream_uncertain or self.porta is not port:
+                    break
+        try:
+            if self._stream_uncertain or self.porta is not port:
+                raise RuntimeError("Fluxo incerto; verifique e desligue os aquecedores pelo painel físico.")
+            rows=self.comando("M105",5,expected_port=port)
+            targets=[]
+            for row in rows:
+                m=re.search(r"T(?:0)?:\s*[-+\d.]+\s*/\s*([-+\d.]+).*B:\s*[-+\d.]+\s*/\s*([-+\d.]+)",row)
+                if m and SW.is_ack(row):
+                    targets.append(tuple(map(float,m.groups())))
+            if not SW.valid_ack(rows) or targets!=[(0.,0.)]:
+                raise RuntimeError("M105 não confirmou alvos de bico e cama zerados.")
+            self.estado["cancelamento_termico"] = {"confirmado":True,"detalhe":"Alvos bico/cama reportados como zero por M105; máquina ainda pode estar quente.","erros_comando":errors}
+        except Exception as exc:
+            self.estado["cancelamento_termico"] = {"confirmado":False,"detalhe":str(exc)+" Confira temperatura e alvos no painel físico; não abandone equipamento quente.","erros_comando":errors}
 
     def emergencia(self):
         self.estado["imprimindo"] = False
