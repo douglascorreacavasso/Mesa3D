@@ -30,5 +30,14 @@
     "objetivo": "Curvas em XY e Z, acabamento e camadas.",
     "arquivo": "cupula.stl",
     "componentes": 1
+  },
+  {
+    "id": "moldura20",
+    "nome": "Moldura conectada",
+    "dimensoes": "20 × 20 × 5 mm",
+    "objetivo": "Banda vazada de 5 mm, abertura de 10 × 10 mm, quatro nervuras e paredes nominais de 0,45 mm (bico 0,4). Clique para configurar e preparar somente o G-code.",
+    "arquivo": "moldura20.stl",
+    "componentes": 1,
+    "acao": "configurar-moldura"
   }
 ]

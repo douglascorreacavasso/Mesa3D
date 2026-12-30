@@ -1,4 +1,4 @@
-// Galeria leve: as quatro malhas STL do catálogo, uma única cena/renderer,
+// Galeria leve: as malhas STL do catálogo, uma única cena/renderer,
 // sem rede externa, sem movimentação ou comunicação com a impressora.
 import * as THREE from 'three';
 import {lerSTL} from './malha.js';
@@ -16,12 +16,13 @@ function elt(tag,cls,text){
 }
 function buildCard(p,choose){
   const b=elt('button','test-gallery-card');b.type='button';b.dataset.testModel=p.id;
-  b.setAttribute('aria-label','Adicionar '+p.nome+' à mesa');
+  const configurar=p.acao==='configurar-moldura';
+  b.setAttribute('aria-label',configurar?'Configurar '+p.nome:'Adicionar '+p.nome+' à mesa');
   const picture=elt('span','test-gallery-picture');
   const c=elt('canvas','test-gallery-canvas');c.width=W;c.height=H;c.setAttribute('aria-hidden','true');
   const status=elt('span','test-gallery-status','Carregando prévia 3D…');status.setAttribute('role','status');
   picture.append(c,status);
-  b.append(picture,elt('strong','test-gallery-name',p.nome),elt('small','test-gallery-dim',p.dimensoes),elt('span','test-gallery-cta','Adicionar à mesa +'));
+  b.append(picture,elt('strong','test-gallery-name',p.nome),elt('small','test-gallery-dim',p.dimensoes),elt('span','test-gallery-cta',configurar?'Configurar teste ›':'Adicionar à mesa +'));
   b.title=p.objetivo;b.addEventListener('click',()=>choose(p));return {p,b,c,status,visible:false,dirty:true,mesh:null,pose:null};
 }
 export function mountTestGallery(host,catalog,choose){
@@ -79,7 +80,7 @@ export function mountTestGallery(host,catalog,choose){
       for(const e of entries)observer.observe(e.b);
     }else for(const e of entries)e.visible=true;
     for(const e of entries){
-      // Exatamente o arquivo usado pelo botão Adicionar: não recria os modelos.
+      // STL distribuído: a moldura representa a trajetória nominal do perfil de referência.
       fetch('testes-universais/'+e.p.arquivo,{signal:ctl.signal}).then(r=>{
         if(!r.ok)throw Error('STL indisponível');return r.arrayBuffer();
       }).then(b=>{
