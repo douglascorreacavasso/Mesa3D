@@ -30,7 +30,7 @@ def check(browser,width,height,mode):
             route.fulfill(status=200,content_type="application/json",body=json.dumps(data))
         elif path=="/":
             route.fulfill(status=200,content_type="text/html; charset=utf-8",body=HTML)
-        elif path in ("/estilo.css","/printer-discovery.css","/printer-discovery.mjs"):
+        elif path in ("/estilo.css","/printer-discovery.css","/printer-discovery.mjs","/octoprint-local.mjs"):
             route.fulfill(status=200,content_type=("text/javascript; charset=utf-8" if path.endswith(".mjs") else "text/css; charset=utf-8"),body=(WEB/path[1:]).read_text(encoding="utf-8"))
         else:
             route.abort()
