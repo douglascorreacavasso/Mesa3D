@@ -1253,12 +1253,16 @@ function desenharFatiado() {
   const d = S.dados, F = S.fatiado; if (!d) return;
   const area = Math.PI * ((S.aj.filamento || 1.75) / 2) ** 2;
   const mm = F.resumo?.filamento_m ? F.resumo.filamento_m * 1000 : d.filamento_mm;
-  const g = mm * area / 1000 * (S.aj.densidade_material || 1.24);
-  const custo = (S.aj.custo_kg || 0) * g / 1000;
+  const engine = F.resumo?.estimativas_prusa;
+  const g = engine ? engine.massa_calculada_g : mm * area / 1000 * (S.aj.densidade_material || 1.24);
+  const custo = engine ? engine.custo_calculado : (S.aj.custo_kg || 0) * g / 1000;
+  const volume = engine && Number.isFinite(engine.volume_calculado_cm3) ? engine.volume_calculado_cm3 * 1000 : mm * area;
+  const temCusto = engine ? Number.isFinite(custo) : !!S.aj.custo_kg;
+  const tempoPrusa = engine && Number.isFinite(engine.tempo_normal_s) && engine.tempo_normal_s > 0 ? 'Modo normal (PrusaSlicer): '+GC.hms(engine.tempo_normal_s)+' · estimativa do perfil; não medição física' : 'Modo normal (estimativa da visualização): '+GC.hms(d.total);
   $('#blocoFatiado').hidden = false;
-  $('#infoFatiado').innerHTML = `<dt>Filamento utilizado (m)</dt><dd>${fmt(mm / 1000, 2)}</dd><dt>Filamento utilizado (mm³)</dt><dd>${fmt(mm * area, 2)}</dd>`
-    + `<dt>Filamento utilizado (g)</dt><dd>${fmt(g, 2)}</dd><dt>Custo</dt><dd>${S.aj.custo_kg ? 'R$ ' + fmt(custo, 2) : '— (ponha o preço do kg em Config. de filamento)'}</dd>`
-    + `<dt>Camadas</dt><dd>${d.zs.length} (até ${fmt(d.zs[d.zs.length - 1], 2)} mm)</dd><dt>Tempo estimado de impressão</dt><dd>Modo normal: ${GC.hms(d.total)}</dd>`
+  $('#infoFatiado').innerHTML = `<dt>Filamento utilizado (m)</dt><dd>${fmt(mm / 1000, 2)}</dd><dt>Filamento utilizado (mm³)</dt><dd>${fmt(volume, 2)}</dd>`
+    + `<dt>Filamento utilizado (g)</dt><dd>${Number.isFinite(g) ? fmt(g, 2) : '— (densidade não informada)'}</dd><dt>Custo</dt><dd>${temCusto ? 'R$ ' + fmt(custo, 2) : '— (confirme densidade e preço do kg em Config. de filamento)'}</dd>`
+    + `<dt>Camadas</dt><dd>${d.zs.length} (até ${fmt(d.zs[d.zs.length - 1], 2)} mm)</dd><dt>Tempo estimado de impressão</dt><dd>${tempoPrusa}</dd>`
     + (F.arquivo ? `<dt>Arquivo</dt><dd title="${F.arquivo}">${F.arquivo.split('\\').pop()}</dd>` : '');
   const sup = F.resumo?.suportes;
   if (sup) $('#infoFatiado').innerHTML += `<dt>Camadas de suporte</dt><dd>${Number(sup.camadas_suporte)}</dd><dt>Área de balanço sem cobertura (soma por camada)</dt><dd>${fmt(Number(sup.area_sem_cobertura_mm2), 2)} mm²</dd><dt>Volume do envelope de suporte</dt><dd>${fmt(Number(sup.volume_envelope_mm3), 2)} mm³</dd>`;

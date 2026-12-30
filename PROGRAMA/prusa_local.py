@@ -4,6 +4,7 @@ from pathlib import Path
 from fatiador_local import decode, MARKER
 from teste_guiado import inspect_gcode
 from gcode_preflight import audit
+from prusa_metadata import metadata_summary
 
 
 def bundled_executable():
@@ -60,6 +61,9 @@ def config(a):
     start=f'G21\\nG90\\nM83\\nM140 S{bed:g}\\nM104 S{tf:g}\\nG28\\nM190 S{bed:g}\\nM109 S{tf:g}\\nG92 E0'
     end='M104 S0\\nM140 S0\\nM107'
     vals=dict(bed_shape=f'0x0,{mesa[0]:g}x0,{mesa[0]:g}x{mesa[1]:g},0x{mesa[1]:g}',max_print_height=mesa[2],gcode_flavor='marlin',nozzle_diameter=b,filament_diameter=n('filamento',1.75,1,3),layer_height=h,first_layer_height=first,extrusion_width=n('largura_linha',b*1.125,b*.7,b*1.8),perimeters=int(n('paredes',3,1,12)),top_solid_layers=int(n('camadas_topo',4,0,30)),bottom_solid_layers=int(n('camadas_base',4,0,30)),fill_density=f"{n('preenchimento',15,0,100):g}%",fill_pattern=pattern,perimeter_speed=n('vel_parede',30,5,100),infill_speed=n('vel_preenchimento',40,5,120),travel_speed=n('vel_viagem',100,10,180),first_layer_speed=n('vel_primeira',20,5,40),temperature=t,first_layer_temperature=tf,bed_temperature=bed,first_layer_bed_temperature=bed,retract_length=n('retracao',1.5,0,8),retract_speed=n('vel_retracao',30,5,60),support_material=int(bool(a.get('suporte',False))),skirts=int(bool(a.get('saia',True))),brim_width=n('aba',0,0,10),use_relative_e_distances=1,machine_limits_usage='ignore',start_gcode=start,end_gcode=end,layer_gcode='G92 E0',output_filename_format='mesa.gcode',gcode_comments=1)
+    # Metadata only: pass material density/cost explicitly; zero means unknown, not PLA.
+    vals['filament_density']=n('densidade_material',0,0,25)
+    vals['filament_cost']=n('custo_kg',0,0,1000000)
     return mesa,'\n'.join(f'{k} = {v}' for k,v in vals.items())+'\n'
 
 
@@ -81,4 +85,5 @@ def slice_model(pecas,a,outdir):
         text='; Mesa3D: PrusaSlicer via CLI. Revise perfil, temperatura e nivelamento antes de imprimir.\n'+text
         gc=Path(outdir)/('Prusa_'+uuid.uuid4().hex+'.gcode');gc.write_text(text,encoding='utf8')
         layers=len(re.findall(r'^;LAYER_CHANGE\s*$',text,re.M));length=report['extrusao_comandada_mm']
-        return dict(resumo=dict(camadas=layers,filamento_m=length/1000,gramas=round(length*math.pi*(float(a.get('filamento',1.75))/2)**2*1.24/1000,3),tempo_s=0),ajustes=a,previa=None,previa_cortada=False,gcode=str(gc),texto_gcode=text,experimental=False,preflight=preflight,avisos=['Motor PrusaSlicer via CLI; perfil cartesiano nominal, exige revisão da máquina e do material. Tempo não calculado.'])
+        estimate=metadata_summary(text,length,float(a.get('filamento',1.75)),float(a.get('densidade_material',0)),float(a.get('custo_kg',0)))
+        return dict(resumo=dict(camadas=layers,filamento_m=length/1000,gramas=estimate['massa_calculada_g'],tempo_s=estimate['tempo_normal_s'],estimativas_prusa=estimate),ajustes=a,previa=None,previa_cortada=False,gcode=str(gc),texto_gcode=text,experimental=False,preflight=preflight,avisos=['Motor PrusaSlicer via CLI; perfil cartesiano nominal, exige revisão da máquina e do material. Estimativas não medem a impressão física.'])
