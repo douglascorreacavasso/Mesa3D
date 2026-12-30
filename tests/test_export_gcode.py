@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
-from export_gcode import export_gcode, downloads_folder, SIM_MARK
+from export_gcode import export_gcode, export_catalog_stl, downloads_folder, SIM_MARK, CATALOG_STL
 
 TEXT = "; teste UTF-8: moldura\r\nG90\r\n; apenas arquivo de teste\n"
 SHA = hashlib.sha256(TEXT.encode("utf-8")).hexdigest()
@@ -49,6 +49,31 @@ class ExportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             with self.assertRaises(OSError):
                 export_gcode(req(), Path(temp) / "missing")
+    def test_four_catalog_models_original_bytes(self):
+        catalog = Path(__file__).resolve().parents[1] / "PROGRAMA/web/testes-universais"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for model, name in CATALOG_STL.items():
+                original = (catalog / name).read_bytes()
+                self.assertGreater(len(original), 84)
+                r = export_catalog_stl({"id": model}, catalog, root)
+                self.assertEqual(r["id"], model)
+                self.assertEqual(r["sha256"], hashlib.sha256(original).hexdigest())
+                self.assertEqual(Path(r["caminho"]).read_bytes(), original)
+                second = export_catalog_stl({"id": model}, catalog, root)
+                self.assertTrue(second["nome"].endswith(" (1).stl"))
+                self.assertEqual((catalog / name).read_bytes(), original)
+            for model in ("../labirinto", "moldura20", "labirinto.stl", "", None):
+                with self.assertRaises(ValueError):
+                    export_catalog_stl({"id": model}, catalog, root)
+            self.assertEqual(len(list(root.iterdir())), 8)
+    def test_four_catalog_source_missing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); (root / "catalog").mkdir(); (root / "out").mkdir()
+            with self.assertRaises(ValueError):
+                export_catalog_stl({"id": "labirinto"}, root / "catalog", root / "out")
+            self.assertEqual(list((root / "out").iterdir()), [])
+
     def test_downloads_resolution(self):
         self.assertTrue(downloads_folder().is_absolute())
 
