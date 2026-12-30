@@ -37,7 +37,7 @@ class SetupCandidateTests(unittest.TestCase):
             d=Path(td)
             with self.assertRaises(ValueError):require_stage(d)
             (d/MARKER).write_text(TOKEN,encoding="utf-8")
-            self.assertEqual(require_stage(d),d/"motores_embutidos")
+            self.assertEqual(require_stage(d),(d/"motores_embutidos").resolve())
     def test_invalid_cache_untouched(self):
         with tempfile.TemporaryDirectory() as td:
             target=Path(td)/"a";target.write_bytes(b"untouched")
