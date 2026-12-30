@@ -404,17 +404,18 @@ function posicionarNovo(m){
 function escalaReferencia(){
  const ref=selecionado();if(!ref)return aviso('Selecione a peça de referência primeiro.',true);
  const size=caixaMundo(ref).getSize(new THREE.Vector3());
- const c=janela('Redimensionar todos pela referência',`<p>Medida atual da peça selecionada em coordenadas da mesa: X ${fmt(size.x/10)} · Y ${fmt(size.y/10)} · Z ${fmt(size.z/10)} cm.</p><label>Eixo da medida <select id="refAxis"><option value="x">X (largura)</option><option value="y">Y (profundidade)</option><option value="z">Z (altura)</option></select></label><label> Medida real (cm) <input id="refCm" inputmode="decimal" placeholder="Ex.: 2,5"></label><p id="refPreview" class="nota"></p><button id="refApply" class="principal">Redimensionar todos</button><p class="nota">Preserva proporções, rotações, distâncias relativas e plano Z=0. Não rearranja as peças. Ctrl+Z desfaz.</p>`);
- const calc=()=>referenceFactor(size[c.querySelector('#refAxis').value],c.querySelector('#refCm').value);
- const preview=()=>{try{c.querySelector('#refPreview').textContent=`Fator: ${fmt(calc(),4)} × · ${todosMeshes().length} instância(s)`;}catch(e){c.querySelector('#refPreview').textContent=e.message;}};
- c.querySelector('#refAxis').onchange=preview;c.querySelector('#refCm').oninput=preview;
- c.querySelector('#refApply').onclick=()=>{try{if(!todosMeshes().includes(ref))throw Error('Referência removida.');const f=calc(),ms=todosMeshes(),a=caixaMundo(ref).getCenter(new THREE.Vector3());a.z=0;const tx=scaleAssembly(ms.map(m=>({p:m.position.toArray(),s:m.scale.toArray()})),a.toArray(),f);guardar();ms.forEach((m,i)=>{m.position.fromArray(tx[i].p);m.scale.fromArray(tx[i].s);m.updateMatrixWorld(true);});mudouCena();fecharJanela();aviso(ms.some(fora)?'Escala aplicada. Existem peças fora da mesa; revise as posições.':'Escala proporcional aplicada a todas as peças.');}catch(e){aviso(e.message,true);}};
+ const c=janela('Redimensionar pela medida real',`<p>Medida atual: X ${fmt(size.x)} × Y ${fmt(size.y)} × Z ${fmt(size.z)} mm (${fmt(size.x/10)} × ${fmt(size.y/10)} × ${fmt(size.z/10)} cm).</p><label>Eixo <select id="refAxis"><option value="x">X (largura)</option><option value="y">Y (profundidade)</option><option value="z" selected>Z (altura)</option></select></label><label>Medida real <input id="refCm" inputmode="decimal" placeholder="Ex.: 8,5"></label><label>Unidade <select id="refUnit"><option value="mm">mm</option><option value="cm">cm</option></select></label><label>Aplicar a <select id="refScope"><option value="one">Somente peça selecionada</option><option value="all">Todas as peças (preserva montagem)</option></select></label><p id="refPreview" class="nota"></p><button id="refApply" class="principal">Redimensionar proporcionalmente</button><p class="nota">A medida informada preserva a proporção nos três eixos. Confira a outra medida antes de fatiar. Ctrl+Z desfaz.</p>`);
+ const calc=()=>{const n=parseDecimal(c.querySelector('#refCm').value);return measurementFactor(size[c.querySelector('#refAxis').value],n===null?null:n*(c.querySelector('#refUnit').value==='cm'?10:1));};
+ const preview=()=>{try{const f=calc();c.querySelector('#refPreview').textContent=`Resultado: X ${fmt(size.x*f,3)} × Y ${fmt(size.y*f,3)} × Z ${fmt(size.z*f,3)} mm (${fmt(size.x*f/10,3)} × ${fmt(size.y*f/10,3)} × ${fmt(size.z*f/10,3)} cm).`;}catch(e){c.querySelector('#refPreview').textContent=e.message;}};
+ for(const id of ['refAxis','refUnit','refScope'])c.querySelector('#'+id).onchange=preview;c.querySelector('#refCm').oninput=preview;
+ c.querySelector('#refApply').onclick=()=>{try{if(!todosMeshes().includes(ref))throw Error('Referência removida.');const f=calc(),all=c.querySelector('#refScope').value==='all',ms=all?todosMeshes():[ref],a=caixaMundo(ref).getCenter(new THREE.Vector3());a.z=0;const tx=scaleAssembly(ms.map(m=>({p:m.position.toArray(),s:m.scale.toArray()})),a.toArray(),f);guardar();ms.forEach((m,i)=>{m.position.fromArray(tx[i].p);m.scale.fromArray(tx[i].s);m.updateMatrixWorld(true);});if(!all)assentar(ref);mudouCena();fecharJanela();aviso(ms.some(fora)?'Escala aplicada. Existem peças fora da mesa; revise as posições.':'Escala proporcional aplicada.');}catch(e){aviso(e.message,true);}};
 }
 function excluirPartes(){
  const ms=todosMeshes();if(!ms.length)return aviso('Nenhuma peça na mesa.');
- const c=janela('Selecionar partes para excluir','<p>Marque apenas as peças que não deseja imprimir. Para separar partes desconectadas de um STL, use primeiro Dividir em objetos.</p><div id="partsList"></div><button id="partsDelete" class="perigo">Excluir marcadas</button>');
- ms.forEach((m,i)=>{const l=document.createElement('label');l.className='chk';const inp=document.createElement('input');inp.type='checkbox';inp.value=i;l.append(inp,document.createTextNode(' '+m.userData.obj.nome+' · instância '+(m.userData.obj.inst.indexOf(m)+1)));c.querySelector('#partsList').append(l,document.createElement('br'));});
- c.querySelector('#partsDelete').onclick=()=>{const selected=[...c.querySelectorAll('input:checked')].map(x=>ms[+x.value]).filter(m=>todosMeshes().includes(m));if(!selected.length)return aviso('Marque as partes.');guardar();for(const m of selected){const o=m.userData.obj;o.inst=o.inst.filter(x=>x!==m);grupoObjetos.remove(m);}S.objetos=S.objetos.filter(o=>o.inst.length);if(selected.includes(S.sel3d))S.sel3d=null;mudouCena();fecharJanela();aviso(`${selected.length} parte(s) excluída(s).`);};
+ const c=janela('Selecionar e isolar peças','<p>Se o STL contém componentes desconectados, divida primeiro em objetos. Marque peças para remover da bancada ou mantenha somente uma. Arquivos originais não são alterados.</p><div id="partsList"></div><button id="partsDelete" class="perigo">Excluir marcadas</button>');
+ const rem=(selected)=>{const active=todosMeshes();selected=selected.filter(m=>active.includes(m));if(!selected.length)return aviso('Marque as partes.');guardar();for(const m of selected){const o=m.userData.obj;o.inst=o.inst.filter(x=>x!==m);grupoObjetos.remove(m);}S.objetos=S.objetos.filter(o=>o.inst.length);if(selected.includes(S.sel3d))S.sel3d=null;mudouCena();fecharJanela();if(todosMeshes().length===1)selecionar(todosMeshes()[0]);aviso(`${selected.length} parte(s) excluída(s) da bancada; Ctrl+Z desfaz.`);};
+ ms.forEach((m,i)=>{const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;margin:5px 0;flex-wrap:wrap';const l=document.createElement('label');l.className='chk';const inp=document.createElement('input');inp.type='checkbox';inp.value=i;const d=caixaMundo(m).getSize(new THREE.Vector3());l.append(inp,document.createTextNode(' '+m.userData.obj.nome+' — X '+fmt(d.x,2)+' × Y '+fmt(d.y,2)+' × Z '+fmt(d.z,2)+' mm'));const keep=document.createElement('button');keep.type='button';keep.textContent='Manter só esta';keep.className='bt-pequeno';keep.onclick=()=>{if(window.confirm('Manter somente esta peça na bancada? É possível desfazer com Ctrl+Z.'))rem(todosMeshes().filter(x=>x!==m));};row.append(l,keep);c.querySelector('#partsList').append(row);});
+ c.querySelector('#partsDelete').onclick=()=>rem([...c.querySelectorAll('input:checked')].map(x=>ms[+x.value]));
 }
 tools.assembly=abrirMontagem;tools.cainAssembly=abrirCainMontagem;
 tools.connectParts=abrirConectoresEntre;
@@ -482,7 +483,7 @@ const PAINEIS = {
   },
   medir: () => `<h5>Medir e a régua</h5><p>Clique em dois pontos (na peça ou na mesa). A régua mostra a distância e quanto anda em X, Y e Z.</p><div id="gzMedida"><p>Primeiro ponto: clique.</p></div>
       <p>Tem a peça de verdade na mão? Meça com a régua de verdade o mesmo trecho e escreva aqui: a peça fica exatamente desse tamanho.</p>
-      <div class="linha">Medida real <input type="number" id="gzReal" step="0.01" placeholder="mm"> mm <button class="bt-pequeno" id="gzAplicaReal">Deixar deste tamanho</button></div>`,
+      <div class="linha">Medida real <input type="number" id="gzReal" step="0.01" placeholder="Medida"> <select id="gzUnit"><option value="mm">mm</option><option value="cm">cm</option></select> <button class="bt-pequeno" id="gzAplicaReal">Deixar deste tamanho</button></div>`,
 };
 function escolherGizmo(g) {
   if (S.aba !== 'preparar') trocarAba('preparar');
@@ -1018,7 +1019,7 @@ function cliqueMedir(hit) {
   pedir();
 }
 function aplicarMedidaReal() {
-  const real=parseDecimal($('#gzReal').value),m=medida.obj;
+  const parsed=parseDecimal($('#gzReal').value),real=parsed===null?null:parsed*($('#gzUnit')?.value==='cm'?10:1),m=medida.obj;
   if(medida.pts.length<2||!m||medida.secondObj!==m||!todosMeshes().includes(m))return aviso('Meça dois pontos distintos na mesma peça da bancada.',true);
   let f;try{f=measurementFactor(medida.dist,real);}catch(e){return aviso(e.message,true);}
   if(!m.scale.toArray().every(x=>Number.isFinite(x*f)&&Math.abs(x*f)>1e-8))return aviso('Escala inválida; peça preservada.',true);
