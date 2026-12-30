@@ -51,7 +51,7 @@ PADRAO = dict(altura_camada=0.2, primeira_camada=0.24, largura_linha=0.42, pared
               ajuste_z=0.0, fluxo=100, fluxo_primeira=100, purga_extra=0.0,
               # 07/12 tarde: preenchimento mais forte perto da parede (faixa em mm e densidade dela) e faixas de altura com
               # preenchimento próprio: [{"z_de": 0, "z_ate": 5, "preenchimento": 100, "padrao": "linhas"}, ...]
-              reforco_borda_mm=0.0, reforco_borda=0, faixas=None)
+              reforco_borda_mm=0.0, reforco_borda=0, faixas=None, otimizar_trajetos=False)
 # 06/12: a impressora do doug (achada em D:\PROGRAMAS\MY_AI\08_HARDWARE_MAQUINAS_E_INTEGRACOES\TwoTrees BLU-3 V2): números do perfil
 # do PrusaSlicer que já foi testado lá (0.20mm QUALITY + Generic PLA). Só números de máquina, nenhum código copiado.
 _BLU3 = dict(mesa=[235, 235, 280], altura_camada=0.2, primeira_camada=0.2, largura_linha=0.45, paredes=3, camadas_topo=5, camadas_base=4,
@@ -344,6 +344,8 @@ def fatiar(pecas, ajustes=None, ao_progredir=None):
         a.update({k: v for k, v in PERFIS[perfil].items() if k in PADRAO})
     a.update({k: v for k, v in (ajustes or {}).items() if k in PADRAO})
     a["perfil"] = perfil
+    if type(a["otimizar_trajetos"]) is not bool:
+        raise ValueError("otimizar_trajetos: use booleano")
     if a["costura"] not in ("atras", "solta"):
         raise ValueError("costura: 'atras' ou 'solta'")
     if a["padrao"] not in PADROES:
@@ -498,6 +500,9 @@ def fatiar(pecas, ajustes=None, ao_progredir=None):
         camadas.append(dict(z=round(z, 3), caminhos=caminhos, miolo=esparso))
         if ao_progredir and i % 20 == 0:
             ao_progredir(i, n)
+    if a["otimizar_trajetos"]:
+        from .trajetos import optimize_layers
+        camadas = optimize_layers(camadas, float(a["viagem_min_retracao"]))
     gcode, est = _gcode(camadas, a)
     return dict(camadas=camadas, gcode=gcode, resumo=dict(camadas=n, altura_mm=round(alt, 2), tamanho_mm=[round(float(tam[0]), 1), round(float(tam[1]), 1)],
                                                          segundos_fatiando=round(time.time() - t0, 1), **est), ajustes=a)
@@ -519,7 +524,7 @@ def _gcode(camadas, a):
     nome = PERFIS.get(a.get("perfil") or "", {}).get("nome", "genérica")
     L = ["; G-code gerado pelo SCAN3D / Impressora 3D (Claude, fatiador próprio) - " + time.strftime("%Y-%m-%d %H:%M"),
          "; impressora: " + nome,
-         "; ajustes: " + json.dumps({k: a[k] for k in a if k != "mesa"}, ensure_ascii=False),
+         "; ajustes: " + json.dumps({k: a[k] for k in a if k != "mesa" and (k != "otimizar_trajetos" or a[k])}, ensure_ascii=False),
          "G21 ; unidades em milimetros", "G90 ; coordenadas absolutas", "M83 ; extrusora relativa"]
     if a["temp_bico_espera"]:                      # perfil da BLU-3: bico morno no home para não escorrer
         L += ["M104 S%d" % int(a["temp_bico_espera"]), "M140 S%d" % tm, "G4 S20", "G28 ; home", "; G29 ; tire o ';' se tiver sonda (BLTouch)",
@@ -582,6 +587,7 @@ def _gcode(camadas, a):
             L.append(";TYPE:%s" % tipo)
             xa, ya = round(pts[0][0], 3), round(pts[0][1], 3)
             la = pts[0][2] if len(pts[0]) > 2 else w
+            depositos = [] if a.get("otimizar_trajetos") else None
             for pt in pts[1:]:
                 xb, yb = round(pt[0], 3), round(pt[1], 3)   # 06/12: ponto que arredonda igual ao anterior não vira linha
                 lb = pt[2] if len(pt) > 2 else w
@@ -596,8 +602,16 @@ def _gcode(camadas, a):
                 e = d * sec / area_fil * (flx1 if k == 0 else flx)
                 E_total += e
                 seg += d / v
-                L.append("G1 X%.3f Y%.3f E%.5f F%d" % (xb, yb, e, v * 60))
+                if depositos is None:
+                    L.append("G1 X%.3f Y%.3f E%.5f F%d" % (xb, yb, e, v * 60))
+                else:
+                    # Integer units mirror serialized G-code. Exact feed and E ratio guard.
+                    depositos.append((int(round(xa*1000)),int(round(ya*1000)),int(round(xb*1000)),int(round(yb*1000)),int(round(float("%.5f" % e)*100000)),int(v*60)))
                 xa, ya = xb, yb
+            if depositos is not None:
+                from .trajetos import consolidate_exact
+                for _,_,bx,by,ee,ff in consolidate_exact(depositos):
+                    L.append("G1 X%.3f Y%.3f E%.5f F%d" % (bx/1000,by/1000,ee/100000,ff))
             x0, y0 = xa, ya
             tipo_ant = tipo
     zf = (camadas[-1]["z"] + 2 if camadas else 10)
