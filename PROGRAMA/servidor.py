@@ -34,6 +34,7 @@ import printer_setup
 import printer_discovery
 import robin_qualification
 import robin_family_xy
+import firmware_catalog
 import bed_calibration
 import recovery_lab
 import recovery_archive
@@ -73,6 +74,7 @@ MACHINE_LOCK = threading.RLock()
 BED_CALIBRATION = bed_calibration.BedCalibration(os.path.join(DADOS, 'calibracao_mesa'))
 ROBIN_QUALIFICATION = robin_qualification.Qualification(IMP.ler_m115)
 ROBIN_FAMILY_XY = robin_family_xy.RobinFamilyXY(IMP.ler_m115)
+FIRMWARE_CATALOG = firmware_catalog.FirmwareCatalog(SAIDA)
 PROBE_LOCK = threading.Lock()
 RECOVERY_LAB_LOCK = threading.Lock()
 ACHADAS = {"serial": [], "rede": [], "portas_sistema": [], "procurando": False, "quando": ""}
@@ -621,6 +623,9 @@ def robin_cold_action(d):
         if d.get("acao")=="observar":
             return ROBIN_FAMILY_XY.observe(CON,d)
         raise ValueError("Ação de qualificação fria desconhecida.")
+GET["/api/firmware/catalogo"] = lambda d: firmware_catalog.catalog({})
+POST["/api/firmware/catalogo"] = lambda d: firmware_catalog.catalog(d.get("evidencias",{}))
+POST["/api/firmware/catalogo/download"] = FIRMWARE_CATALOG.download
 GET["/api/qualificacao/robin/frio"] = robin_cold_status
 POST["/api/qualificacao/robin/frio"] = robin_cold_action
 GET.update({"/api/gerencia":MANAGER.info,"/api/sessao":MANAGER.session,"/api/sessao/anterior":MANAGER.previous})

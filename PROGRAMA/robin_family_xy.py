@@ -205,6 +205,8 @@ class RobinFamilyXY:
                                      "snapshot":dict(before,xyz=xyz,endstops=end)}
             self.previous={"porta":name,"antes":before["xyz"],"depois":xyz,"delta_logico_mm":delta,"g21_ack":mm,"passo_mm_solicitado":step,
                            "microetapa_validada_sessao":bool(self._micro_receipt),
+                           "execucao_logica_confirmada":True,"movimento_fisico_observado":None,
+                           "motor_fisicamente_validado":False,"distancia_fisica_medida_mm":None,
                            "homologado":False,"envio_usb_ativo":False,"limites_fisicos_medidos":False,"observacao_fisica_pendente":True,
                            "eixo":axis,"direcao":"+" if sign>0 else "-",
                            "id_etapa":secrets.token_urlsafe(16),
@@ -230,11 +232,21 @@ class RobinFamilyXY:
         # a micromovement or distance was independently measured.
         result=self._history[-1]
         if result.get("id_etapa")!=data["id_etapa"]:raise ValueError("Etapa diferente do registro corrente.")
+        movement=data.get("movimento_fisico_observado")
+        if movement is not None and type(movement) is not bool:
+            raise ValueError("Informe verdadeiro/falso somente se movimento físico pôde ser observado; use nulo se inconclusivo.")
+        measured=data.get("distancia_fisica_medida_mm")
+        if measured is not None and (not finite(measured) or measured<0 or measured>100 or movement is not True):
+            raise ValueError("Distância física exige observação positiva e medida independente.")
+        mismatch=(data["sem_anomalia"] is False or (result.get("passo_mm_solicitado",.04)!=.04 and movement is False))
         result.update({"observacao_fisica_pendente":False,
                        "sem_anomalia_observada":data["sem_anomalia"],
-                       "status":"observado_sem_anomalia" if data["sem_anomalia"] else "falha_observada"})
+                       "movimento_fisico_observado":movement,
+                       "distancia_fisica_medida_mm":measured,
+                       "motor_fisicamente_validado":False,
+                       "status":"falha_observada" if mismatch else "observacao_inconclusiva" if movement is None else "movimento_observado" if movement else "movimento_nao_observado"})
         self._awaiting_observation=None
-        if data["sem_anomalia"] is False:
+        if mismatch:
             self._micro_receipt=None
             conn._stream_uncertain=True
             conn.estado["erro_stream_serial"]="Operador observou anomalia física. Pare e verifique; não repita."
