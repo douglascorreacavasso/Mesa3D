@@ -1,0 +1,57 @@
+{
+  "schema": "mesa3d.scan3d.experimental_path_opt.v1",
+  "base": "7ec82a40098c924f13fe46734b2673373ae7196f",
+  "fixture": {
+    "sha256": "740aae65198fdbc91001c43857d814d2df9a934d00e0a8f52ca227866f51dda3",
+    "size_mm": [
+      20,
+      20,
+      5
+    ],
+    "layers": 25
+  },
+  "environment": {
+    "os": "Linux isolated cloud",
+    "numpy": "2.3.5",
+    "shapely": "2.1.2"
+  },
+  "baseline": {
+    "paths": 950,
+    "gap_paths": 700,
+    "deposits": 10900,
+    "retractions": 751,
+    "retraction_mm": 1126.5,
+    "travel_mm": 5187.3763,
+    "deposition_xy_mm": 5288.555,
+    "filament_mm": 177.984,
+    "gcode_lines": 13291,
+    "preflight_alerts": 0
+  },
+  "candidate": {
+    "paths": 650,
+    "gap_paths": 400,
+    "deposits": 10900,
+    "retractions": 450,
+    "retraction_mm": 675,
+    "travel_mm": 3044.8277,
+    "deposition_xy_mm": 5288.555,
+    "filament_mm": 177.984,
+    "gcode_lines": 12489,
+    "preflight_alerts": 0
+  },
+  "invariants": {
+    "all_actual_gcode_deposited_edges_with_type_z_e_feed_multiset_equal": true,
+    "perimeter_order_and_seam_unchanged": true,
+    "default_exact_except_timestamp_sha256": "9490597b29a81e02a3652e8f4777995772be3747e1d9e752b298422be6154a9c",
+    "real_fixture_exact_collinear_runs": 0
+  },
+  "tests": {
+    "unittest_pass": 5,
+    "unittest_total": 5,
+    "synthetic_collinear_exact_density_positive": true,
+    "negative_controls": "different density, turn, reversal, feed or discontinuity; width mismatch, gap, degenerate path, invalid setting"
+  },
+  "scope": "Original own code, inspired by upstream behaviors; no upstream code copied. Candidate opt-in, physical result not validated. Static preflight does not authorize dispatch.",
+  "hardware_used": false,
+  "permitir_envio": false
+}
