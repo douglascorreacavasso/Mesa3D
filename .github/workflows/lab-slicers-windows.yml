@@ -6,6 +6,8 @@ on:
       - PROGRAMA/windows_slicer_lab.py
       - PROGRAMA/test_windows_slicer_lab.py
       - PROGRAMA/staged_slicer_lab.py
+      - PROGRAMA/pesquisa_fatiadores.py
+      - PROGRAMA/test_staged_slicer_http.py
       - .github/workflows/lab-slicers-windows.yml
   workflow_dispatch:
 
@@ -66,7 +68,14 @@ jobs:
             curl.exe -fL --retry 3 "https://codeload.github.com/Ultimaker/Cura/zip/961c1c244f9f67790bdb3fe9b72ec5328a5d7e42" -o upstream-source/Cura-961c1c244f9f67790bdb3fe9b72ec5328a5d7e42-source.zip
             if ($LASTEXITCODE -ne 0) { throw 'Download source failed' }
           }
-          python PROGRAMA/staged_slicer_lab.py --engine "$env:ENGINE" --archives archives --source-dir upstream-source --target "component-${env:ENGINE}" --report "report-staged-${env:ENGINE}.json"
+          $target = if ($env:ENGINE -eq "OrcaSlicer") {"PROGRAMA/motores_embutidos/experimental-orca-win64"} else {"PROGRAMA/motores_embutidos/experimental-cura-win64"}
+          python PROGRAMA/staged_slicer_lab.py --engine "$env:ENGINE" --archives archives --source-dir upstream-source --target $target --report "report-staged-${env:ENGINE}.json"
+          if ($LASTEXITCODE -ne 0) { throw 'Stage failed' }
+      - name: Exercitar endpoint HTTP da bancada em perfil isolado
+        shell: pwsh
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: python PROGRAMA/test_staged_slicer_http.py "$env:ENGINE" "report-http-${env:ENGINE}.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -74,4 +83,5 @@ jobs:
           path: |
             report-${{ matrix.engine }}.json
             report-staged-${{ matrix.engine }}.json
+            report-http-${{ matrix.engine }}.json
           if-no-files-found: warn

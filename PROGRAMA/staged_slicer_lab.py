@@ -134,6 +134,32 @@ def run_candidate(root,engine):
         else:
             return W.run_cura(root/"runtime",work,fixture)
 
+def component_root(engine):
+    names={"OrcaSlicer":"experimental-orca-win64","CuraEngine":"experimental-cura-win64"}
+    if engine not in names:raise ValueError("Unknown experimental motor")
+    return Path(__file__).resolve().parent/"motores_embutidos"/names[engine]
+
+def run_benchmark_candidate(engine,parts,settings,expected_layers):
+    """Only laboratory endpoint. No production route or dispatch support."""
+    if sys.platform!="win32":raise ValueError("Experimental candidate only Windows")
+    root=component_root(engine)
+    verify(root,engine)
+    import prusa_local
+    prusa_local.config(settings) # validate same bounds/settings shared with Prusa
+    if settings["padrao"] not in ("grade","linhas") or settings.get("suporte") or settings.get("saia"):
+        raise ValueError("Unsupported experimental settings")
+    with tempfile.TemporaryDirectory(prefix="mesa3d-component-benchmark-") as td:
+        work=Path(td);fixture=work/"benchmark.stl"
+        prusa_local.stl(parts,settings["mesa"],fixture)
+        if engine=="OrcaSlicer":
+            record=W.run_orca(root/"runtime",work,fixture,profiles=root/"profiles-source",settings=settings,expected_layers=expected_layers)
+        else:
+            record=W.run_cura(root/"runtime",work,fixture,settings=settings,expected_layers=expected_layers)
+        result=dict(record["attempts"][-1])
+        result["tentativas"]=[{"sha256":x["sha256"],"alertas":x["preflight"]["total_alertas"],"candidato_estatico":x["candidato_estatico"]} for x in record["attempts"]]
+        result["experimental"]=True;result["perfis_locais"]=True;result["permitir_envio"]=False;result["validacao_fisica"]=False
+        return result
+
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--engine",choices=SOURCES,required=True);p.add_argument("--archives",type=Path,required=True);p.add_argument("--source-dir",type=Path,required=True);p.add_argument("--target",type=Path,required=True);p.add_argument("--report",type=Path,required=True);a=p.parse_args()
     try:

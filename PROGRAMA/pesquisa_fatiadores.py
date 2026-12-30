@@ -116,7 +116,16 @@ def benchmark(d):
             row["segundos_lab"]=round(time.monotonic()-t,3)
             r.append(row)
     for name in ("OrcaSlicer","CuraEngine"):
-        r.append({"motor":name,"erro":"Referência ainda não integrada/homologada neste pacote.","candidato_estatico":False,"validacao_fisica":False,"permitir_envio":False})
+        t=time.monotonic()
+        try:
+            import staged_slicer_lab as staged
+            if not staged.component_root(name).is_dir():
+                raise ValueError("Componente experimental ainda não presente neste pacote.")
+            row=staged.run_benchmark_candidate(name,p,a,n)
+        except (ValueError,ImportError,OSError,RuntimeError,KeyError,TimeoutExpired) as e:
+            row={"motor":name,"erro":str(e)[:500],"candidato_estatico":False,"validacao_fisica":False,"permitir_envio":False}
+        row["segundos_lab"]=round(time.monotonic()-t,3)
+        r.append(row)
     geometry=hashlib.sha256(json.dumps(p,sort_keys=True,separators=(",",":"),ensure_ascii=False).encode()).hexdigest()
     params=hashlib.sha256(json.dumps(a,sort_keys=True,separators=(",",":"),ensure_ascii=False).encode()).hexdigest()
     return {"schema":"mesa3d.lab-fatiadores.v1","geometria_sha256":geometry,"parametros_sha256":params,"ajustes_lab":a,"resultados":r,

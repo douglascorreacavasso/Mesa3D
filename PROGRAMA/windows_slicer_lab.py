@@ -110,7 +110,7 @@ def flatten(path,seen=()):
     data.update(j);data.pop("inherits",None)
     return data
 
-def orca_configs(profiles,work,emit):
+def orca_configs(profiles,work,emit,settings=None):
     base=profiles/"Creality"
     m=flatten(base/"machine"/"Creality Ender-3 S1 0.4 nozzle.json")
     p=flatten(base/"process"/"0.20mm Standard @Creality Ender3S1.json")
@@ -128,6 +128,26 @@ def orca_configs(profiles,work,emit):
              hot_plate_temp=["60"],hot_plate_temp_initial_layer=["60"],cool_plate_temp=["60"],cool_plate_temp_initial_layer=["60"],
              textured_plate_temp=["60"],textured_plate_temp_initial_layer=["60"],filament_retraction_length=["1.5"],filament_retraction_speed=["35"],
              filament_deretraction_speed=["35"],filament_start_gcode=[""],filament_end_gcode=[""])
+    if settings:
+        q=settings
+        m.update(printable_area=["0x0",f'{q["mesa"][0]}x0',f'{q["mesa"][0]}x{q["mesa"][1]}',f'0x{q["mesa"][1]}'],
+                 printable_height=str(q["mesa"][2]),nozzle_diameter=[str(q["bico"])],retraction_length=[str(q["retracao"])],
+                 retraction_speed=[str(q["vel_retracao"])],deretraction_speed=[str(q["vel_retracao"])],
+                 machine_start_gcode=f'G90\nM83\nM140 S{q["temp_mesa"]}\nM104 S{q["temp_bico_primeira"]}\nG28\nM190 S{q["temp_mesa"]}\nM109 S{q["temp_bico_primeira"]}')
+        p.update(layer_height=str(q["altura_camada"]),initial_layer_print_height=str(q["primeira_camada"]),
+                 wall_loops=str(q["paredes"]),line_width=str(q["largura_linha"]),outer_wall_line_width=str(q["largura_linha"]),
+                 inner_wall_line_width=str(q["largura_linha"]),initial_layer_line_width=str(q["largura_linha"]),
+                 sparse_infill_line_width=str(q["largura_linha"]),sparse_infill_density=str(q["preenchimento"])+"%",
+                 sparse_infill_pattern={"grade":"grid","linhas":"rectilinear"}[q["padrao"]],
+                 top_shell_layers=str(q["camadas_topo"]),bottom_shell_layers=str(q["camadas_base"]),
+                 outer_wall_speed=str(q["vel_parede"]),inner_wall_speed=str(q["vel_parede"]),
+                 sparse_infill_speed=str(q["vel_preenchimento"]),initial_layer_speed=str(q["vel_primeira"]),travel_speed=str(q["vel_viagem"]))
+        f.update(filament_diameter=[str(q["filamento"])],nozzle_temperature=[str(q["temp_bico"])],
+                 nozzle_temperature_initial_layer=[str(q["temp_bico_primeira"])],hot_plate_temp=[str(q["temp_mesa"])],
+                 hot_plate_temp_initial_layer=[str(q["temp_mesa"])],cool_plate_temp=[str(q["temp_mesa"])],
+                 cool_plate_temp_initial_layer=[str(q["temp_mesa"])],textured_plate_temp=[str(q["temp_mesa"])],
+                 textured_plate_temp_initial_layer=[str(q["temp_mesa"])],filament_retraction_length=[str(q["retracao"])],
+                 filament_retraction_speed=[str(q["vel_retracao"])],filament_deretraction_speed=[str(q["vel_retracao"])])
     paths=[]
     for name,data in (("machine",m),("process",p),("filament",f)):
         path=work/(name+".json");path.write_text(json.dumps(data,sort_keys=True,ensure_ascii=False),encoding="utf8");paths.append(path)
@@ -147,24 +167,24 @@ def layer_count(text):
     matches=re.findall(r"(?m)^;\s*(?:LAYER_COUNT:|total layer number\s*[:=]\s*)(\d+)",text,re.I)
     return int(matches[-1]) if matches else len(re.findall(r"(?mi)^;\s*(?:LAYER_CHANGE|CHANGE_LAYER|LAYER:\d+)\s*$",text)) or None
 
-def evaluate(name,text,provenance):
+def evaluate(name,text,provenance,expected_layers=25):
     r=inspect_candidate(name,text,provenance)
     r["camadas_reportadas"]=layer_count(text)
-    if r["camadas_reportadas"]!=25:
-        r["candidato_estatico"]=False;r["erro"]="Número de camadas diferente da moldura nominal"
+    if r["camadas_reportadas"]!=expected_layers:
+        r["candidato_estatico"]=False;r["erro"]="Número de camadas diferente da geometria nominal"
     return r
 
-def run_orca(root,work,fixture,profiles=None):
+def run_orca(root,work,fixture,profiles=None,settings=None,expected_layers=25):
     exe=unique(root,"orca-slicer.exe")
     profiles= profiles if profiles is not None else fetch_orca_profiles(work)
     attempts=[]
     for emit in (True,False):
         dest=work/("initial" if emit else "corrected");dest.mkdir()
-        machine,process,filament=orca_configs(profiles,dest,emit)
+        machine,process,filament=orca_configs(profiles,dest,emit,settings)
         r=command([exe,"--datadir",dest/"orca-data","--load-settings",f"{machine};{process}","--load-filaments",filament,
                    "--slice","0","--strict","--outputdir",dest,"--export-3mf","frame.3mf",fixture],dest)
         if r.returncode:raise RuntimeError("Orca retornou "+str(r.returncode)+": "+(r.stdout+r.stderr)[-2000:])
-        out=result_file(dest);report=evaluate("OrcaSlicer",out,"Orca 2.5.5 Windows official portable, reference nominal")
+        out=result_file(dest);report=evaluate("OrcaSlicer",out,"Orca 2.5.5 Windows official portable, reference nominal",expected_layers)
         report["emit_machine_limits_to_gcode"]=emit
         attempts.append(report)
         if report["candidato_estatico"]:break
@@ -174,7 +194,7 @@ def run_orca(root,work,fixture,profiles=None):
         if any(not x["erro"].startswith("Comando não permitido neste perfil: M20") for x in report["preflight"]["alertas"]):break
     return {"exe_sha256":digest(exe),"attempts":attempts,"pass":attempts[-1]["candidato_estatico"]}
 
-def run_cura(root,work,fixture):
+def run_cura(root,work,fixture,settings=None,expected_layers=25):
     exe=unique(root,"CuraEngine.exe")
     donor=unique(root,"two_trees_bluer.def.json")
     resources=donor.parent.parent
@@ -183,12 +203,26 @@ def run_cura(root,work,fixture):
     a.update(wall_line_count=1,wall_thickness=.45,line_width=.45,wall_line_width_0=.45,wall_line_width_x=.45,
              layer_height=.2,layer_height_0=.2,top_layers=0,bottom_layers=0,top_bottom_thickness=0,
              infill_sparse_density=0,infill_line_distance=0,fill_outline_gaps=True)
+    if settings:
+        q=settings;density=q["preenchimento"];width=q["largura_linha"];pattern={"grade":"grid","linhas":"lines"}[q["padrao"]]
+        a.update(machine_width=q["mesa"][0],machine_depth=q["mesa"][1],machine_height=q["mesa"][2],
+                 machine_start_gcode="G28",wall_line_count=q["paredes"],wall_thickness=width*q["paredes"],line_width=width,
+                 wall_line_width_0=width,wall_line_width_x=width,skin_line_width=width,infill_line_width=width,
+                 layer_height=q["altura_camada"],layer_height_0=q["primeira_camada"],top_layers=q["camadas_topo"],bottom_layers=q["camadas_base"],
+                 top_bottom_thickness=max(q["camadas_topo"],q["camadas_base"])*q["altura_camada"],infill_sparse_density=density,
+                 infill_pattern=pattern,infill_line_distance=(width*100/density*(2 if pattern=="grid" else 1) if density else 0),
+                 speed_print=q["vel_parede"],speed_wall=q["vel_parede"],speed_wall_0=q["vel_parede"],speed_wall_x=q["vel_parede"],
+                 speed_infill=q["vel_preenchimento"],speed_layer_0=q["vel_primeira"],speed_travel=q["vel_viagem"],material_diameter=q["filamento"])
+        b.update(machine_nozzle_size=q["bico"],retraction_amount=q["retracao"],retraction_speed=q["vel_retracao"],
+                 retraction_retract_speed=q["vel_retracao"],retraction_prime_speed=q["vel_retracao"],material_print_temperature=q["temp_bico"],
+                 material_bed_temperature=q["temp_mesa"],material_print_temperature_layer_0=q["temp_bico_primeira"],
+                 material_bed_temperature_layer_0=q["temp_mesa"],material_diameter=q["filamento"])
     cfg=work/"resolved.json";cfg.write_text(json.dumps({"global":a,"extruder.0":b}),encoding="utf8")
     output=work/"frame.gcode";d=resources/"definitions";e=resources/"extruders"
     num=command([exe,"slice","-m2","-v","-d",os.pathsep.join((str(d),str(e))),"-j",d/"two_trees_bluer.def.json",
                  "-r",cfg,"-l",fixture,"-o",output],work)
     if num.returncode or not output.is_file() or not output.stat().st_size:raise RuntimeError("Cura falhou: "+(num.stderr+num.stdout)[-2000:])
-    report=evaluate("CuraEngine",output.read_text(encoding="utf8"),"Cura 5.14.1 Windows release, nominal synthetic")
+    report=evaluate("CuraEngine",output.read_text(encoding="utf8"),"Cura 5.14.1 Windows release, nominal synthetic",expected_layers)
     return {"exe_sha256":digest(exe),"attempts":[report],"pass":report["candidato_estatico"]}
 
 def run_internal(verts,faces,work):
