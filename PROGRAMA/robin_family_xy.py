@@ -33,7 +33,16 @@ class RobinFamilyXY:
         self.pending=None
         self.previous=None
         self._micro_receipt=None
+        self._session_port=None
+        self._history=[]
+        self._awaiting_observation=None
     def status(self,conn):
+        if conn.porta is not self._session_port:
+            self._session_port=conn.porta
+            self._micro_receipt=None
+            self._awaiting_observation=None
+            self._history=[]
+            self.pending=None
         s=conn.situacao();info=s.get("info") or {}
         worker=getattr(conn,"trab",None)
         ready=bool(conn.porta and s.get("conectado") and info.get("porta") not in (None,"","VIRTUAL")
@@ -42,6 +51,8 @@ class RobinFamilyXY:
                    and not getattr(conn,"_stream_uncertain",False))
         return {"disponivel":ready,"porta":info.get("porta"),"firmware_declarado":info.get("firmware_declarado"),
                 "homologado":False,"envio_usb_ativo":False,
+                "observacao_pendente":self._awaiting_observation,
+                "historico":list(self._history),
                 "observacao":"Somente qualificação fria de uma etapa; build exato não comprovado. Presença física e limites confirmados são obrigatórios."}
     def _check(self,conn,port,name):
         s=self.status(conn)
@@ -94,6 +105,8 @@ class RobinFamilyXY:
         self._consent(data)
         state=self.status(conn)
         if not state["disponivel"] or data.get("porta")!=state["porta"]:raise ValueError("Sessão física ociosa selecionada não disponível.")
+        if self._awaiting_observation:
+            raise ValueError("Registre a observação física da etapa anterior antes de preparar nova.")
         axis=data.get("eixo")
         if axis not in ("X","Y"):raise ValueError("Somente X/Y.")
         step=data.get("passo_mm",.04)
@@ -114,7 +127,9 @@ class RobinFamilyXY:
         if pos[2]<5 or any(not lo+5<=v<=hi-5 for v,(lo,hi) in zip(pos[:2],snap["limites"][:2])) or any(not lo+5<=v<=hi-5 for v,(lo,hi) in zip(pos[:2],nominal)):
             raise ValueError("Posição fora de margem de 5 mm ou folga Z insuficiente.")
         i="XY".index(axis);lo=max(nominal[i][0],snap["limites"][i][0]);hi=min(nominal[i][1],snap["limites"][i][1])
-        sign=1 if hi-pos[i]>=pos[i]-lo else -1
+        direction=data.get("direcao_solicitada")
+        if direction not in (None,"+","-"):raise ValueError("Direção deve ser + ou -.")
+        sign=(1 if direction=="+" else -1) if direction else (1 if hi-pos[i]>=pos[i]-lo else -1)
         if larger and sign!=self._micro_receipt["sign"]:
             raise ValueError("Direção proposta mudou desde a microetapa; nova microqualificação necessária.")
         margin=30 if step==10 else 10
@@ -191,9 +206,36 @@ class RobinFamilyXY:
             self.previous={"porta":name,"antes":before["xyz"],"depois":xyz,"delta_logico_mm":delta,"g21_ack":mm,"passo_mm_solicitado":step,
                            "microetapa_validada_sessao":bool(self._micro_receipt),
                            "homologado":False,"envio_usb_ativo":False,"limites_fisicos_medidos":False,"observacao_fisica_pendente":True,
+                           "eixo":axis,"direcao":"+" if sign>0 else "-",
+                           "id_etapa":secrets.token_urlsafe(16),
                            "aviso":"Resposta lógica coerente; confirme visualmente. Não comprova build, proteção térmica ou impressão."}
+            self._history.append(dict(self.previous))
+            self._awaiting_observation=self.previous["id_etapa"]
             return self.previous
-        except Exception:
+        except Exception as exc:
+            self._history.append({"status":"falha_interrompida","eixo":axis,"direcao":"+" if sign>0 else "-",
+                                  "passo_mm_solicitado":step,"antes":before["xyz"],"erro":str(exc),
+                                  "homologado":False})
             conn._stream_uncertain=True
             conn.estado["erro_stream_serial"]="Qualificação fria interrompida; verifique a máquina fisicamente. Não repita comandos."
             raise
+
+    def observe(self,conn,data):
+        state=self.status(conn)
+        if not self._awaiting_observation or data.get("id_etapa")!=self._awaiting_observation or data.get("confirmado") is not True:
+            raise ValueError("Confirme explicitamente a observação física desta etapa.")
+        if data.get("sem_anomalia") not in (True,False) or type(data.get("sem_anomalia")) is not bool:
+            raise ValueError("Informe se houve anomalia física; silêncio não confirma.")
+        # An affirmative observation means the operator saw no anomaly, not that
+        # a micromovement or distance was independently measured.
+        result=self._history[-1]
+        if result.get("id_etapa")!=data["id_etapa"]:raise ValueError("Etapa diferente do registro corrente.")
+        result.update({"observacao_fisica_pendente":False,
+                       "sem_anomalia_observada":data["sem_anomalia"],
+                       "status":"observado_sem_anomalia" if data["sem_anomalia"] else "falha_observada"})
+        self._awaiting_observation=None
+        if data["sem_anomalia"] is False:
+            self._micro_receipt=None
+            conn._stream_uncertain=True
+            conn.estado["erro_stream_serial"]="Operador observou anomalia física. Pare e verifique; não repita."
+        return dict(result)

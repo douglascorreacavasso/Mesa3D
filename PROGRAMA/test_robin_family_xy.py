@@ -73,6 +73,7 @@ class Tests(unittest.TestCase):
         p=a.prepare(c,req())
         r=a.run(c,req(token=p["token"]))
         self.assertTrue(r["microetapa_validada_sessao"])
+        a.observe(c,{"id_etapa":r["id_etapa"],"confirmado":True,"sem_anomalia":True})
     def test_stage10mm_same_session_g21_and_clearance(self):
         c=Fake();a=adapter();self._micro(c,a)
         p=a.prepare(c,req(passo_mm=10,microetapa_observada=True))
@@ -105,8 +106,18 @@ class Tests(unittest.TestCase):
         with self.assertRaises(RuntimeError):a.run(c,req(token=p["token"],microetapa_observada=True,trajeto_local_livre_30mm=True))
         self.assertEqual(len([x for x in c.sent if x.startswith("G1 ")]),1)
         self.assertTrue(c._stream_uncertain)
+    def test_requested_reverse_direction_and_observation_gate(self):
+        c=Fake();a=adapter()
+        p=a.prepare(c,req(direcao_solicitada="-"))
+        r=a.run(c,req(token=p["token"],direcao_confirmada="-"))
+        with self.assertRaises(ValueError):a.prepare(c,req(passo_mm=10,microetapa_observada=True,direcao_solicitada="-"))
+        a.observe(c,{"id_etapa":r["id_etapa"],"confirmado":True,"sem_anomalia":True})
+        # Fake starts at X15: there is insufficient 30 mm towards negative X.
+        with self.assertRaises(ValueError):a.prepare(c,req(passo_mm=10,microetapa_observada=True,direcao_solicitada="-"))
+        self.assertEqual([x for x in c.sent if x.startswith("G1 ")],["G1 X-0.040 F2"])
     def test_unknown_initial_g21_no_larger_move(self):
         c=Fake();c.mode_unknown=True;a=adapter()
-        p=a.prepare(c,req());a.run(c,req(token=p["token"]))
+        p=a.prepare(c,req());r=a.run(c,req(token=p["token"]))
+        a.observe(c,{"id_etapa":r["id_etapa"],"confirmado":True,"sem_anomalia":True})
         with self.assertRaises(ValueError):a.prepare(c,req(passo_mm=1,microetapa_observada=True))
 if __name__=="__main__":unittest.main()

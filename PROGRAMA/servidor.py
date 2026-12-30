@@ -618,6 +618,8 @@ def robin_cold_action(d):
             return ROBIN_FAMILY_XY.prepare(CON,d)
         if d.get("acao")=="executar":
             return ROBIN_FAMILY_XY.run(CON,d)
+        if d.get("acao")=="observar":
+            return ROBIN_FAMILY_XY.observe(CON,d)
         raise ValueError("Ação de qualificação fria desconhecida.")
 GET["/api/qualificacao/robin/frio"] = robin_cold_status
 POST["/api/qualificacao/robin/frio"] = robin_cold_action
