@@ -6,8 +6,7 @@ from serial_win import valid_ack,is_ack,is_failure
 
 DECLARED="Robin_nano_v2.0.3.c"
 OBS=("operador_presente","chave_fisica_acessivel","mesa_area_livre","homing_fisico_confirmado",
-     "orientacao_xy_confirmada","folga_z_fisica_confirmada","limites_fisicos_confirmados",
-     "aceita_modo_modal_temporario")
+     "orientacao_xy_confirmada","folga_z_fisica_confirmada","aceita_modo_modal_temporario")
 CAPS={"EEPROM":1,"VOLUMETRIC":1,"AUTOREPORT_TEMP":1,"PRINT_JOB":1,"AUTOLEVEL":1,
       "Z_PROBE":1,"LEVELING_DATA":1,"EMERGENCY_PARSER":0}
 NUM=r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)"
@@ -80,6 +79,15 @@ class RobinFamilyXY:
     def _consent(self,data):
         if data.get("confirmado") is not True or any(data.get(k) is not True for k in OBS):
             raise ValueError("Confirme cada condição física, homing anterior e modo modal temporário.")
+    def diagnostic(self,conn,data):
+        if data.get("confirmado") is not True:
+            raise ValueError("Autorize exclusivamente consultas de leitura da sessão física.")
+        state=self.status(conn)
+        if not state["disponivel"] or data.get("porta")!=state["porta"]:
+            raise ValueError("Sessão física ociosa selecionada não disponível.")
+        return {"diagnostico":self._snapshot(conn,conn.porta,state["porta"]),
+                "limites_fisicos_medidos":False,"homologado":False,"envio_usb_ativo":False}
+
     def prepare(self,conn,data):
         self.pending=None
         self._consent(data)
@@ -87,19 +95,22 @@ class RobinFamilyXY:
         if not state["disponivel"] or data.get("porta")!=state["porta"]:raise ValueError("Sessão física ociosa selecionada não disponível.")
         axis=data.get("eixo")
         if axis not in ("X","Y"):raise ValueError("Somente X/Y.")
-        physical=data.get("limites_xy_fisicos_mm")
-        if not isinstance(physical,list) or len(physical)!=2 or any(not isinstance(p,list) or len(p)!=2 or not all(finite(v) for v in p) or p[1]-p[0]<15 for p in physical):
-            raise ValueError("Limites físicos XY conhecidos são obrigatórios.")
+        nominal=data.get("limites_xy_nominais_mm")
+        if not isinstance(nominal,list) or len(nominal)!=2 or any(not isinstance(p,list) or len(p)!=2 or not all(finite(v) for v in p) or p[1]-p[0]<20 for p in nominal):
+            raise ValueError("Limites nominais do perfil/fabricante são obrigatórios; não são medidas físicas.")
         port,name=conn.porta,state["porta"];snap=self._snapshot(conn,port,name);pos=snap["xyz"]
         # User confirms physical position is interior and clearance separately, not inferred from M114.
-        if pos[2]<5 or any(not lo+5<=v<=hi-5 for v,(lo,hi) in zip(pos[:2],snap["limites"][:2])) or any(not lo+5<=v<=hi-5 for v,(lo,hi) in zip(pos[:2],physical)):
+        if pos[2]<5 or any(not lo+5<=v<=hi-5 for v,(lo,hi) in zip(pos[:2],snap["limites"][:2])) or any(not lo+5<=v<=hi-5 for v,(lo,hi) in zip(pos[:2],nominal)):
             raise ValueError("Posição fora de margem de 5 mm ou folga Z insuficiente.")
-        i="XY".index(axis);lo=max(physical[i][0],snap["limites"][i][0]);hi=min(physical[i][1],snap["limites"][i][1])
+        i="XY".index(axis);lo=max(nominal[i][0],snap["limites"][i][0]);hi=min(nominal[i][1],snap["limites"][i][1])
         sign=1 if hi-pos[i]>=pos[i]-lo else -1
-        if not lo+5<=pos[i]+sign*1.016<=hi-5:raise ValueError("Não há margem para o pior caso de 1,016 mm.")
+        if not lo+5<=pos[i]+sign*1.016<=hi-5 or (hi-pos[i] if sign>0 else pos[i]-lo)<10:
+            raise ValueError("Não há margem nominal/lógica de 10mm na direção escolhida.")
         token=secrets.token_urlsafe(24)
         self.pending=(token,time.monotonic()+90,port,name,axis,sign,snap)
-        return {"token":token,"eixo":axis,"incremento_unidades":.04*sign,"velocidade_unidades_min":2,
+        return {"token":token,"eixo":axis,"direcao":"+" if sign>0 else "-","incremento_unidades":.04*sign,"velocidade_unidades_min":2,
+                "limites_xy_nominais_mm":nominal,"limites_fisicos_medidos":False,
+                "confirmacao_pendente":"Confirme verbalmente pelo menos 10 mm livres de obstrução na direção indicada e folga física do bico ≥5 mm.",
                 "pior_caso_mm":1.016,"expira_s":90,"antes":snap,"homologado":False,
                 "aviso":"G21 e G91 temporários, depois um único G1 relativo de 0,04 e M400; G90 se leitura posterior coerente. Não é prova do build exato. Mantenha chave física pronta."}
     def run(self,conn,data):
@@ -108,6 +119,8 @@ class RobinFamilyXY:
         if not pending:raise ValueError("Prepare e confirme a etapa antes.")
         token,expiry,port,name,axis,sign,before=pending
         if data.get("token")!=token or time.monotonic()>expiry:raise ValueError("Token inválido/expirado.")
+        if data.get("trajeto_local_livre_10mm") is not True or data.get("direcao_confirmada") != ("+" if sign>0 else "-"):
+            raise ValueError("Confirme visualmente margem livre de 10 mm na direção indicada; sem isso não há movimento.")
         self._check(conn,port,name)
         current=self._snapshot(conn,port,name)
         for k in ("xyz","endstops","limites","configuracao"):
@@ -144,7 +157,7 @@ class RobinFamilyXY:
             if end!=before["endstops"]:raise RuntimeError("Estado dos endstops mudou.")
             modal("G90")
             self.previous={"porta":name,"antes":before["xyz"],"depois":xyz,"delta_logico_mm":delta,"g21_ack":mm,
-                           "homologado":False,"envio_usb_ativo":False,"observacao_fisica_pendente":True,
+                           "homologado":False,"envio_usb_ativo":False,"limites_fisicos_medidos":False,"observacao_fisica_pendente":True,
                            "aviso":"Resposta lógica coerente; confirme visualmente. Não comprova build, proteção térmica ou impressão."}
             return self.previous
         except Exception:

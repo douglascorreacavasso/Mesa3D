@@ -29,12 +29,19 @@ class Fake:
             arg=c.split()[1];i="XY".index(arg[0]);self.xyz[i]+=float(arg[1:])*(25.4 if self.mode_unknown else 1)+(10 if self.wrong else 0)
         return ["ok"]
 def req(**more):
-    return dict({"confirmado":True,"porta":"TEST","eixo":"X","limites_xy_fisicos_mm":[[0,200],[0,200]],**FLAGS},**more)
+    return dict({"confirmado":True,"porta":"TEST","eixo":"X","limites_xy_nominais_mm":[[0,200],[0,200]],"trajeto_local_livre_10mm":True,"direcao_confirmada":"+",**FLAGS},**more)
 def adapter():return RobinFamilyXY(ler_m115)
 class Tests(unittest.TestCase):
     def test_m211_correlated(self):
         r=Response("M211");r.feed("ok T:25 /0 B:25 /0");r.feed("ok");self.assertFalse(r.done)
         r.feed(Fake().bounds);self.assertFalse(r.done);r.feed("ok");self.assertTrue(r.done)
+    def test_readonly_diagnostic_does_not_need_physical_confirmations(self):
+        c=Fake();a=adapter();r=a.diagnostic(c,{"confirmado":True,"porta":"TEST"})
+        self.assertFalse(r["limites_fisicos_medidos"]);self.assertEqual(set(c.sent),READS)
+    def test_missing_direction_confirmation_no_motion(self):
+        c=Fake();a=adapter();p=a.prepare(c,req())
+        with self.assertRaises(ValueError):a.run(c,req(token=p["token"],trajeto_local_livre_10mm=False))
+        self.assertTrue(all(x in READS for x in c.sent))
     def test_cold_relative_mm(self):
         c=Fake();a=adapter();p=a.prepare(c,req());r=a.run(c,req(token=p["token"]))
         self.assertEqual([x for x in c.sent if x not in READS],["G21","G91","G1 X0.040 F2","M400","G90"])

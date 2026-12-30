@@ -612,6 +612,8 @@ def robin_cold_status(d):
         return ROBIN_FAMILY_XY.status(CON)
 def robin_cold_action(d):
     with MACHINE_LOCK, CON.trava:
+        if d.get("acao")=="diagnosticar":
+            return ROBIN_FAMILY_XY.diagnostic(CON,d)
         if d.get("acao")=="preparar":
             return ROBIN_FAMILY_XY.prepare(CON,d)
         if d.get("acao")=="executar":
