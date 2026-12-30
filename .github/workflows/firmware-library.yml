@@ -1,0 +1,53 @@
+name: Mesa3D - biblioteca de instalação e backup de leitura
+on:
+  pull_request:
+    paths:
+      - 'PROGRAMA/firmware_library.py'
+      - 'PROGRAMA/test_firmware_library.py'
+      - 'PROGRAMA/servidor.py'
+      - 'PROGRAMA/web/firmware-library*'
+      - 'PROGRAMA/web/test-firmware-library.mjs'
+      - 'PROGRAMA/web/app.js'
+      - 'PROGRAMA/web/index.html'
+      - 'DISTRIBUICAO/test_firmware_library_browser.py'
+      - '.github/workflows/firmware-library.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Backup de relatório com consentimento e integridade (simulado)
+        working-directory: PROGRAMA
+        run: python -B -m unittest -v test_firmware_library
+      - name: Modal, navegação e rotas (sintético)
+        shell: bash
+        run: |
+          node --test PROGRAMA/web/test-firmware-library.mjs
+          node --check PROGRAMA/web/firmware-library-ui.mjs
+          node --input-type=module --check < PROGRAMA/web/app.js
+          python -B -c "import ast,pathlib; ast.parse(pathlib.Path('PROGRAMA/servidor.py').read_text(encoding='utf-8'))"
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python DISTRIBUICAO/test_firmware_library_browser.py

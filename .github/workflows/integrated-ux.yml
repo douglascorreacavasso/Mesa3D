@@ -1,0 +1,28 @@
+name: Mesa3D - UX integrada
+on:
+  pull_request:
+    paths:
+      - 'PROGRAMA/web/**'
+      - 'PROGRAMA/native_chrome.py'
+      - 'DISTRIBUICAO/test_integrated_ux.py'
+      - '.github/workflows/integrated-ux.yml'
+  workflow_dispatch:
+jobs:
+  app-entrypoint:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright
+      - run: python -m playwright install chromium
+      - run: python DISTRIBUICAO/test_integrated_ux.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integrated-ux-${{ matrix.os }}
+          path: docs/browser-results/integrated-ux/

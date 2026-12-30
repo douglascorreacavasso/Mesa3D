@@ -19,7 +19,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(WEB))) as s
     url=f'http://127.0.0.1:{server.server_port}/index.html?preview=1'
     try:
         with sync_playwright() as pw:
-            browser=pw.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+            browser=pw.chromium.launch(executable_path=os.environ.get('MESA3D_CHROMIUM_PATH') or None,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
             for compact,motion in [(False,'no-preference'),(True,'reduce')]:
                 page=browser.new_page(viewport={'width':1180 if compact else 1440,'height':666 if compact else 900},reduced_motion=motion)
                 errors=[];posts=[];page.on('pageerror',lambda e:errors.append(str(e)))
@@ -29,9 +29,9 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(WEB))) as s
                 page.wait_for_function('window.IMP3D && window.IMP3D.S.perfis',timeout=25000)
                 page.locator('#btUniversal').click()
                 cards=page.locator('#testGallery .test-gallery-card')
-                assert len(MODELS)==4
+                assert len(MODELS)==5
                 expect(cards).to_have_count(len(MODELS),timeout=15000)
-                page.wait_for_function('document.querySelectorAll("#testGallery [data-preview=ready]").length===4',timeout=25000)
+                page.wait_for_function('document.querySelectorAll("#testGallery [data-preview=ready]").length===5',timeout=25000)
                 assert page.evaluate('IMP3D.S.objetos.length')==0,"Preview added objects without click"
                 first=cards.evaluate_all("""els=>els.map(b=>{const c=b.querySelector('canvas'),a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;return {id:b.dataset.testModel,tri:Number(b.dataset.triangles),pixels:a.filter((v,i)=>i%4===3&&v>0).length,frames:Number(c.dataset.frames),img:c.toDataURL()}})""")
                 assert [x['id'] for x in first]==[m['id'] for m in MODELS]
@@ -45,7 +45,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(WEB))) as s
                     assert all(x['img']!=y[1] and x['frames']<y[0] for x,y in zip(first,second)),'No animation'
                 if not compact:
                     # Each preview uses full parsed geometry; verify exact triangle count/name after click.
-                    for i,model in enumerate(MODELS):
+                    for i,model in enumerate([m for m in MODELS if m.get('acao')!='configurar-moldura']):
                         card=page.locator('#testGallery [data-test-model="'+model['id']+'"]')
                         card.click()
                         page.wait_for_function('n=>IMP3D.S.objetos.length===n',arg=i+1,timeout=10000)
@@ -55,10 +55,31 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(WEB))) as s
                         before=page.evaluate('Number(document.querySelector("#testGallery canvas").dataset.frames)')
                         page.wait_for_timeout(250)
                         assert page.evaluate('Number(document.querySelector("#testGallery canvas").dataset.frames)')==before,'Animation persisted after modal close'
-                        if i+1<len(MODELS):
+                        if i+1<4:
                             page.locator('#btUniversal').click()
-                            page.wait_for_function('document.querySelectorAll("#testGallery [data-preview=ready]").length===4',timeout=25000)
+                            page.wait_for_function('document.querySelectorAll("#testGallery [data-preview=ready]").length===5',timeout=25000)
                     page.screenshot(path=OUT/'quatro-modelos-na-mesa.png')
+                    # Fifth card must configure the approved default without adding a scene object.
+                    for dismiss in ('escape','close'):
+                        page.locator('#btUniversal').click()
+                        moldura=page.locator('#testGallery [data-test-model="moldura20"]')
+                        moldura.scroll_into_view_if_needed()
+                        expect(moldura).to_have_attribute('data-preview','ready',timeout=25000)
+                        moldura.click()
+                        expect(page.locator('#firstLayerDialog')).to_be_visible()
+                        expect(page.locator('#modal')).to_be_hidden()
+                        assert page.evaluate('IMP3D.S.objetos.length')==4
+                        expect(page.locator('#flMode')).to_have_value('moldura20')
+                        expect(page.locator('#flLayers')).to_have_value('25')
+                        expect(page.locator('#flClose')).to_be_visible()
+                        page.locator('#flBody').evaluate('(e)=>e.scrollTop=e.scrollHeight')
+                        box=page.locator('#flClose').bounding_box()
+                        assert box and 0<=box['x']<=1440-box['width'] and box['y']>=0 and box['y']+box['height']<=900
+                        if dismiss=='escape':page.keyboard.press('Escape')
+                        else:page.locator('#flClose').click()
+                        expect(page.locator('#firstLayerDialog')).to_be_hidden()
+                        expect(page.locator('#modal')).to_be_hidden()
+                        expect(page.locator('#btUniversal')).to_be_focused()
                 else:
                     page.locator('#modal .fechar').click()
                 assert not posts,posts

@@ -45,8 +45,9 @@ GEOMETRY = r"""
   }
   const side=q('#lateral'), m=q('#motorFatiar'), f=q('#btFatiar'), topo=q('#topo'), main=q('main');
   const detector=q('#detectorImpressora');
-  const headerEnd=detector && visible(detector) ? bounds(detector).bottom : bounds(topo).bottom;
-  const result={toolbar, headerHeight:bounds(topo).height, viewHeight:bounds(q('#vista')).height,
+  const headerEnd=bounds(topo).bottom;
+  const detectorIntegrated=!!detector&&detector.parentElement?.id==='topoDir'&&inside(detector,topo)&&q('#mdDetectPopover')?.hidden;
+  const result={toolbar,detectorIntegrated, headerHeight:bounds(topo).height, viewHeight:bounds(q('#vista')).height,
     gap:bounds(main).top-headerEnd, headerTop:bounds(topo).top,
     motorInitial:inside(m,side), fatiarInitial:inside(f,side),
     upperToolbarBottom:bounds(q('#barraTopo')).bottom,
@@ -88,9 +89,10 @@ def run(root=ROOT, *, css_override=None, html_override=None, continuity_override
             for w,h in VIEWPORTS:
                 for extra_strip in (False,True):
                     fixture=html
-                    # Exercise the new compact detector row being integrated separately.
-                    if extra_strip and 'id="detectorImpressora"' not in fixture:
-                        fixture=fixture.replace('</header>','</header><section id="detectorImpressora" style="flex:0 0 56px;min-height:56px;border-bottom:1px solid #28536b">Detectar impressora — fixture sem hardware</section>',1)
+                    # Exercise the compact connected-status badge without adding a row.
+                    if extra_strip:
+                        fixture=fixture.replace('<body>','<body data-native-modes="1">',1)
+                        fixture=fixture.replace('<span id="mdDetectBadge" aria-hidden="true" hidden></span>','<span id="mdDetectBadge" aria-hidden="true">COM7</span>',1)
                     page=b.new_page(viewport={'width':w,'height':h},device_scale_factor=1)
                     def handler(route):
                         parsed=urlparse(route.request.url)
@@ -113,11 +115,17 @@ def run(root=ROOT, *, css_override=None, html_override=None, continuity_override
                         if screenshots and not extra_strip:
                             page.screenshot(path=Path(screenshots)/f'layout-{w}x{h}.png')
                         result=page.evaluate(GEOMETRY)
+                        assert page.locator('#modos').is_visible() != extra_strip
+                        toggle=page.locator('#btPainel')
+                        assert toggle.is_visible() and toggle.inner_text()=='←'
+                        toggle.click(); assert toggle.inner_text()=='→' and not page.locator('#lateral').is_visible()
+                        toggle.click(); assert toggle.inner_text()=='←' and page.locator('#lateral').is_visible()
                         if screenshots and not extra_strip:
                             page.screenshot(path=Path(screenshots)/f'layout-{w}x{h}-fim.png')
-                        tag=f'{w}x{h} strip={extra_strip}'
+                        tag=f'{w}x{h} connected_badge={extra_strip}'
                         missing=[t['id'] for t in result['toolbar'] if not t['reachable']]
                         clipped=[t['id'] for t in result['toolbar'] if not t['initial']]
+                        assert result['detectorIntegrated'], (tag,'detecção fora da barra ou popover aberto')
                         assert abs(result['gap']) <= 1, (tag, 'espaco indevido topo/main',result['gap'])
                         assert result['headerTop']==0 and result['headerAfter']==0 and result['rootScroll']==[0,0], (tag,'scroll raiz',result)
                         assert not missing, (tag,'ferramenta inalcançável',missing)

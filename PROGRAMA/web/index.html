@@ -5,7 +5,7 @@
 <title>Mesa 3D · Engenharia de impressão</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="mesa3d.svg">
-<link rel="stylesheet" href="estilo.css"><link rel="stylesheet" href="printer-discovery.css"><link rel="stylesheet" href="cain-mesa.css">
+<link rel="stylesheet" href="estilo.css"><link rel="stylesheet" href="printer-discovery.css"><link rel="stylesheet" href="cain-mesa.css"><link rel="stylesheet" href="session-menu.css"><link rel="stylesheet" href="firmware-library.css">
 <!-- Impressora 3D v2.0 (Claude, 07/12/2026). Tela no jeito do PrusaSlicer 2.9.5 (mesmas abas, barras, painéis, nomes em português
      da tradução oficial e cores da visualização), especializada na impressora do doug. Ícones: PrusaSlicer (AGPL-3.0), ver icones/LEIA-ME_ORIGEM.txt.
      O fatiador é o nosso (E:\PROJETOS\SCAN3D\PROGRAMA\scan3d\fatiador.py); o PrusaSlicer de verdade só entra no extra "Comparar". -->
@@ -23,24 +23,40 @@
   <div id="modos" title="Modo: quantas opções aparecem (igual ao PrusaSlicer)">
     <button data-modo="simples" class="ativo"><i class="bola simples"></i>Simples</button>
     <button data-modo="avancado"><i class="bola avancado"></i>Avançado</button>
-    <button data-modo="especialista"><i class="bola especialista"></i>Especialista</button>
+    <button data-modo="especialista"><i class="bola especialista"></i>Especializado</button>
   </div>
   <div id="topoDir">
-    <button class="bt-topo" id="saveSession" title="Salvar geometria e posições no computador">Salvar sessão</button><button class="bt-topo" id="restoreSession">Recuperar</button><button class="bt-topo" id="previousSession">Anterior</button><a class="bt-topo" id="managerLink" href="/gerencia.html">Motores</a><a class="bt-topo" href="conhecimento.html" id="knowledgeLink">Conhecimento</a> <a class="bt-topo" href="ferramentas-gcode.html" id="gcodeToolsLink">Ferramentas de G-code</a>
-    <button class="bt-topo" id="autoSession" title="Salvamento automático da geometria">Auto: iniciar</button><button class="bt-topo" id="autoRecover">Recuperar auto</button><button class="bt-topo" id="autoPrevious">Auto anterior</button><button class="bt-topo" id="installLocal" onclick="location.href='/distribuicao/'">↓ Instalação</button>
-    <button class="bt-topo" onclick="location.href='central.html'">Central universal</button>
-    <button id="btPainel" class="bt-topo" aria-expanded="true">Painel</button>
-    <button class="bt-topo" id="btUniversal">Testes universais</button><button class="bt-topo" id="btFirstLayer">Primeira camada</button><button id="btDiagnostico" class="bt-topo" title="Verificar ambiente local, versão e portas sem conectar">Diagnóstico do ambiente</button>
-    <button id="btExtras" class="bt-topo" title="As ferramentas a mais, feitas para a sua BLU-3">Extras da BLU-3 ▾</button>
+    <div id="detectorImpressora" data-state="initial" role="group" aria-label="Detecção da impressora">
+      <button type="button" id="mdDetectScan" class="bt-topo md-detect-attention" aria-controls="mdDetectPopover" aria-expanded="false" aria-label="Detectar impressora" aria-describedby="mdDetectState"><span>Detectar impressora</span><span id="mdDetectBadge" aria-hidden="true" hidden></span></button>
+      <div id="mdDetectPopover" role="group" aria-label="Detalhes da detecção" hidden>
+        <div id="mdDetectHeading"><strong>Detecção da impressora</strong><button type="button" id="mdDetectDismiss" aria-label="Fechar detalhes da detecção">×</button></div>
+        <span id="mdDetectState" role="status" aria-live="polite">Aguardando inventário passivo de dispositivos…</span>
+        <progress id="mdDetectProgress" max="2" value="0" aria-label="Progresso da detecção" hidden></progress>
+        <span id="mdDetectPhase" role="status" aria-live="polite"></span>
+        <div id="mdDetectActions" hidden>
+          <select id="mdDetectPort" aria-label="Porta candidata" hidden></select>
+          <button type="button" id="mdDetectReview" hidden>Sim, revisar conexão</button>
+          <button type="button" id="mdDetectDeep" hidden>Sim, está ligada — busca profunda</button>
+          <button type="button" id="mdDetectDecline" hidden>Não agora</button>
+        </div>
+        <span id="mdDetectDetail">A busca inicial não abre nenhuma porta serial.</span>
+      </div>
+    </div>
+    <!-- detector-end -->
+    <div id="sessionControl" class="session-split" role="group" aria-label="Salvar sessão"><button class="bt-topo" id="saveSession" title="Salvar a bancada agora no computador" disabled>Salvar sessão</button><button class="bt-topo session-arrow" id="sessionMenuToggle" title="Opções de salvamento e recuperação" aria-label="Opções de salvamento e recuperação" aria-expanded="false" aria-controls="sessionMenu" disabled>▾</button></div><a class="bt-topo" id="managerLink" hidden href="gerencia.html" data-mesa-page="gerencia.html">Motores</a><a class="bt-topo" href="conhecimento.html" id="knowledgeLink" hidden data-mesa-page="conhecimento.html">Conhecimento</a> <a class="bt-topo" href="ferramentas-gcode.html" id="gcodeToolsLink" data-mesa-page="ferramentas-gcode.html">Ferramentas de G-code</a>
+    <button type="button" class="bt-topo" id="installLocal" title="Biblioteca interna de instalação do aplicativo, firmware e cópias de configuração">Instalação</button>
+    <button class="bt-topo" data-mesa-page="central.html">Central universal</button>
+    <button class="bt-topo" id="btUniversal">Testes universais</button><button id="btDiagnostico" class="bt-topo" title="Diagnosticar portas e estado da conexão sem enviar comandos">Diagnosticar conexão com a impressora</button>
+    <button id="btExtras" class="bt-topo" title="Ferramentas disponíveis para o perfil selecionado">Ferramentas extras ▾</button>
     <button id="btTour" class="bt-topo" title="Guia da detecção à preparação da peça e à impressão">Guia passo a passo</button>
-    <button id="btManual" class="bt-topo" title="Abrir o manual">Manual</button>
+    <button id="btManual" data-mesa-page="manual.html" class="bt-topo" title="Abrir o manual">Manual</button>
   </div>
   <div id="menuExtras" class="menu" hidden>
-    <button data-extra="pecas"><b>Peças de teste da BLU-3</b><small>peças de teste e biblioteca importada</small></button>
+    <button data-extra="pecas" data-model="blu3" hidden><b>Peças de teste da BLU-3</b><small>peças de teste e biblioteca importada</small></button>
     <button data-extra="nivelar"><b>Calibrar mesa · 4 cantos</b><small>painel físico, leitura e incrementos seguros; arquivo legado separado</small></button>
     <button data-extra="impressora"><b>Impressora pela USB</b><small>conectar, temperaturas, mover o bico, imprimir, pausar</small></button>
     <button data-extra="conferir"><b>Conferir o G-code</b><small>refaz a peça a partir do G-code e mostra se cada camada bate</small></button>
-    <button data-extra="comparar"><b>Comparar com o PrusaSlicer</b><small>fatia a mesma mesa no PrusaSlicer 2.9.5 de verdade</small></button>
+    <button data-extra="comparar" data-model="blu3" hidden><b>Comparar com o PrusaSlicer</b><small>fatia a mesma mesa no PrusaSlicer 2.9.5 de verdade</small></button>
     <button data-extra="retomar"><b>Continuar de onde parou</b><small>escolha a camada e gere o G-code que recomeça dali</small></button>
     <button data-extra="reparoAvancado"><b>Diagnóstico e reparação avançada</b><small>prévia de defeitos, soldagem, orientação e fechamento opcional de buracos</small></button>
     <button data-extra="reparar"><b>Consertar arquivo estragado (legado)</b><small>STL cortado ou com erro: tampa buracos, vira faces do avesso, tira repetidos</small></button>
@@ -50,19 +66,6 @@
     <button data-extra="scan3d"><b>Foto ou vídeo para 3D</b><small>reconstrói silhuetas no motor SCAN3D integrado</small></button>
   </div>
 </header>
-<section id="detectorImpressora" data-state="initial" aria-label="Detecção da impressora">
-  <button type="button" id="mdDetectScan" class="md-detect-attention">Detectar impressora</button>
-  <span id="mdDetectState" role="status" aria-live="polite">Aguardando inventário passivo de dispositivos…</span>
-  <progress id="mdDetectProgress" max="2" value="0" aria-label="Progresso da detecção" hidden></progress>
-  <span id="mdDetectPhase" role="status" aria-live="polite"></span>
-  <div id="mdDetectActions" hidden>
-    <select id="mdDetectPort" aria-label="Porta candidata" hidden></select>
-    <button type="button" id="mdDetectReview" hidden>Sim, revisar conexão</button>
-    <button type="button" id="mdDetectDeep" hidden>Sim, está ligada — busca profunda</button>
-    <button type="button" id="mdDetectDecline" hidden>Não agora</button>
-  </div>
-  <span id="mdDetectDetail">A busca inicial não abre nenhuma porta serial.</span>
-</section>
 
 <main>
   <!-- ======================== PREPARAR + VISUALIZAÇÃO (mesmo espaço 3D, como no PrusaSlicer) ======================== -->
@@ -148,6 +151,7 @@
     </div>
 
     <!-- ======================== BARRA LATERAL DIREITA ======================== -->
+    <button id="btPainel" type="button" aria-controls="lateral" aria-expanded="true" aria-label="Recolher painel" title="Recolher painel">←</button>
     <aside id="lateral">
       <div class="lado-bloco" id="blocoPerfis">
         <div class="perfil-linha"><label>Config. de impressão</label><select id="selImpressao"></select><button class="cog" data-ir="cfg-impressao" title="Abrir as configurações"><img src="icones/cog.svg" alt=""></button></div>
@@ -236,10 +240,21 @@
 <div id="aviso" hidden></div>
 <input type="file" id="arquivoEntrada" accept=".stl,.obj,.3mf,.gcode" multiple hidden>
 
+<div id="sessionMenu" class="session-menu" aria-label="Salvamento e recuperação" hidden>
+ <div class="session-menu-head">Sessão da bancada <span id="sessionAutoStatus" role="status">Automático desativado</span></div>
+ <button type="button" id="sessionSaveNow"><b>Salvar agora</b><small>Grava a geometria e posições atuais manualmente.</small></button>
+ <button type="button" id="autoSession"><b id="sessionAutoLabel">Ativar salvamento automático</b><small>Verifica alterações a cada 30 segundos, sem controlar a impressora.</small></button>
+ <div class="session-menu-section">Pontos salvos no computador</div>
+ <button type="button" id="restoreSession" disabled><b>Recuperar último salvamento manual</b><small data-status="manual">Consultando pontos salvos…</small></button>
+ <button type="button" id="previousSession" disabled><b>Recuperar salvamento manual anterior</b><small data-status="manualPrevious">Consultando pontos salvos…</small></button>
+ <button type="button" id="autoRecover" disabled><b>Recuperar último salvamento automático</b><small data-status="automatic">Consultando pontos salvos…</small></button>
+ <button type="button" id="autoPrevious" disabled><b>Recuperar salvamento automático anterior</b><small data-status="automaticPrevious">Consultando pontos salvos…</small></button>
+ <p id="sessionMenuStatus" role="status" aria-live="polite">Não restaura nada automaticamente.</p>
+</div>
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
 <dialog id="infillDesigner" style="width:min(1000px,95vw);max-height:90vh;overflow:auto;background:#081525;color:#defaff;border:1px solid #20c9ff;border-radius:12px">
 <style>#infillDesigner .designer-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}#infillDesigner canvas{width:100%;max-width:360px;aspect-ratio:1;touch-action:none;border:1px solid #20c9ff;display:block}#infillDesigner label{display:inline-flex;gap:6px;align-items:center;margin:4px}#infillDesigner input[type=number]{width:75px}#infillDesigner button{margin:4px}#infillDesigner ::backdrop{background:#0009}@media(max-width:700px){#infillDesigner .designer-grid{grid-template-columns:1fr}}</style>
-<h2>Editor de preenchimentos e regiões <button id="designerClose" type="button">Fechar</button></h2><p>Prévia experimental. Desenhe o motivo de uma célula repetida. Os volumes modificam apenas o interior esparso, em coordenadas absolutas da mesa; a última região prevalece.</p>
+<h2 style="display:flex;align-items:center;justify-content:space-between;gap:8px">Editor de preenchimentos e regiões <button id="designerClose" type="button" title="Fechar (Esc)" aria-label="Fechar editor">×</button></h2><p>Prévia experimental. Desenhe o motivo de uma célula repetida. Os volumes modificam apenas o interior esparso, em coordenadas absolutas da mesa; a última região prevalece.</p>
 <div class="designer-grid"><section><h3>Biblioteca de desenhos</h3><label>Editar <select id="tileList"></select></label><label>Nome <input id="tileName" maxlength="80"></label><label>Passo a 20% (mm) <input id="tilePitch" type="number" min="0.5" max="200" step="0.5" value="10"></label><canvas id="tileCanvas" width="360" height="360" aria-label="Desenhe traços do padrão"></canvas><button id="tileUndo">Desfazer traço</button><button id="tileClear">Limpar desenho</button><button id="tileSave">Salvar desenho</button><button id="tileDelete">Excluir desenho salvo</button><p>As bordas opostas da célula se repetem. O passo muda com a densidade; a ocupação real depende do desenho.</p></section>
 <section><h3>Regiões na mesa (vista superior)</h3><canvas id="regionCanvas" width="360" height="360" aria-label="Arraste para selecionar região XY"></canvas><p>Caixas cinza: objetos. Branco: seleção. Arraste retângulos/elipses ou clique os vértices do polígono. Ajuste a altura Z.</p><label>Forma <select id="regionShape"><option value="retangulo">Retângulo</option><option value="elipse">Elipse</option><option value="poligono">Polígono livre</option></select></label><button id="regionClearPoints">Limpar vértices</button>
 <label>X mín <input id="rx0" type="number" step="0.1"></label><label>Y mín <input id="ry0" type="number" step="0.1"></label><label>Z mín <input id="rz0" type="number" step="0.1"></label><label>X máx <input id="rx1" type="number" step="0.1"></label><label>Y máx <input id="ry1" type="number" step="0.1"></label><label>Z máx <input id="rz1" type="number" step="0.1"></label><br><label>Padrão <select id="regionPattern"></select></label><label>Densidade % <input id="regionDensity" type="number" min="0" max="100" value="25"></label><label>Ângulo ° <input id="regionAngle" type="number" min="-360" max="360" value="0"></label><button id="alignRegion">Alinhar linhas à carga XY</button><button id="regionSave">Adicionar região</button><button id="regionNew">Nova região</button><div id="regionList"></div></section></div>
@@ -248,7 +263,7 @@
 <script src="tour.js"></script>
 <script src="first-layer.js" defer></script>
 <script src="continuidade.js" defer></script>
-<script>if(window.MESA_PREVIEW)document.getElementById("installLocal").onclick=()=>{if(window.parent!==window)window.parent.document.getElementById("download").click();else location.href="../../index.html"};</script><script id="aviso-so-no-computador">/* programa local: fora do proprio PC, manda para o aviso */
+<script id="aviso-so-no-computador">/* programa local: fora do proprio PC, manda para o aviso */
 (function(){
   try{
     var h = location.hostname;

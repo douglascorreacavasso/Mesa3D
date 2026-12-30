@@ -7,7 +7,9 @@ h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 6px;color:#38ff
 p,li{color:#c9cbd1}b{color:#ecedf0}code,kbd{background:#102337;border:1px solid #28536b;border-radius:4px;padding:0 5px;font-size:13px}
 table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px solid #28536b;padding:4px 8px;text-align:left}
 .nota{color:#a0c4d7;font-size:13.5px}
-</style></head><body><main>
+
+.mesa-return{position:sticky;top:0;z-index:10;display:inline-block;background:#102337;color:#e0f5ff;border:1px solid #28536b;border-radius:7px;padding:7px 11px;text-decoration:none;box-shadow:0 4px 12px #0006}.mesa-return:focus-visible{outline:2px solid #38ff9c;outline-offset:2px}
+</style></head><body><main><a class="mesa-return" data-mesa-return href="index.html">← Voltar à Mesa</a>
 <h1>Impressora 3D · manual</h1>
 <p class="nota">Mesa3D · manual revisado em 13/12/2026. Use o atalho da instalação local ou <code>ABRIR_IMPRESSORA_3D.bat</code> na pasta do programa. O perfil inicial da <b>TwoTrees BLU-3 V2 i3</b> é uma referência: confirme o modelo, as dimensões, o material e a origem da sua máquina.</p>
 
@@ -52,7 +54,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 <p><b>Foto ou vídeo para 3D:</b> escolha um arquivo e a altura real. O SCAN3D integrado reconstrói por silhuetas, sem abrir a câmera. Confira o resultado experimental e use Adicionar à mesa explicitamente. Vídeos: até 20 MB, 6–600 quadros, até 48 amostrados.</p>
 <table>
 <tr><td><b>Peças de teste</b></td><td>As 8 peças da pasta de testes da sua impressora, um clique cada.</td></tr>
-<tr><td><b>Nivelar a mesa</b></td><td>A BLU-3 não tem sensor. Gera um arquivo que para o bico nos 4 cantos e no centro (folha de papel) e imprime 5 quadradinhos para conferir; ou, pela USB, botões para levar o bico a cada canto e subir/descer o Z de 0,1 e 0,02 mm.</td></tr>
+<tr><td><b>Nivelar a mesa</b></td><td>A BLU-3 não tem sensor. O guia permite observar quatro cantos e registrar coordenadas lógicas por M114 após posicionamento pelo painel físico. Incrementos ativos somente com Marlin cartesiano homologado e folga confirmada; o arquivo legado permanece separado para revisão.</td></tr>
 <tr><td><b>Impressora pela USB</b></td><td>Busca USB, conexão, identificação, testes supervisionados de movimento e alimentação, impressão, pausa do envio, cancelamento e parada de emergência.</td></tr>
 <tr><td><b>Conferir o G-code</b></td><td>Lê o G-code de volta, refaz cada camada e compara com a peça: contorno, casca coberta, plástico fora e pontes apoiadas. Na vista “Conferência”, verde = bate, vermelho = não bate.</td></tr>
 <tr><td><b>Comparar com o PrusaSlicer</b></td><td>No Windows, fatia a mesma mesa no PrusaSlicer 2.9.5 incorporado ao Mesa3D e mostra os números lado a lado; dá para ver o G-code dele aqui.</td></tr>

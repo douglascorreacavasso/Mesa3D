@@ -58,9 +58,25 @@ def dome():
  # hemisphere, planar bottom; continuous curvature
  r=6;return sweep([(0,0),*[(r*math.cos(a),r*math.sin(a)) for a in np.linspace(0,math.pi/2,33)[:-1]],(0,r)])
 
-spec=[('labirinto','Placa labirinto','10 × 10 × 1,6 mm','Primeira camada, linhas finas e cantos.',maze,1),('rolamento','Anel de rolamento','Ø 24 × 3,2 mm','Folgas, circularidade, esferas e movimento; experimental.',bearing,12),('piramide','Pirâmide telescópica','20 × 20 × 3 mm (recolhida)','Quadros encaixados com seção de dupla inclinação e batentes; experimental.',pyramid,5),('cupula','Mini cúpula','Ø 12 × 6 mm','Curvas em XY e Z, acabamento e camadas.',dome,1)]
+def frame():
+ # Default 0.4mm nozzle, nominal 0.45mm bead. 20mm exterior, 10mm opening, 5mm tall.
+ edges=[-10,-9.55,-5.45,-5,-.225,.225,5,5.45,9.55,10]
+ cells=set()
+ for i in range(len(edges)-1):
+  for j in range(len(edges)-1):
+   x=(edges[i]+edges[i+1])/2;y=(edges[j]+edges[j+1])/2;m=max(abs(x),abs(y))
+   if m>=9.55 or 5<=m<=5.45 or (abs(x)<.225 and abs(y)>=5.45) or (abs(y)<.225 and abs(x)>=5.45):cells.add((i,j))
+ v=[];f=[]
+ directions=[((-1,0,0),[(0,0,0),(0,0,1),(0,1,1),(0,1,0)]),((1,0,0),[(1,0,0),(1,1,0),(1,1,1),(1,0,1)]),((0,-1,0),[(0,0,0),(1,0,0),(1,0,1),(0,0,1)]),((0,1,0),[(0,1,0),(0,1,1),(1,1,1),(1,1,0)]),((0,0,-1),[(0,0,0),(0,1,0),(1,1,0),(1,0,0)]),((0,0,1),[(0,0,1),(1,0,1),(1,1,1),(0,1,1)])]
+ for i,j in sorted(cells):
+  for (dx,dy,dz),corners in directions:
+   if dz==0 and (i+dx,j+dy) in cells:continue
+   a=len(v);v.extend([(edges[i+x],edges[j+y],z*5) for x,y,z in corners]);f.extend([(a,a+1,a+2),(a,a+2,a+3)])
+ return mesh(v,f)
+
+spec=[('labirinto','Placa labirinto','10 × 10 × 1,6 mm','Primeira camada, linhas finas e cantos.',maze,1),('rolamento','Anel de rolamento','Ø 24 × 3,2 mm','Folgas, circularidade, esferas e movimento; experimental.',bearing,12),('piramide','Pirâmide telescópica','20 × 20 × 3 mm (recolhida)','Quadros encaixados com seção de dupla inclinação e batentes; experimental.',pyramid,5),('cupula','Mini cúpula','Ø 12 × 6 mm','Curvas em XY e Z, acabamento e camadas.',dome,1),('moldura20','Moldura conectada','20 × 20 × 5 mm','Banda vazada de 5 mm, abertura de 10 × 10 mm, quatro nervuras e paredes nominais de 0,45 mm (bico 0,4). Clique para configurar e preparar somente o G-code.',frame,1)]
 rows=[]
 for id,name,size,desc,fn,count in spec:
  m=fn();assert m.is_watertight,(id,'malha aberta');assert len(m.split(only_watertight=False))==count,(id,len(m.split(only_watertight=False)));assert m.volume>0
- m.export(OUT/(id+'.stl'));rows.append(dict(id=id,nome=name,dimensoes=size,objetivo=desc,arquivo=id+'.stl',componentes=count));print(id,m.extents,len(m.faces),count)
+ m.export(OUT/(id+'.stl'));rows.append(dict(id=id,nome=name,dimensoes=size,objetivo=desc,arquivo=id+'.stl',componentes=count,**({'acao':'configurar-moldura'} if id=='moldura20' else {})));print(id,m.extents,len(m.faces),count)
 (OUT/'catalogo.json').write_text(json.dumps(rows,ensure_ascii=False,indent=2),encoding='utf8')

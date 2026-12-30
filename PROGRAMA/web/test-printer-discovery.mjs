@@ -52,12 +52,13 @@ test('server request uses GET semantics plus abort signal',async()=>{
 class Element {
   constructor(){this.hidden=true;this.disabled=false;this.textContent='';this.value='';this.handlers={};this.children=[];this.dataset={};this.classList={toggle(){},remove(){},add(){}};}
   addEventListener(kind,cb){this.handlers[kind]=cb;}
+  setAttribute(name,value){this[name]=value;}
   replaceChildren(){this.children=[];this.value='';}
   append(node){this.children.push(node);if(this.children.length===1)this.value=node.value;}
   fire(){return this.handlers.click?.();}
 }
 const fixture=()=>{
-  const ids=['mdDetectScan','mdDetectState','mdDetectPhase','mdDetectProgress','mdDetectActions','mdDetectPort','mdDetectReview','mdDetectDecline','mdDetectDeep','mdDetectDetail'];
+  const ids=['mdDetectScan','mdDetectState','mdDetectPhase','mdDetectProgress','mdDetectActions','mdDetectPort','mdDetectReview','mdDetectDecline','mdDetectDeep','mdDetectDetail','mdDetectPopover','mdDetectDismiss','mdDetectBadge'];
   const elements=Object.fromEntries(ids.map(id=>[id,new Element()]));
   const root=new Element();root.querySelector=s=>elements[s.slice(1)];
   return {root,elements,doc:{createElement:()=>new Element()}};
@@ -68,6 +69,8 @@ test('startup sees already plugged COM, yes opens review only, no hides actions'
   try {
     await tick();assert.equal(root.dataset.state,'candidate');
     assert.match(elements.mdDetectState.textContent,/firmware ainda não confirmado/);
+    assert.equal(elements.mdDetectPopover.hidden,true);
+    assert.equal(elements.mdDetectBadge.textContent,'2 COM');
     assert.equal(elements.mdDetectReview.hidden,false);
     elements.mdDetectReview.fire();
     assert.deepEqual(opened,['COM7']);
@@ -94,4 +97,19 @@ test('demo makes no physical request',()=>{
 test('error is not represented as no detected printer',async()=>{
   const {root,elements,doc}=fixture();const mounted=mountDetection({root,request:async()=>{throw Error('offline')},openPanel:()=>assert.fail('No device'),doc,interval:60000});
   try{await tick();assert.equal(root.dataset.state,'error');assert.match(elements.mdDetectPhase.textContent,/Falhou/);assert.equal(elements.mdDetectProgress.hidden,true);}finally{mounted.dispose();}
+});
+
+test('top toolbar button opens details only on demand, keeps passive result',async()=>{
+  const {root,elements,doc}=fixture();const calls=[];
+  const mounted=mountDetection({root,request:async p=>{calls.push(p);return sample;},openPanel:()=>{},doc,interval:60000});
+  try{
+    await tick();assert.equal(elements.mdDetectPopover.hidden,true);
+    await elements.mdDetectScan.fire();
+    assert.equal(elements.mdDetectPopover.hidden,false);
+    assert.equal(elements.mdDetectScan['aria-expanded'],'true');
+    assert.deepEqual(calls,['/api/impressoras','/api/impressoras']);
+    elements.mdDetectDismiss.fire();assert.equal(elements.mdDetectPopover.hidden,true);
+    assert.equal(elements.mdDetectScan['aria-expanded'],'false');
+    assert.equal(elements.mdDetectBadge.textContent,'2 COM');
+  }finally{mounted.dispose();}
 });

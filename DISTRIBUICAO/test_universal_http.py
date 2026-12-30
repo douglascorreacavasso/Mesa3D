@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory() as d:
   for _ in range(50):
    try:get('/api/estado');break
    except OSError:time.sleep(.1)
-  cat=json.loads(get('/testes-universais/catalogo.json'));assert len(cat)==4;print('PASS catálogo')
+  cat=json.loads(get('/testes-universais/catalogo.json'));assert len(cat)==5;print('PASS catálogo')
   for m in cat:
    b=get('/testes-universais/'+m['arquivo']);assert b==(R/'PROGRAMA/web/testes-universais'/m['arquivo']).read_bytes();print('PASS STL',m['id'])
   assert b'btReferenceScale' in get('/') and b'btUniversal' in get('/');print('PASS controles servidos')

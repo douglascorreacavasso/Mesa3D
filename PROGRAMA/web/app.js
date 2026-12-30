@@ -10,7 +10,7 @@ import * as GC from './gcode.js';
 import {recoveryContours,contourLandmarks,assessRecoveryAlignment,recoveryHeight,reconstructRecovery,previewRecoveryEnvelope,recoveryVirtualPose,recoveryDigest,recoveryIdentity,compareRecoveryContinuation} from './printer-setup.mjs';
 import * as CF from './config.js';
 import * as RI from './regioes-ui.js';
-import {fitFactor,nextIndex,zoomDistance,referenceFactor,scaleAssembly} from './manip-core.mjs';
+import {fitFactor,nextIndex,zoomDistance,referenceFactor,scaleAssembly,parseDecimal,measurementFactor} from './manip-core.mjs';
 import {openRepair} from './mesh-repair-ui.mjs';
 import {generateConnectors,connectExistingParts,connectorSectionOutline,matchConnectorFaces} from './connectors-core.mjs';
 import {assemblyMotionPose} from './connector-motion.mjs';
@@ -22,10 +22,13 @@ import {validAssembly,classifyLink,assemblyReport,assemblyManual,assemblyStepSta
 
 import {mountDetection, requestInventory} from './printer-discovery.mjs';
 import {openQualification} from './robin-qualification-ui.mjs';
+import {mountInternalPages} from './internal-pages.mjs';
 import {openBedCalibration} from './bed-calibration.mjs';
+import {openFirmwareLibrary} from './firmware-library-ui.mjs';
 
 const SIM_MARK = "; MESA3D_SIMULACAO_NAO_IMPRIMIR";
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const internalPages=mountInternalPages();
 const fmt = (v, c = 2) => (v === undefined || v === null || isNaN(v) ? '—' : (Math.abs(v) < 0.5 * 10 ** -c ? 0 : Number(v)).toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c }));
 
 // ================================================================= servidor, avisos e janelas
@@ -201,7 +204,7 @@ function selecionar(m) {
 // ---------------------------------------------------------------- lista de objetos (Nome / Edição)
 function desenharLista() {
   const tb = $('#listaObj tbody');
-  if (!S.objetos.length) { tb.innerHTML = '<tr><td class="vazio" colspan="2">Nenhum objeto. Clique em “Adicionar” (barra de cima), arraste um STL/OBJ/3MF para a janela, ou use “Peças de teste da BLU-3” nos Extras.</td></tr>'; return; }
+  if (!S.objetos.length) { tb.innerHTML = '<tr><td class="vazio" colspan="2">Nenhum objeto. Clique em “Adicionar” (barra de cima), arraste um STL/OBJ/3MF para a janela, ou use a biblioteca de peças de teste nas Ferramentas extras quando disponível.</td></tr>'; return; }
   tb.innerHTML = '';
   for (const o of S.objetos) {
     const tr = document.createElement('tr');
@@ -231,7 +234,7 @@ function removerObjeto(o) {
 
 // ---------------------------------------------------------------- manipulação de objetos
 const grausDe = r => (r * 180) / Math.PI;
-function desenharManip() {
+function desenharManip(force = false) {
   const m = S.sel3d;
   $('#blocoManip').hidden = !m || S.aba === 'visualizar';
   if (!m) return;
@@ -240,26 +243,35 @@ function desenharManip() {
   const tl = new THREE.Vector3(); g.boundingBox.getSize(tl);
   const v = { px: m.position.x, py: m.position.y, pz: m.position.z, rx: grausDe(m.rotation.x), ry: grausDe(m.rotation.y), rz: grausDe(m.rotation.z),
     ex: m.scale.x * 100, ey: m.scale.y * 100, ez: m.scale.z * 100, tx: tl.x * Math.abs(m.scale.x), ty: tl.y * Math.abs(m.scale.y), tz: tl.z * Math.abs(m.scale.z) };
-  for (const inp of $$('#blocoManip input[data-m]')) if (document.activeElement !== inp) inp.value = fmt(v[inp.dataset.m], 2);
+  for (const inp of $$('#blocoManip input[data-m]')) if (force || document.activeElement !== inp) inp.value = fmt(v[inp.dataset.m], 2);
 }
 for (const inp of $$('#blocoManip input[data-m]')) {
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); });
   inp.addEventListener('change', () => {
     const m = S.sel3d; if (!m) return;
-    const val = parseFloat(inp.value.replace(/\./g, '').replace(',', '.'));
-    if (isNaN(val)) return desenharManip();
-    guardar();
-    const k = inp.dataset.m, eixo = k[1], uni = $('#escalaUniforme').checked;
-    if (k[0] === 'p') { m.position[eixo] = val; }
-    else if (k[0] === 'r') { m.rotation[eixo] = (val * Math.PI) / 180; }
-    else if (k[0] === 'e' || k[0] === 't') {
-      let f;
-      if (k[0] === 'e') f = val / 100 / Math.abs(m.scale[eixo]);
-      else { const g = m.userData.obj.geo; g.computeBoundingBox(); const t = new THREE.Vector3(); g.boundingBox.getSize(t); f = val / (t[eixo] * Math.abs(m.scale[eixo])); }
-      if (!(f > 0)) return desenharManip();
-      if (uni) m.scale.multiplyScalar(f); else m.scale[eixo] *= f;
+    const val = parseDecimal(inp.value), k = inp.dataset.m, eixo = k[1], uni = $('#escalaUniforme').checked;
+    if (val === null || Math.abs(val)>1e6) { aviso('Informe um número válido dentro da faixa de edição (vírgula ou ponto decimal).',true);return desenharManip(true); }
+    let scaleNext=null;
+    if (k[0] === 'e' || k[0] === 't') {
+      let current;
+      if (k[0] === 'e') current=100*Math.abs(m.scale[eixo]);
+      else { const g=m.userData.obj.geo;g.computeBoundingBox();current=g.boundingBox.getSize(new THREE.Vector3())[eixo]*Math.abs(m.scale[eixo]); }
+      const f=val/current;
+      scaleNext=m.scale.clone();
+      if(uni)scaleNext.multiplyScalar(f);else scaleNext[eixo]*=f;
+      if(!(current>1e-8&&f>=1e-6&&f<=1e6&&Number.isFinite(f))||!scaleNext.toArray().every(x=>Number.isFinite(x)&&Math.abs(x)>1e-8)){
+        aviso('Escala inválida; a peça foi preservada.',true);return desenharManip(true);
+      }
     }
-    assentar(m); mudouCena();
+    guardar();
+    if (k[0] === 'p') {
+      m.position[eixo]=val;m.updateMatrixWorld(true);
+      // O campo Z e os movimentos XY não são um comando de assentar.
+      // Preserva elevação intencional; limita somente a penetração da mesa.
+      if(eixo==='z'){const b=caixaMundo(m);if(b.min.z<0){m.position.z-=b.min.z;m.updateMatrixWorld(true);aviso('Z limitado ao plano da mesa.');}}
+    } else if (k[0] === 'r') {m.rotation[eixo]=(val*Math.PI)/180;assentar(m);}
+    else if(scaleNext){m.scale.copy(scaleNext);assentar(m);}
+    mudouCena();desenharManip(true);
   });
 }
 $('#btDeitar').onclick = () => { const m = S.sel3d; if (!m) return; guardar(); m.rotation.set(0, 0, 0); assentar(m); mudouCena(); };
@@ -339,7 +351,7 @@ const ACOES = {
     m.position.set(MESA[0] / 2, MESA[1] / 2, 0); assentar(m); S.objetos.push(obj); arranjar(false); selecionar(m);
   },
   instMais: () => { const m = S.sel3d; if (!m) return aviso('Escolha um objeto.'); guardar(); const o = m.userData.obj, n = novoMesh(o); n.quaternion.copy(m.quaternion); n.scale.copy(m.scale); n.position.copy(m.position); o.inst.push(n); arranjar(false); selecionar(n); },
-  instMenos: () => { const m = S.sel3d; if (!m) return aviso('Escolha um objeto.'); const o = m.userData.obj; if (o.inst.length < 2) return aviso('Só tem uma instância.'); guardar(); const ult = o.inst.pop(); grupoObjetos.remove(ult); if (S.sel3d === ult) S.sel3d = o.inst[0]; mudouCena(); },
+  instMenos: () => { const m = S.sel3d; if (!m) return aviso('Escolha um objeto.'); const o = m.userData.obj; if (o.inst.length < 2) return aviso('Só tem uma instância.'); guardar(); const index=o.inst.indexOf(m);o.inst.splice(index,1);grupoObjetos.remove(m);S.sel3d=o.inst[Math.min(index,o.inst.length-1)];mudouCena(); },
   dividirObjetos: () => {
     const m = S.sel3d; if (!m) return aviso('Escolha um objeto.');
     const o=m.userData.obj;if(o.assembly)return aviso('Peça vinculada à montagem. Use Cortar para manter o mapa; divisão de componentes não está homologada.',true);const partes=MA.separar(o.geo);
@@ -413,7 +425,7 @@ function apontar(e) { const r = canvas.getBoundingClientRect(); mouse.set(((e.cl
 function noPlano(plano) { const p = new THREE.Vector3(); return ray.ray.intersectPlane(plano, p) ? p : null; }
 let arraste = null;
 canvas.addEventListener('pointerdown', e => {
-  if (S.aba !== 'preparar' || e.button !== 0) return;
+  if (S.aba !== 'preparar' || e.button !== 0 || arraste) return;
   apontar(e);
   // 1) alça da ferramenta (mover/escala/rotacionar)
   const alca = ray.intersectObjects(grupoGizmo.children, true).find(h => h.object.userData.alca);
@@ -425,27 +437,30 @@ canvas.addEventListener('pointerdown', e => {
   selecionar(hit.object);
   // 2) arrastar a peça no plano da mesa (como no PrusaSlicer)
   const plano = new THREE.Plane(new THREE.Vector3(0, 0, 1), -hit.point.z);
-  arraste = { tipo: 'peca', m: hit.object, plano, ini: hit.point.clone(), pos0: hit.object.position.clone(), guardado: false };
+  arraste = { tipo: 'peca', m: hit.object, plano, ini: hit.point.clone(), pos0: hit.object.position.clone(), guardado: false, pointerId:e.pointerId };
   controles.enabled = false; canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove', e => {
+  if(arraste && arraste.pointerId!==e.pointerId)return;
   apontar(e);
   if (!arraste) { if (S.gizmo === 'face' || S.gizmo === 'medir') passarMouse(); return; }
   if (arraste.tipo === 'peca') {
     const p = noPlano(arraste.plano); if (!p) return;
-    if (!arraste.guardado) { guardar(); arraste.guardado = true; }
+    if (!arraste.guardado) {if(p.distanceToSquared(arraste.ini)<1e-10)return;guardar(); arraste.guardado = true; }
     arraste.m.position.set(arraste.pos0.x + p.x - arraste.ini.x, arraste.pos0.y + p.y - arraste.ini.y, arraste.pos0.z);
     arraste.m.material.color.set(fora(arraste.m) ? COR.fora : COR.sel);
     posicionarGizmo(); desenharManip(); pedir();
-  } else moverAlca();
+  } else moverAlca(e);
 });
-canvas.addEventListener('pointerup', e => {
-  if (!arraste) return;
-  const mexeu = arraste.guardado;
-  arraste = null; controles.enabled = true;
-  try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
-  if (mexeu) { for (const m of todosMeshes()) assentar(m); mudouCena(); }
-});
+function encerrarArraste(e){
+  if(!arraste||arraste.pointerId!==e.pointerId)return;
+  const mexeu=arraste.guardado;
+  arraste=null;alcaAtiva=null;controles.enabled=true;
+  try{if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);}catch(_){}
+  // Mantém a transformação válida que o usuário viu; não assenta outras peças.
+  if(mexeu)mudouCena();else pedir();
+}
+for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,encerrarArraste);
 
 // ---------------------------------------------------------------- ferramentas da esquerda (gizmos)
 const PAINEIS = {
@@ -467,7 +482,9 @@ const PAINEIS = {
 };
 function escolherGizmo(g) {
   if (S.aba !== 'preparar') trocarAba('preparar');
-  S.gizmo = S.gizmo === g ? null : g;
+  const anterior=S.gizmo;S.gizmo = S.gizmo === g ? null : g;
+  if(anterior==='medir'&&S.gizmo!=='medir'){grupoMedida.clear();medida.pts=[];medida.obj=null;medida.secondObj=null;medida.dist=0;}
+  if(anterior==='face'&&S.gizmo!=='face'&&marcaFace){grupoMedida.remove(marcaFace);marcaFace=null;}
   $$('#barraGizmos [data-gizmo]').forEach(b => b.classList.toggle('ativo', b.dataset.gizmo === S.gizmo));
   const p = $('#painelGizmo');
   if (!S.gizmo) { p.hidden = true; grupoMedida.clear(); medida.pts = []; posicionarGizmo(); return; }
@@ -549,14 +566,14 @@ function iniciarAlca(a, e) {
     plano = new THREE.Plane().setFromNormalAndCoplanarPoint(n.lengthSq() > 1e-6 ? n : new THREE.Vector3(0, 0, 1), c);
   }
   const p0 = noPlano(plano); if (!p0) return;
-  guardar();
-  arraste = { tipo: 'alca' };
+  arraste = { tipo: 'alca', guardado:false, pointerId:e.pointerId };
   alcaAtiva = { a, m, c, eixo, plano, p0, pos0: m.position.clone(), esc0: m.scale.clone(), q0: m.quaternion.clone() };
   controles.enabled = false; canvas.setPointerCapture(e.pointerId);
 }
-function moverAlca() {
+function moverAlca(e) {
   const A = alcaAtiva; if (!A) return;
   const p = noPlano(A.plano); if (!p) return;
+  if(!arraste.guardado){if(p.distanceToSquared(A.p0)<1e-10)return;guardar();arraste.guardado=true;}
   const m = A.m;
   if (A.a.tipo === 'mover') {
     const d = p.clone().sub(A.p0).dot(A.eixo);
@@ -568,7 +585,7 @@ function moverAlca() {
   } else if (A.a.tipo === 'rotacionar') {
     const v0 = A.p0.clone().sub(A.c), v1 = p.clone().sub(A.c);
     let ang = Math.atan2(v0.clone().cross(v1).dot(A.eixo), v0.dot(v1));
-    if (window.event?.shiftKey) ang = Math.round(ang / (Math.PI / 12)) * (Math.PI / 12);
+    if (e.shiftKey) ang = Math.round(ang / (Math.PI / 12)) * (Math.PI / 12);
     m.quaternion.copy(A.q0).premultiply(new THREE.Quaternion().setFromAxisAngle(A.eixo, ang));
   }
   if (A.a.tipo !== 'mover' || A.a.eixo !== 'z') assentar(m);
@@ -576,7 +593,7 @@ function moverAlca() {
   m.material.color.set(fora(m) ? COR.fora : COR.sel);
   desenharManip(); pedir();
 }
-canvas.addEventListener('pointerup', () => { if (alcaAtiva) { alcaAtiva = null; mudouCena(); } });
+
 
 // colocar em uma face
 let marcaFace = null;
@@ -969,13 +986,14 @@ function cortar(conector=null) {
 }
 
 // medir e régua
-const medida = { pts: [], obj: null, dist: 0 };
+const medida = { pts: [], obj: null, secondObj:null, dist: 0 };
 function cliqueMedir(hit) {
   let p = hit ? hit.point.clone() : noPlano(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0));
   if (!p) return;
-  if (medida.pts.length >= 2) { medida.pts = []; grupoMedida.clear(); }
+  if (medida.pts.length >= 2) { medida.pts = []; medida.obj=null;medida.secondObj=null;medida.dist=0;grupoMedida.clear(); }
   medida.pts.push(p);
-  if (medida.pts.length === 1) medida.obj = hit ? hit.object : null;
+  if (medida.pts.length === 1){medida.obj=hit?hit.object:null;medida.secondObj=null;medida.dist=0;}
+  else medida.secondObj=hit?hit.object:null;
   const bola = new THREE.Mesh(new THREE.SphereGeometry(0.9, 16, 12), new THREE.MeshBasicMaterial({ color: 0xe8d9a8, depthTest: false }));
   bola.position.copy(p); bola.renderOrder = 12; grupoMedida.add(bola);
   if (medida.pts.length === 2) {
@@ -990,19 +1008,20 @@ function cliqueMedir(hit) {
     const tg = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(tiques), new THREE.LineBasicMaterial({ color: 0xbfb28a, depthTest: false }));
     tg.renderOrder = 12; grupoMedida.add(tg);
     medida.dist = L;
-    $('#gzMedida').innerHTML = `<p><b style="font-size:15px">${fmt(L, 2)} mm</b> &nbsp; X ${fmt(Math.abs(d.x), 2)} · Y ${fmt(Math.abs(d.y), 2)} · Z ${fmt(Math.abs(d.z), 2)}</p>${medida.obj ? `<p>Na peça: ${medida.obj.userData.obj.nome}</p>` : '<p>(o primeiro ponto foi na mesa)</p>'}`;
+    const out=$('#gzMedida');out.innerHTML=`<p><b style="font-size:15px">${fmt(L,2)} mm</b> &nbsp; X ${fmt(Math.abs(d.x),2)} · Y ${fmt(Math.abs(d.y),2)} · Z ${fmt(Math.abs(d.z),2)}</p>`;
+    const note=document.createElement('p');note.textContent=medida.obj&&medida.secondObj===medida.obj?'Na peça: '+medida.obj.userData.obj.nome:'Medida geral: pontos em objetos diferentes ou na mesa; não aplica escala.';out.append(note);
   } else $('#gzMedida').innerHTML = '<p>Agora clique no segundo ponto.</p>';
   pedir();
 }
 function aplicarMedidaReal() {
-  const real = parseFloat(String($('#gzReal').value).replace(',', '.'));
-  if (medida.pts.length < 2 || !medida.obj) return aviso('Meça primeiro dois pontos em cima da peça.', true);
-  if (!(real > 0)) return aviso('Escreva a medida real em mm.', true);
-  const f = real / medida.dist, m = medida.obj;
+  const real=parseDecimal($('#gzReal').value),m=medida.obj;
+  if(medida.pts.length<2||!m||medida.secondObj!==m||!todosMeshes().includes(m))return aviso('Meça dois pontos distintos na mesma peça da bancada.',true);
+  let f;try{f=measurementFactor(medida.dist,real);}catch(e){return aviso(e.message,true);}
+  if(!m.scale.toArray().every(x=>Number.isFinite(x*f)&&Math.abs(x*f)>1e-8))return aviso('Escala inválida; peça preservada.',true);
   guardar();
   const c = new THREE.Vector3(); caixaMundo(m).getCenter(c);
   m.scale.multiplyScalar(f); m.position.x = c.x; m.position.y = c.y; assentar(m);
-  medida.pts = []; grupoMedida.clear(); selecionar(m); mudouCena();
+  medida.pts = [];medida.obj=null;medida.secondObj=null;grupoMedida.clear(); selecionar(m); mudouCena();
   $('#gzMedida').innerHTML = `<p>Pronto: a peça ficou ${fmt(f * 100, 2)}% do tamanho de antes. Meça de novo para conferir.</p>`;
   api('/api/aprender', { tipo: 'regua', texto: `régua: ${fmt(medida.dist)} mm virou ${fmt(real)} mm (fator ${fmt(f, 4)})` }).catch(() => {});
 }
@@ -1107,7 +1126,7 @@ function aplicarMesa() {
   if (m.join() !== MESA.join()) { MESA = m.map(Number); desenharMesa(); vistaPadrao(); mudouCena(); }
 }
 function depoisDeMudarAjuste() {
-  preencherCombos(); sincronizarRapidos(); invalidarFatiado();
+  preencherCombos(); atualizarFerramentasExtras(); sincronizarRapidos(); invalidarFatiado();
   if (S.aba.startsWith('cfg-')) desenharCfg();
 }
 // controles rápidos da lateral (Suportes / Preenchimento / Aba), iguais aos do PrusaSlicer
@@ -1353,7 +1372,12 @@ $('#btCartao').onclick = async () => {
 $('#btEnviar').onclick = () => painelImpressora();
 
 // ================================================================= EXTRAS da BLU-3
-$('#btExtras').onclick = e => { e.stopPropagation(); $('#menuExtras').hidden = !$('#menuExtras').hidden; };
+$('#btExtras').onclick = e => { e.stopPropagation(); atualizarFerramentasExtras(); $('#menuExtras').hidden = !$('#menuExtras').hidden; };
+function atualizarFerramentasExtras(){
+ const model = String(S.sel?.impressora||'');
+ const blu3 = /(?:^|[^a-z0-9])blu[ _-]?3(?:[^a-z0-9]|$)/i.test(model);
+ $$('#menuExtras [data-model]').forEach(b => { b.hidden = b.dataset.model==='blu3' && !blu3; });
+}
 document.addEventListener('click', e => { if (!e.target.closest('#menuExtras')) $('#menuExtras').hidden = true; });
 $$('#menuExtras [data-extra]').forEach(b => (b.onclick = () => { $('#menuExtras').hidden = true; EXTRAS[b.dataset.extra](); }));
 async function abrirBibliotecaImportada(){
@@ -1464,7 +1488,7 @@ const EXTRAS = {
   retomar: () => retomar(),
   nivelar: () => nivelar(),
   impressora: () => painelImpressora(),
-  aprendeu: () => { location.href = 'conhecimento.html'; },
+  aprendeu: () => { internalPages.open('conhecimento.html'); },
   scan3d: () => abrirFoto3D(),
 };
 
@@ -1630,16 +1654,15 @@ async function abrirTestesUniversais(){
  try{
   if(!catalogoTeste){const r=await fetch('testes-universais/catalogo.json');if(!r.ok)throw Error('Biblioteca não encontrada.');catalogoTeste=await r.json();}
   let timer=null,gallery=null;
-  const c=janela('Testes universais da impressora',`<p>Escolha pela prévia 3D: clique em uma peça para adicioná-la à mesa. Rolamento e pirâmide são protótipos móveis, não homologados.</p><div id="testGallery"></div><label>Modelo para preparar o teste, sem adicionar <select id="testModel"></select></label><p id="testDesc"></p><div class="botoes"><button class="principal" id="testLoad">Adicionar à mesa</button><button id="testSlice">Fatiar bancada</button><button id="testFirstLayer">Moldura de teste (20 mm / mini)</button><button id="testMazeGcode">Preparar G-code dedicado do labirinto (PLA)</button><button id="testPrusa">Fatiar com PrusaSlicer integrado</button><p id="testPrusaStatus" class="nota"></p><button id="testImport">Importar G-code revisado</button><button id="testAudit">Pré-checar G-code atual</button><button id="testUSB">Conectar USB</button></div><p id="testGcode"></p><div class="botoes"><button id="testStart" class="principal">Iniciar teste de impressão</button><button id="testPause">Pausar envio</button><button id="testResume">Continuar envio</button></div><p id="testState" class="nota"></p><label>Problema observado <select id="testSym"></select></label><label>Observação opcional <textarea id="testNote" maxlength="2000" rows="2" placeholder="Ex.: começou a falhar na primeira camada"></textarea></label><button id="testAnalyze">Analisar arquivo e impressora</button><button id="testReport" disabled>Exportar relatório</button><pre id="testOut" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><p class="nota">A pausa USB interrompe o envio após confirmação do comando atual; a máquina pode executar movimentos já enfileirados. Se houver colisão ou risco, use o controle físico da impressora. Não há retomada automática nem gravação de firmware.</p>`,()=>{clearInterval(timer);gallery?.dispose();});
+  const c=janela('Testes universais da impressora',`<p>Escolha pela prévia 3D: clique em uma peça para adicioná-la à mesa ou na moldura para configurar seu teste. Rolamento e pirâmide são protótipos móveis, não homologados.</p><div id="testGallery"></div><label>Modelo para preparar o teste, sem adicionar <select id="testModel"></select></label><p id="testDesc"></p><div class="botoes"><button class="principal" id="testLoad">Adicionar à mesa</button><button id="testSlice">Fatiar bancada</button><button id="testMazeGcode">Preparar G-code dedicado do labirinto (PLA)</button><button id="testPrusa">Fatiar com PrusaSlicer integrado</button><p id="testPrusaStatus" class="nota"></p><button id="testImport">Importar G-code revisado</button><button id="testAudit">Pré-checar G-code atual</button><button id="testUSB">Conectar USB</button></div><p id="testGcode"></p><div class="botoes"><button id="testStart" class="principal">Iniciar teste de impressão</button><button id="testPause">Pausar envio</button><button id="testResume">Continuar envio</button></div><p id="testState" class="nota"></p><label>Problema observado <select id="testSym"></select></label><label>Observação opcional <textarea id="testNote" maxlength="2000" rows="2" placeholder="Ex.: começou a falhar na primeira camada"></textarea></label><button id="testAnalyze">Analisar arquivo e impressora</button><button id="testReport" disabled>Exportar relatório</button><pre id="testOut" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><p class="nota">A pausa USB interrompe o envio após confirmação do comando atual; a máquina pode executar movimentos já enfileirados. Se houver colisão ou risco, use o controle físico da impressora. Não há retomada automática nem gravação de firmware.</p>`,()=>{clearInterval(timer);gallery?.dispose();});
   let report=null,busy=false;const sel=c.querySelector('#testModel'),sym=c.querySelector('#testSym'),out=c.querySelector('#testOut');
   for(const p of catalogoTeste){const o=document.createElement('option');o.value=p.id;o.textContent=p.nome;sel.append(o);}sel.value=modeloTeste;
   const current=()=>catalogoTeste.find(p=>p.id===sel.value);
-  const updateModel=()=>{modeloTeste=sel.value;const p=current();c.querySelector('#testDesc').textContent=p.dimensoes+' · '+p.objetivo;gallery?.select(p.id);};sel.onchange=updateModel;updateModel();
+  const updateModel=()=>{modeloTeste=sel.value;const p=current();c.querySelector('#testDesc').textContent=p.dimensoes+' · '+p.objetivo;gallery?.select(p.id);const isFrame=p.acao==='configurar-moldura';c.querySelector('#testLoad').textContent=isFrame?'Configurar teste':'Adicionar à mesa';if(isFrame)c.querySelector('#testStart').disabled=true;};sel.onchange=updateModel;updateModel();
   const safe=fn=>async()=>{if(busy)return;busy=true;try{await fn();}catch(e){out.textContent=e.message;aviso(e.message,true);}finally{busy=false;}};
-  const loadSelected=safe(async()=>{const p=current(),r=await fetch('testes-universais/'+p.arquivo);if(!r.ok)throw Error('STL indisponível');const g=MA.lerSTL(await r.arrayBuffer());guardar();if(S.aba!=='preparar')trocarAba('preparar');const m=adicionarObjeto(g,p.nome).m;posicionarNovo(m);mudouCena();selecionar(m);fecharJanela();enquadrar();aviso('Modelo de teste adicionado.');});
+  const loadSelected=safe(async()=>{const p=current();if(p.acao==='configurar-moldura'){if(typeof window.MesaFirstLayerOpen!=='function')throw Error('Configuração da moldura indisponível; repare a instalação.');fecharJanela();window.MesaFirstLayerOpen();return;}const r=await fetch('testes-universais/'+p.arquivo);if(!r.ok)throw Error('STL indisponível');const g=MA.lerSTL(await r.arrayBuffer());guardar();if(S.aba!=='preparar')trocarAba('preparar');const m=adicionarObjeto(g,p.nome).m;posicionarNovo(m);mudouCena();selecionar(m);fecharJanela();enquadrar();aviso('Modelo de teste adicionado.');});
   c.querySelector('#testLoad').onclick=loadSelected;
   gallery=mountTestGallery(c.querySelector('#testGallery'),catalogoTeste,p=>{if(busy)return;sel.value=p.id;updateModel();loadSelected();});gallery.select(sel.value);c.scrollTop=0;
-  c.querySelector('#testFirstLayer').onclick=()=>window.MesaFirstLayerOpen?.();
   c.querySelector('#testMazeGcode').onclick=safe(async()=>{if(sel.value!=='labirinto')throw Error('Escolha a placa labirinto.');if(window.MESA_PREVIEW)throw Error('Instale o programa local.');if(!confirm('Gerar candidato para PLA, Marlin cartesiano, bico 0,4 mm e filamento 1,75 mm? Revise a máquina e o material antes do envio.'))return;const r=await api('/api/teste/labirinto-gcode',{ajustes:{...S.aj,mesa:MESA}});S.apenasGcode=true;mostrarGcode(r.texto_gcode,{nome:'Placa labirinto — candidato PLA',arquivo:r.gcode,resumo:r.resumo});trocarAba('visualizar');out.textContent=r.avisos.join(' ')+'\n'+JSON.stringify(r.preflight,null,2);await refresh();});
   c.querySelector('#testPrusa').onclick=safe(async()=>{const r=await api('/api/prusa/status');if(!r.disponivel)throw Error('Repare a instalação Mesa3D: motor PrusaSlicer incorporado indisponível.');$('#motorFatiar').value='prusa';$('#motorFatiar').dispatchEvent(new Event('change'));fecharJanela();await fatiar();await abrirTestesUniversais();});
   if(!window.MESA_PREVIEW)api('/api/prusa/status').then(r=>{c.querySelector('#testPrusaStatus').textContent=r.disponivel?'Motor PrusaSlicer incorporado pronto.':'Motor PrusaSlicer incorporado indisponível; repare o Mesa3D.';}).catch(()=>{});
@@ -1653,14 +1676,14 @@ async function abrirTestesUniversais(){
    c.querySelector('#testGcode').textContent=S.fatiado?('Arquivo atual: '+(S.fatiado.nome||'G-code')+(S.fatiado.texto.includes(SIM_MARK)?' — experimental, envio bloqueado.':' — precisa de revisão.')):'Nenhum G-code preparado.';
    if(!local){c.querySelector('#testState').textContent='Modo web: somente biblioteca e preparação. Instale para analisar a impressora.';return;}
    state=await api('/api/situacao');c.querySelector('#testState').textContent=`${state.conectado?'Conectada: '+(state.info?.porta||''):'Sem conexão USB'} · ${state.arquivo||'Sem trabalho'} · ${state.linha||0}/${state.total||0} linhas · ${state.pausa_confirmada?'envio pausado':state.pausado?'pausa solicitada':state.imprimindo?'enviando':'ociosa'} · bico ${state.bico||'—'} · mesa ${state.cama||'—'}${state.erro_envio?' · '+state.erro_envio:''}${state.checkpoint_confirmadas!=null?' · diário '+state.checkpoint_confirmadas+'/'+(state.total||0):''}${state.erro_diario?' · '+state.erro_diario:''}`;
-   c.querySelector('#testStart').disabled=!state.conectado||state.imprimindo||!S.fatiado||S.fatiado.texto.includes(SIM_MARK);
+   c.querySelector('#testStart').disabled=current()?.acao==='configurar-moldura'||!state.conectado||state.imprimindo||!S.fatiado||S.fatiado.texto.includes(SIM_MARK);
    c.querySelector('#testPause').disabled=!state.imprimindo||state.pausado||!state.teste_guiado;
    c.querySelector('#testResume').disabled=!state.imprimindo||!state.pausa_confirmada||!state.teste_guiado;
    c.querySelector('#testAnalyze').disabled=!state.teste_guiado||(state.imprimindo&&!state.pausa_confirmada);
   }
   if(local){const list=await api('/api/teste/sintomas');for(const x of list){const o=document.createElement('option');o.value=x.id;o.textContent=x.nome;sym.append(o);}}
   else for(const id of ['testStart','testPause','testResume','testAnalyze','testUSB','testSlice','testMazeGcode','testPrusa','testAudit'])c.querySelector('#'+id).disabled=true;
-  c.querySelector('#testStart').onclick=safe(async()=>{if(!S.fatiado||!confirm('Confirma que o G-code corresponde ao modelo selecionado, foi revisado para esta impressora/material, e a mesa está limpa e livre?'))return;await api('/api/teste/iniciar',{modelo:sel.value,gcode:S.fatiado.texto,perfil:{altura_camada:Number(S.aj.altura_camada)},mesa:MESA,perfil_cartesiano_confirmado:confirm('Confirma Marlin cartesiano, dimensões reais '+MESA.join(' × ')+' mm e origem correspondente ao perfil?'),confirmado:true});await refresh();});
+  c.querySelector('#testStart').onclick=safe(async()=>{if(current()?.acao==='configurar-moldura')throw Error('Configure a moldura pelo cartão e exporte o arquivo revisado.');if(!S.fatiado||!confirm('Confirma que o G-code corresponde ao modelo selecionado, foi revisado para esta impressora/material, e a mesa está limpa e livre?'))return;await api('/api/teste/iniciar',{modelo:sel.value,gcode:S.fatiado.texto,perfil:{altura_camada:Number(S.aj.altura_camada)},mesa:MESA,perfil_cartesiano_confirmado:confirm('Confirma Marlin cartesiano, dimensões reais '+MESA.join(' × ')+' mm e origem correspondente ao perfil?'),confirmado:true});await refresh();});
   c.querySelector('#testPause').onclick=safe(async()=>{await api('/api/pausar',{sim:true});await refresh();});
   c.querySelector('#testResume').onclick=safe(async()=>{if(!confirm('Confirma que a impressora e a peça estão em condições seguras para continuar?'))return;await api('/api/pausar',{sim:false});await refresh();});
   c.querySelector('#testAnalyze').onclick=safe(async()=>{report=await api('/api/teste/diagnosticar',{sintoma:sym.value,observacao:c.querySelector('#testNote').value});const m=report.trecho_enviado||{};const metrics=m.distancia_deposicao_xy_mm==null?'':'\n\nTrecho enviado (nominal, não medido):\nPercurso XY com E positivo: '+fmt(m.distancia_deposicao_xy_mm)+' mm\nPercurso sem deposição XY: '+fmt(m.distancia_sem_deposicao_mm)+' mm\nRetração comandada: '+fmt(m.retracao_comandada_mm)+' mm\nE positivo em XY descontada retração: '+fmt(m.extrusao_xy_descontada_retracao_mm)+' mm';out.textContent=report.sintoma+'\n'+report.achados.map(a=>a.origem+': '+a.descricao).join('\n\n')+metrics+'\n\n'+report.aviso;c.querySelector('#testReport').disabled=false;});
@@ -1774,8 +1797,17 @@ async function painelImpressora(preferredPort = '') {
   atualizar(); clearInterval(vigiaImp); vigiaImp = setInterval(()=>{if(!closed){atualizar();portas(false).catch(()=>{});}}, 2000);
 }
 
+// ================================================================= biblioteca interna de instalação, sem navegação externa
+function abrirInstalacao(){
+  return openFirmwareLibrary({janela,closeWindow:fecharJanela,api,reviewConnection:()=>painelImpressora(),
+    preview:!!window.MESA_PREVIEW,profile:String(S.sel?.impressora||'')});
+}
+$('#installLocal').onclick=abrirInstalacao;
+// Links locais antigos agora voltam à bancada e abrem o mesmo modal.
+if(!window.MESA_PREVIEW&&new URLSearchParams(location.search).get('instalacao')==='1')setTimeout(abrirInstalacao,0);
+
 // ================================================================= manual e passo a passo
-$('#btManual').onclick = () => { location.href='manual.html'; };
+// Manual and tool pages use the persistent internal-page overlay.
 function registrarTour() {
   if (!window.Tour) return;
   const prep = () => trocarAba('preparar');
@@ -1792,8 +1824,8 @@ function registrarTour() {
     { alvo: '#reguaCamadas', titulo: 'Camada por camada', texto: 'A régua da direita escolhe as camadas (setas ↑↓); a de baixo anda o bico dentro da camada (setas ←→).', antes: () => trocarAba('visualizar'), semAlvo: 'A régua aparece depois de fatiar.' },
     { alvo: '#blocoBotoes', titulo: '6. Mandar para a impressora', texto: 'Antes do envio USB, abra Enviar para a impressora: detecte e conecte a porta correta, confirme o perfil, consulte os sensores, faça homing e elevação pelo painel físico, teste os eixos e alimentação. Consulte Primeira conexão no Manual.', antes: () => trocarAba('visualizar') },
     { alvo: '#btUniversal', titulo: 'Teste e diagnóstico', texto: 'Escolha o modelo, prepare e pré-cheque o G-code. Acompanhe a primeira camada. Se ocorrer falha, pause o envio e escolha o sintoma para análise. O diagnóstico não confirma fluxo físico sem sua observação.', antes: prep },
-    { alvo: '#btExtras', titulo: 'Extras só desta impressora', texto: 'Nivelar a mesa, impressora pela USB, conferir o G-code (refaz a peça a partir do G-code), comparar com o PrusaSlicer de verdade, avaliação virtual de recuperação (sem retomada física automática) e peça densa ou para lixar.', antes: prep },
-    { alvo: '#modos', titulo: 'Simples, Avançado, Especialista', texto: 'Quantas opções aparecem nas configurações, como no PrusaSlicer. A bolinha de cor de cada opção diz em que modo ela aparece.', antes: prep },
+    { alvo: '#btExtras', titulo: 'Ferramentas extras', texto: 'Nivelar a mesa, impressora pela USB, conferir o G-code (refaz a peça a partir do G-code), comparar com o PrusaSlicer de verdade, avaliação virtual de recuperação (sem retomada física automática) e peça densa ou para lixar.', antes: prep },
+    { alvo: '#modos', titulo: 'Simples, Avançado, Especializado', texto: 'Quantas opções aparecem nas configurações. No app Windows, os modos ficam no topo, ao lado dos controles da janela.', antes: prep },
   ] });
 }
 $('#btTour').onclick = () => window.Tour?.iniciar('principal');
@@ -1824,20 +1856,11 @@ window.IMP3D = { S, abrirArquivos, fatiar, trocarAba, escolherGizmo, ACOES, EXTR
 const encSession=()=>({schema:1,objetos:snapshot().map(o=>({id:o.id,nome:o.nome,pos:MA.b64(new Float32Array(o.geo.attributes.position.array)),ix:MA.b64(new Uint32Array(o.geo.index.array)),inst:o.inst,assembly:o.assembly}))});
 const typed=(s,T)=>new T(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer);
 async function restoreSession(route){
- if(S.objetos.length&&!confirm('Substituir a bancada atual pelo ponto de recuperação?'))return;
- const d=await api(route);if(!d.salvo)throw new Error('Nenhum ponto salvo.');
+ const d=await api(route);if(!d.salvo||d.schema!==1||!Array.isArray(d.objetos))throw new Error('Nenhum ponto salvo válido.');
+ if(S.objetos.length&&!confirm('Substituir a bancada atual pelo ponto de recuperação?'))return false;
  const snap=d.objetos.map(o=>{const p=typed(o.pos,Float32Array),ix=typed(o.ix,Uint32Array);if(!p.length||p.length%3||ix.length%3||p.some(x=>!Number.isFinite(x))||ix.some(i=>i>=p.length/3)||!o.inst.every(t=>[t.p,t.q,t.s].every((a,i)=>Array.isArray(a)&&a.length===(i===1?4:3)&&a.every(Number.isFinite))))throw new Error('Geometria ou transformação inválida.');const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(p,3));geo.setIndex(new THREE.BufferAttribute(ix,1));geo.computeVertexNormals();return {id:o.id,nome:o.nome,geo,info:null,inst:o.inst,assembly:validAssembly(o.assembly)};});
- guardar();restaurar(snap);S.proxId=Math.max(S.proxId,...snap.map(o=>o.id+1),1);aviso('Bancada recuperada.');
+ guardar();restaurar(snap);S.proxId=Math.max(S.proxId,...snap.map(o=>o.id+1),1);aviso('Bancada recuperada.');return true;
 }
-for(const [id,fn] of [['saveSession',async()=>{await api('/api/sessao',encSession());aviso('Ponto de recuperação salvo no computador.');}],['restoreSession',()=>restoreSession('/api/sessao')],['previousSession',()=>restoreSession('/api/sessao/anterior')]]){document.getElementById(id).onclick=async()=>{try{await fn()}catch(e){aviso(e.message,true)}};}
-if(window.MESA_PREVIEW){for(const id of ['saveSession','restoreSession','previousSession','managerLink'])document.getElementById(id).hidden=true;}
-
-// 3.0C: explicit opt-in; independent checkpoints; conflicts stop writes.
-if(window.MESA_PREVIEW){for(const id of ['autoSession','autoRecover','autoPrevious'])document.getElementById(id).hidden=true;}else{
- const btn=document.getElementById('autoSession'); let active=false,busy=false,revision=0,last=null;
- function show(label){btn.textContent='Auto: '+label;}
- async function tick(){if(!active||busy||document.hidden)return;busy=true;try{const d=encSession(),key=JSON.stringify(d.objetos);if(key===last)return;let r=await api('/api/autosave',{...d,revision});if(!r.ok){active=false;show('conflito');aviso('Outra janela salvou um checkpoint. Recupere ou reinicie o auto.',true);return;}revision=r.revision;last=key;show('salvo');}catch(e){show('erro');active=false;aviso('Auto: '+e.message,true);}finally{busy=false;}}
- btn.onclick=async()=>{if(busy)return;if(active){active=false;show('pausado');return;}try{const r=await api('/api/autosave');if(r.revision&&!confirm('Existe um checkpoint automático. Iniciar a partir da bancada atual poderá substituir esse checkpoint. Continuar?'))return;revision=r.revision;last=null;active=true;show('ativo');await tick();}catch(e){aviso(e.message,true);}};
- for(const [id,route] of [['autoRecover','/api/autosave'],['autoPrevious','/api/autosave/anterior']])document.getElementById(id).onclick=async()=>{if(busy)return;active=false;show('pausado');try{await restoreSession(route);}catch(e){aviso(e.message,true);}};
- setInterval(tick,30000);
-}
+// Session menu: opt-in autosave; manually restore actual checkpoints only.
+if(window.MESA_PREVIEW){document.getElementById('sessionControl').hidden=true;document.getElementById('managerLink').hidden=true;}
+else import('./session-menu.mjs').then(({mountSessionMenu})=>mountSessionMenu({api,encode:encSession,restore:restoreSession,notice:aviso})).catch(e=>aviso('Sessão: '+e.message,true));
