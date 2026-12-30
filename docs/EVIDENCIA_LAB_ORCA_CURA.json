@@ -1,0 +1,105 @@
+{
+  "schema": "mesa3d.offline-slicer-research.v1",
+  "hardware_used": false,
+  "physical_approval": false,
+  "fixture": {
+    "shape": "synthetic cube 20x20x20 mm",
+    "sha256": "896bdb8b218e48ad65e37084cce8f55d31eebb937b02c1240f0f42a7ab888fb8"
+  },
+  "orca": {
+    "version": "2.5.5",
+    "official_release": "https://github.com/OrcaSlicer/OrcaSlicer/releases/tag/v2.5.5",
+    "linux_appimage_sha256": "9b54233d2d9bea7f670a5a80db4b4c27c8368e9f07950832caf476ea811586d6",
+    "size": 202275320,
+    "profile_reference": "Ender-3 S1 Marlin; nominal isolated lab, not confirmed BLU-3 profile",
+    "initial": {
+      "sha256": "8c2f1ca8cbd46bc81b94c51e74d85b78c3e19a1a7f889acc86bce3c687c4f8a8",
+      "rejected": true,
+      "alerts": [
+        "M201",
+        "M203",
+        "M205"
+      ]
+    },
+    "correction": {
+      "key": "emit_machine_limits_to_gcode",
+      "value": false,
+      "source": "https://github.com/OrcaSlicer/OrcaSlicer/blob/v2.5.5/src/libslic3r/GCode.cpp",
+      "machine_settings_sha256": "a95f0d80b059756bc9d4e2781a82e29e33be7f82537e34d4a5168c629578ec35"
+    },
+    "rerun": {
+      "sha256": "11bb4fcef5537ce5076738a1d16ae42f28c9c306812a9f4b12e02f3f7bfced99",
+      "alerts": 0,
+      "layers": 100,
+      "deposits": 3584,
+      "extrusion_mm": 1199.0992,
+      "estimated_g": 3.5764,
+      "max_xyz_mm": [
+        127.275,
+        127.275,
+        20.4
+      ],
+      "nondeposit_travel_mm": 2572.1974,
+      "estimated_s": 1197.735,
+      "physical_verdict": "NOT_TESTED"
+    },
+    "windows_asset": {
+      "sha256": "19c4abb7d29fc779bdd40c5cd3c2e2ec4b9f02dec4ca3f14325f6677e58a4a3e",
+      "tested": false
+    }
+  },
+  "cura": {
+    "version": "5.14.1",
+    "official_release": "https://github.com/Ultimaker/Cura/releases/tag/5.14.1",
+    "appimage_sha256": "fd0979f43ae902caad727b39bd774d478138cb9aed95a8f2f011766d1daf94d8",
+    "size": 371010040,
+    "engine_sha256": "20be72b568d2abbbe335c63e063ee68b0066843a802191042cb1b2cb76212f26",
+    "bluer_profile_sha256": "3b0e5c96030b2e4d042e3795d15c299b4cfee63ae13423245ac181c06c70d771",
+    "help_runs": true,
+    "slicing_attempts": [
+      {
+        "status": 2,
+        "parsed_layers": 100,
+        "blocked_by": "Trying to retrieve setting with no value given: roofing_layer_count"
+      },
+      {
+        "status": 2,
+        "override": "roofing_layer_count=0",
+        "parsed_layers": 100,
+        "blocked_by": "Trying to retrieve setting with no value given: flooring_layer_count"
+      },
+      {
+        "status": 0,
+        "parsed_layers": 100,
+        "sha256": "3dc568b392ea248c0d737f72ee586f81477aef257fe0452545af7911d896193d",
+        "alerts": 18248,
+        "verdict": "rejected: missing homing and heating-confirmation context; incomplete static nominal overrides"
+      },
+      {
+        "status": 0,
+        "parsed_layers": 100,
+        "output_bytes": 190230,
+        "sha256": "efa1b1204228c1aec443fa3839f0b21a34dd5fdbb375b8802db748a7d29bbea6",
+        "alerts": 0,
+        "deposits": 2331,
+        "extrusion_mm": 1191.1237,
+        "estimated_seconds": 1232.163959127466,
+        "estimated_material_mm3": 2864.9883,
+        "travel_mm": 7552.7687,
+        "physical_verdict": "NOT_TESTED",
+        "permitted_dispatch": false,
+        "machine_defaults_override_count": 739,
+        "extruder_defaults_override_count": 40,
+        "settings_sha256": {
+          "machine": "9fae023b118faf18c82ef72411ed5ef6a87aa40470056d2a7cba1209aaaedd4a",
+          "extruder": "0929a4d1404a631e012ca1daba966847b217d09edc073cf01cca4c9923eacb14"
+        },
+        "rerun_via_r": true
+      }
+    ],
+    "output_bytes": 190230,
+    "conclusion": "Static inherited default values + explicitly derived nominal fixture parameters passed; not full Cura frontend dynamic formula resolution; no Windows/hardware validation",
+    "source_schema": "https://github.com/Ultimaker/CuraEngine/blob/5.14.1/src/communication/CommandLine.cpp#L337-L359",
+    "reproducible_cli": "python PROGRAMA/cura_lab.py --package <official verified Linux AppImage extracted root>"
+  }
+}

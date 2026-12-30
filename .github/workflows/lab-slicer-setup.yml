@@ -1,0 +1,59 @@
+name: Mesa3D setup candidato motores internos
+on:
+  push:
+    branches: [ptsa/mesa3d-lab-orca-cura-blu3-20261230]
+    paths:
+      - PROGRAMA/setup_slicer_components.py
+      - PROGRAMA/test_setup_slicer_components.py
+      - .github/workflows/lab-slicer-setup.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install shapely==2.1.2 numpy==2.4.3 pefile==2024.8.26
+      - name: Testar integridade e rollback transacional
+        working-directory: PROGRAMA
+        run: python -m unittest test_setup_slicer_components test_windows_slicer_lab test_cura_lab
+      - name: Validar sintaxe e ordem do hook do instalador
+        shell: pwsh
+        run: |
+          $tokens=$null;$errors=$null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path DISTRIBUICAO/install.ps1).Path,[ref]$tokens,[ref]$errors) | Out-Null
+          if($errors.Count -ne 0){throw ($errors | Out-String)}
+          $script=Get-Content -LiteralPath DISTRIBUICAO/install.ps1 -Raw
+          if($script.IndexOf("setup_slicer_components.py") -ge $script.IndexOf("Step 75")){throw "Setup hook must precede swap"}
+      - name: Materializar motores sem registro ou instalacao externa
+        shell: pwsh
+        run: |
+          Set-Content -LiteralPath PROGRAMA/.mesa3d-candidate-setup-stage -Value 'Mesa3D candidate setup stage v1'
+          python PROGRAMA/setup_slicer_components.py --program-root PROGRAMA --work-root "$env:RUNNER_TEMP" --report result-setup.json
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate setup failed' }
+          Remove-Item -LiteralPath PROGRAMA/.mesa3d-candidate-setup-stage
+          python PROGRAMA/setup_slicer_components.py --program-root PROGRAMA --verify-only --report result-verify.json
+          if ($LASTEXITCODE -ne 0) { throw 'Installed component verification failed' }
+      - name: Verificar bancada HTTP com componentes materializados 
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force archives | Out-Null
+          curl.exe -fL --retry 3 "https://github.com/prusa3d/PrusaSlicer/releases/download/version_2.9.5/PrusaSlicer-2.9.5.zip" -o archives/PrusaSlicer-2.9.5.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Prusa download failed' }
+          if ((Get-FileHash archives/PrusaSlicer-2.9.5.zip -Algorithm SHA256).Hash.ToLower() -ne "6ead72ccb6798533ec3eddec3737a5a332fa3e9b8b1331f9df53ee1d939b5377") { throw 'SHA Prusa rejected' }
+          Expand-Archive archives/PrusaSlicer-2.9.5.zip -DestinationPath PROGRAMA/motores_embutidos/prusa-win64
+          python PROGRAMA/test_staged_slicer_http.py OrcaSlicer result-http-orca.json
+          if ($LASTEXITCODE -ne 0) { throw 'Orca failed HTTP' }
+          python PROGRAMA/test_staged_slicer_http.py CuraEngine result-http-cura.json
+          if ($LASTEXITCODE -ne 0) { throw 'Cura failed HTTP' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidencia-setup-motores
+          path: result-*.json
+          if-no-files-found: warn

@@ -7,7 +7,7 @@ def files():
  for path in P.rglob('*'):
   if not path.is_file():continue
   rel=path.relative_to(P)
-  if any(x in ('SAIDA','DADOS','__pycache__','web_mesa3d_02dez') for x in rel.parts) or '.antes_' in path.name:continue
+  if any(x in ('SAIDA','DADOS','__pycache__','web_mesa3d_02dez','experimental-orca-win64','experimental-cura-win64') or x.startswith('.candidate-slicer-tx-') for x in rel.parts) or '.antes_' in path.name or path.name in ('SLICER-COMPONENTS.json','.mesa3d-candidate-setup-stage'):continue
   yield path,Path('PROGRAMA')/rel
  # Catalogued originals are included once per Git blob, without duplicating source paths.
  manifest=P/'web'/'biblioteca-importada.json'
