@@ -225,7 +225,7 @@ with sync_playwright() as pw:
   frame_handles();giz('escala');x,y,z=sel()['p'];drag_world([x+18,y,z],[x+23,y,z]);verify(sel()['s'][0]>1.05,'alça X não alterou escala: '+str(sel()['s']))
  case('alça escala X com arraste real',giz_scaleX)
  def giz_ringZ():
-  frame_handles();giz('rotacionar');x,y,z=sel()['p'];r=18;a=.65;c=1.17;drag_world([x+r*math.cos(a),y+r*math.sin(a),z],[x+r*math.cos(c),y+r*math.sin(c),z]);verify(abs(sel()['q'][2])>.05,'anel Z não alterou quaternão: '+str(sel()['q']))
+  fresh('cube');view('topo');view('frame');view('zoomOut');view('zoomOut');giz('rotacionar');x,y,z=sel()['p'];r=18;a=.65;c=1.17;drag_world([x+r*math.cos(a),y+r*math.sin(a),z],[x+r*math.cos(c),y+r*math.sin(c),z]);verify(abs(sel()['q'][2])>.05,'anel Z não alterou quaternão: '+str(sel()['q']))
  case('anel rotação Z com arraste real',giz_ringZ)
 
  def cut():
