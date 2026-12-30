@@ -21,10 +21,12 @@ import {connectorFrame,extremePlane,suggestConnectorFaces} from './connector-pla
 import {validAssembly,classifyLink,assemblyReport,assemblyManual,assemblyStepState,resolveAssemblyStepMotion,makeLinkTrajectory,transformLinkTrajectory,planAssemblySequence,planGroupJoin,protectJoinFace} from './assembly-core.mjs';
 
 import {mountDetection, requestInventory} from './printer-discovery.mjs';
+import {mountInternalPages} from './internal-pages.mjs';
 import {openBedCalibration} from './bed-calibration.mjs';
 
 const SIM_MARK = "; MESA3D_SIMULACAO_NAO_IMPRIMIR";
-const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const $ = s => document.querySelector(s), $ = s => [...document.querySelectorAll(s)];
+const internalPages=mountInternalPages();
 const fmt = (v, c = 2) => (v === undefined || v === null || isNaN(v) ? '—' : (Math.abs(v) < 0.5 * 10 ** -c ? 0 : Number(v)).toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c }));
 
 // ================================================================= servidor, avisos e janelas
@@ -200,7 +202,7 @@ function selecionar(m) {
 // ---------------------------------------------------------------- lista de objetos (Nome / Edição)
 function desenharLista() {
   const tb = $('#listaObj tbody');
-  if (!S.objetos.length) { tb.innerHTML = '<tr><td class="vazio" colspan="2">Nenhum objeto. Clique em “Adicionar” (barra de cima), arraste um STL/OBJ/3MF para a janela, ou use “Peças de teste da BLU-3” nos Extras.</td></tr>'; return; }
+  if (!S.objetos.length) { tb.innerHTML = '<tr><td class="vazio" colspan="2">Nenhum objeto. Clique em “Adicionar” (barra de cima), arraste um STL/OBJ/3MF para a janela, ou use a biblioteca de peças de teste nas Ferramentas extras quando disponível.</td></tr>'; return; }
   tb.innerHTML = '';
   for (const o of S.objetos) {
     const tr = document.createElement('tr');
@@ -1106,7 +1108,7 @@ function aplicarMesa() {
   if (m.join() !== MESA.join()) { MESA = m.map(Number); desenharMesa(); vistaPadrao(); mudouCena(); }
 }
 function depoisDeMudarAjuste() {
-  preencherCombos(); sincronizarRapidos(); invalidarFatiado();
+  preencherCombos(); atualizarFerramentasExtras(); sincronizarRapidos(); invalidarFatiado();
   if (S.aba.startsWith('cfg-')) desenharCfg();
 }
 // controles rápidos da lateral (Suportes / Preenchimento / Aba), iguais aos do PrusaSlicer
@@ -1352,7 +1354,12 @@ $('#btCartao').onclick = async () => {
 $('#btEnviar').onclick = () => painelImpressora();
 
 // ================================================================= EXTRAS da BLU-3
-$('#btExtras').onclick = e => { e.stopPropagation(); $('#menuExtras').hidden = !$('#menuExtras').hidden; };
+$('#btExtras').onclick = e => { e.stopPropagation(); atualizarFerramentasExtras(); $('#menuExtras').hidden = !$('#menuExtras').hidden; };
+function atualizarFerramentasExtras(){
+ const model = String(S.sel?.impressora||'');
+ const blu3 = /(?:^|[^a-z0-9])blu[ _-]?3(?:[^a-z0-9]|$)/i.test(model);
+ $('#menuExtras [data-model]').forEach(b => { b.hidden = b.dataset.model==='blu3' && !blu3; });
+}
 document.addEventListener('click', e => { if (!e.target.closest('#menuExtras')) $('#menuExtras').hidden = true; });
 $$('#menuExtras [data-extra]').forEach(b => (b.onclick = () => { $('#menuExtras').hidden = true; EXTRAS[b.dataset.extra](); }));
 async function abrirBibliotecaImportada(){
@@ -1463,7 +1470,7 @@ const EXTRAS = {
   retomar: () => retomar(),
   nivelar: () => nivelar(),
   impressora: () => painelImpressora(),
-  aprendeu: () => { location.href = 'conhecimento.html'; },
+  aprendeu: () => { internalPages.open('conhecimento.html'); },
   scan3d: () => abrirFoto3D(),
 };
 
@@ -1766,7 +1773,7 @@ async function painelImpressora(preferredPort = '') {
 }
 
 // ================================================================= manual e passo a passo
-$('#btManual').onclick = () => { location.href='manual.html'; };
+// Manual and tool pages use the persistent internal-page overlay.
 function registrarTour() {
   if (!window.Tour) return;
   const prep = () => trocarAba('preparar');
@@ -1783,8 +1790,8 @@ function registrarTour() {
     { alvo: '#reguaCamadas', titulo: 'Camada por camada', texto: 'A régua da direita escolhe as camadas (setas ↑↓); a de baixo anda o bico dentro da camada (setas ←→).', antes: () => trocarAba('visualizar'), semAlvo: 'A régua aparece depois de fatiar.' },
     { alvo: '#blocoBotoes', titulo: '6. Mandar para a impressora', texto: 'Antes do envio USB, abra Enviar para a impressora: detecte e conecte a porta correta, confirme o perfil, consulte os sensores, faça homing e elevação pelo painel físico, teste os eixos e alimentação. Consulte Primeira conexão no Manual.', antes: () => trocarAba('visualizar') },
     { alvo: '#btUniversal', titulo: 'Teste e diagnóstico', texto: 'Escolha o modelo, prepare e pré-cheque o G-code. Acompanhe a primeira camada. Se ocorrer falha, pause o envio e escolha o sintoma para análise. O diagnóstico não confirma fluxo físico sem sua observação.', antes: prep },
-    { alvo: '#btExtras', titulo: 'Extras só desta impressora', texto: 'Nivelar a mesa, impressora pela USB, conferir o G-code (refaz a peça a partir do G-code), comparar com o PrusaSlicer de verdade, avaliação virtual de recuperação (sem retomada física automática) e peça densa ou para lixar.', antes: prep },
-    { alvo: '#modos', titulo: 'Simples, Avançado, Especialista', texto: 'Quantas opções aparecem nas configurações, como no PrusaSlicer. A bolinha de cor de cada opção diz em que modo ela aparece.', antes: prep },
+    { alvo: '#btExtras', titulo: 'Ferramentas extras', texto: 'Nivelar a mesa, impressora pela USB, conferir o G-code (refaz a peça a partir do G-code), comparar com o PrusaSlicer de verdade, avaliação virtual de recuperação (sem retomada física automática) e peça densa ou para lixar.', antes: prep },
+    { alvo: '#modos', titulo: 'Simples, Avançado, Especializado', texto: 'Quantas opções aparecem nas configurações. No app Windows, os modos ficam no topo, ao lado dos controles da janela.', antes: prep },
   ] });
 }
 $('#btTour').onclick = () => window.Tour?.iniciar('principal');

@@ -1,12 +1,15 @@
 // main segue o fluxo flex do cabeçalho; não duplique o deslocamento em JS.
 const painel=document.querySelector('#btPainel');
-painel.onclick=()=>{const fechado=document.body.classList.toggle('painel-fechado');painel.setAttribute('aria-expanded',String(!fechado));window.dispatchEvent(new Event('resize'));};
+function setPanelClosed(fechado){document.body.classList.toggle('painel-fechado',fechado);painel.setAttribute('aria-expanded',String(!fechado));painel.textContent=fechado?'→':'←';painel.title=fechado?'Expandir painel':'Recolher painel';painel.setAttribute('aria-label',painel.title);window.dispatchEvent(new Event('resize'));}
+let panelStored=false;try{panelStored=localStorage.getItem('mesaPanelClosed')==='1';}catch(_){}
+setPanelClosed(panelStored);
+painel.onclick=()=>{const fechado=!document.body.classList.contains('painel-fechado');setPanelClosed(fechado);try{localStorage.setItem('mesaPanelClosed',fechado?'1':'0');}catch(_){}};
 
 document.querySelector('#btDiagnostico').onclick=async()=>{
- const modal=document.querySelector('#modal'); modal.querySelector('h3').textContent='Diagnóstico do ambiente local (sem conexão física)';
+ const modal=document.querySelector('#modal'); modal.querySelector('h3').textContent='Diagnosticar conexão com a impressora (sem abrir portas)';
  const c=modal.querySelector('.modal-corpo'); c.replaceChildren(); modal.hidden=false;
  const state=document.createElement('p'); state.setAttribute('role','status'); state.setAttribute('aria-live','polite');
- const progress=document.createElement('progress'); progress.setAttribute('aria-label','Progresso do diagnóstico do ambiente'); progress.max=2;progress.value=0;
+ const progress=document.createElement('progress'); progress.setAttribute('aria-label','Progresso do diagnóstico da conexão'); progress.max=2;progress.value=0;
  const summary=document.createElement('div'); c.append(state,progress,summary);
  const mounted=()=>!modal.hidden&&c.contains(progress);
  const step=(done,label)=>{if(mounted()){progress.value=done;state.textContent=label+' ('+Math.round(done/progress.max*100)+'% das etapas)';}};
