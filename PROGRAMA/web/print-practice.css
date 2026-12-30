@@ -1,0 +1,13 @@
+/* R4: reversible compact mode, existing actions remain available. */
+#mesaPracticeDialog{width:min(860px,94vw);max-height:90vh;overflow:auto;background:#102337;color:#e0f5ff;border:1px solid #28536b;border-radius:16px;padding:18px;box-shadow:0 16px 50px #0009}
+#mesaPracticeDialog::backdrop{background:#0009}
+#mesaPracticeDialog header{display:flex;align-items:center;gap:12px;position:sticky;top:0;background:#102337;z-index:1}
+#mesaPracticeDialog header h2{flex:1;margin:0}
+#mesaPracticeDialog section{margin:12px 0;padding:12px;background:#081525;border:1px solid #28536b;border-radius:10px}
+#mesaPracticeDialog .practice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+#mesaPracticeDialog label{display:flex;flex-direction:column;gap:6px}
+#mesaPracticeDialog select,#mesaPracticeDialog input{width:100%;box-sizing:border-box}
+#mesaPracticeDialog li{margin:.4em 0}#mesaPracticeDialog pre{white-space:pre-wrap;overflow-wrap:anywhere}#mesaPracticeDialog a{color:#9ed5ff}
+#practiceQuick{width:100%;margin-bottom:8px;text-align:left;padding:9px;border-radius:8px}
+body.practice-compact #topoDir :is(#gcodeToolsLink,#installLocal,[data-mesa-page="central.html"],#btUniversal,#btDiagnostico,#btManual){display:none!important}
+body.practice-compact #barraTopo :is([data-acao="instMais"],[data-acao="instMenos"],[data-tool="patterns"]){display:none!important}
