@@ -21,6 +21,7 @@ import {connectorFrame,extremePlane,suggestConnectorFaces} from './connector-pla
 import {validAssembly,classifyLink,assemblyReport,assemblyManual,assemblyStepState,resolveAssemblyStepMotion,makeLinkTrajectory,transformLinkTrajectory,planAssemblySequence,planGroupJoin,protectJoinFace} from './assembly-core.mjs';
 
 import {mountDetection, requestInventory} from './printer-discovery.mjs';
+import {extraCompatibility} from './printer-extra-compat.mjs';
 import {openQualification} from './robin-qualification-ui.mjs';
 import {mountInternalPages} from './internal-pages.mjs';
 import {openBedCalibration} from './bed-calibration.mjs';
@@ -1380,10 +1381,11 @@ $('#btEnviar').onclick = () => painelImpressora();
 
 // ================================================================= EXTRAS da BLU-3
 $('#btExtras').onclick = e => { e.stopPropagation(); atualizarFerramentasExtras(); $('#menuExtras').hidden = !$('#menuExtras').hidden; };
+let extrasInventory=null;
 function atualizarFerramentasExtras(){
- const model = String(S.sel?.impressora||'');
- const blu3 = /(?:^|[^a-z0-9])blu[ _-]?3(?:[^a-z0-9]|$)/i.test(model);
- $$('#menuExtras [data-model]').forEach(b => { b.hidden = b.dataset.model==='blu3' && !blu3; });
+ const state=extraCompatibility(String(S.sel?.impressora||''),extrasInventory,!!window.MESA_PREVIEW);
+ $$('#menuExtras [data-model]').forEach(b=>b.hidden=b.dataset.model==='blu3'&&!state.showBlu);
+ const label=$('#extrasCompatStatus');if(label)label.textContent=state.message;
 }
 document.addEventListener('click', e => { if (!e.target.closest('#menuExtras')) $('#menuExtras').hidden = true; });
 $$('#menuExtras [data-extra]').forEach(b => (b.onclick = () => { $('#menuExtras').hidden = true; EXTRAS[b.dataset.extra](); }));
@@ -1707,7 +1709,7 @@ async function abrirTestesUniversais(){
 $('#btUniversal').onclick=abrirTestesUniversais;
 // ---------------------------------------------------------------- impressora pela USB
 // Initial + recurring passive inventory, including a printer already plugged in.
-mountDetection({root:$('#detectorImpressora'),request:requestInventory,openPanel:painelImpressora,preview:!!window.MESA_PREVIEW});
+mountDetection({root:$('#detectorImpressora'),request:requestInventory,openPanel:painelImpressora,preview:!!window.MESA_PREVIEW,onInventory:r=>{extrasInventory=r;atualizarFerramentasExtras();}});
 let vigiaImp = null;
 async function painelImpressora(preferredPort = '') {
   const c = janela('Impressora pela USB', `<div class="botoes"><button id="ipProcurar" title="Consulta somente a porta selecionada após autorização">Identificar firmware da porta</button><select id="ipPorta"></select><select id="ipBaud"><option>115200</option><option>250000</option></select><button class="principal" id="ipConectar">Conectar</button><button id="ipDesconectar">Desconectar</button></div>
