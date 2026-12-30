@@ -29,6 +29,7 @@ import prusa_local
 import pesquisa_fatiadores
 import embedded_scan
 import gcode_preflight
+import export_gcode
 import primeira_camada
 import calibracao_labirinto
 import printer_setup
@@ -690,6 +691,7 @@ GET["/api/prusa/status"] = lambda d: prusa_local.engine_info()
 # Pesquisa exclusivamente offline: sem ações na conexão, não retorna G-code de envio.
 GET["/api/pesquisa/fatiadores"] = lambda d: pesquisa_fatiadores.fontes()
 POST["/api/pesquisa/avaliar_gcodes"] = pesquisa_fatiadores.compare
+POST["/api/exportar-gcode"] = export_gcode.export_gcode
 def pesquisa_bancada(d):
     if CON.situacao().get("imprimindo"):
         raise ValueError("Aguarde o término da impressão para experimentar motores.")
