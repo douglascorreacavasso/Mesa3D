@@ -26,6 +26,7 @@ import teste_guiado
 import fatiador_local
 import fatiador_avancado
 import prusa_local
+import pesquisa_fatiadores
 import embedded_scan
 import gcode_preflight
 import primeira_camada
@@ -37,6 +38,7 @@ import robin_family_xy
 import firmware_library
 import firmware_catalog
 import bed_calibration
+import post_flash
 import recovery_lab
 import recovery_archive
 import virtual_planner
@@ -73,6 +75,7 @@ CON = IMP.Conexao()
 CON.journal = printer_setup.PrintJournal(os.path.join(DADOS, "print_recovery.sqlite"))
 MACHINE_LOCK = threading.RLock()
 BED_CALIBRATION = bed_calibration.BedCalibration(os.path.join(DADOS, 'calibracao_mesa'))
+POST_FLASH = post_flash.PostFlashSurvey(os.path.join(DADOS, 'perfil_pos_flash'))
 ROBIN_QUALIFICATION = robin_qualification.Qualification(IMP.ler_m115)
 ROBIN_FAMILY_XY = robin_family_xy.RobinFamilyXY(IMP.ler_m115)
 FIRMWARE_LIBRARY = firmware_library.FirmwareLibrary(SAIDA, IMP.ler_m115, SW.valid_ack, VERSAO)
@@ -245,6 +248,8 @@ def verificar_envio(texto,d):
     if not s.get('conectado') or s.get('imprimindo') or (CON.trab and CON.trab.is_alive()): raise ValueError('Conecte uma impressora ociosa e aguarde o encerramento do envio anterior.')
     info=s.get('info',{})
     if info.get('porta')=='VIRTUAL': return
+    if post_flash.is_calibration_frame_gcode(texto," ".join(str(d.get(k) or "") for k in ("nome","arquivo","modelo"))):
+        raise ValueError("Moldura de calibração: somente candidato exportado pelo cartão dedicado pós-flash; envio USB genérico bloqueado.")
     if info.get('firmware')!='Marlin':
         raise ValueError(printer_setup.active_firmware_error(info))
     if d.get('perfil_cartesiano_confirmado') is not True:
@@ -302,6 +307,8 @@ def _arquivo_permitido(cam):
 
 # ---------------------------------------------------------------- fatiar (motor do SCAN3D)
 def fatiar(d):
+    if post_flash.is_calibration_frame_request(d):
+        raise ValueError("Modelo de calibração: use Testes universais > Moldura e o perfil pós-flash. Prusa/Orca/Cura ficam disponíveis para comparação offline sem exportação física desta moldura.")
     if d.get("motor") not in (None, "auto", "scan3d", "prusa", "local", "avancado"):
         raise ValueError("Motor de fatiamento desconhecido.")
     if d.get("motor") == "prusa":
@@ -497,7 +504,10 @@ def gravar_cartao(d):
     """Copia o G-code fatiado para a raiz do cartão (só quando a pessoa clica)."""
     import shutil
     cam = _arquivo_permitido(d["arquivo"])
-    if fatiador_local.MARKER in open(cam,encoding="utf-8",errors="replace").read():
+    card_text=open(cam,encoding="utf-8",errors="replace").read()
+    if post_flash.is_calibration_frame_gcode(card_text,str(d.get("nome") or "")+" "+os.path.basename(cam)):
+        raise ValueError("Moldura de calibração: gere e revise pelo cartão dedicado pós-flash; cópia SD genérica bloqueada.")
+    if fatiador_local.MARKER in card_text:
         raise ValueError("Trajetória experimental: exportação para cartão bloqueada.")
     unidade = str(d.get("unidade", ""))
     if unidade not in [c["unidade"] for c in cartoes()]:
@@ -657,9 +667,29 @@ def encerrar(_d):
     threading.Timer(0.5, SERVIDOR.shutdown).start()
     return {"ok": True}
 POST["/api/encerrar"] = encerrar
-POST.update({"/api/teste/primeira-camada":primeira_camada.generate})
+def primeira_camada_confirmada(d):
+    with MACHINE_LOCK:
+        center=POST_FLASH.generation_center(CON,d)
+        return primeira_camada.generate({**d,"centro_confirmado_mm":center,"area_confirmada_mm":POST_FLASH.public()["area_logica_mm"]})
+POST.update({"/api/teste/primeira-camada":primeira_camada_confirmada})
 POST.update({"/api/teste/labirinto-gcode":lambda d:calibracao_labirinto.generate(d.get("ajustes") or {},SAIDA),"/api/gcode/preflight":lambda d: gcode_preflight.audit(d.get("gcode", ""), tuple(map(float,d.get("mesa",[235,235,280])))),"/api/teste/iniciar":teste_iniciar,"/api/teste/diagnosticar":teste_diagnosticar})
 GET["/api/prusa/status"] = lambda d: prusa_local.engine_info()
+# Pesquisa exclusivamente offline: sem ações na conexão, não retorna G-code de envio.
+GET["/api/pesquisa/fatiadores"] = lambda d: pesquisa_fatiadores.fontes()
+POST["/api/pesquisa/avaliar_gcodes"] = pesquisa_fatiadores.compare
+def pesquisa_bancada(d):
+    if CON.situacao().get("imprimindo"):
+        raise ValueError("Aguarde o término da impressão para experimentar motores.")
+    if not TRAVA_PESADA.acquire(blocking=False):
+        raise ValueError("Há outra operação de geometria em andamento.")
+    try:
+        report=pesquisa_fatiadores.benchmark(d)
+        report["recibo"]=pesquisa_fatiadores.receipt(report,DADOS)
+        return report
+    finally:
+        TRAVA_PESADA.release()
+POST["/api/pesquisa/bancada"] = pesquisa_bancada
+
 def assistente_acao(d):
     with MACHINE_LOCK:
         return printer_setup.setup_action(CON,d)
@@ -678,6 +708,11 @@ def calibracao_mesa_acao(d):
         return BED_CALIBRATION.action(CON,d)
 
 POST['/api/calibracao/acao']=calibracao_mesa_acao
+def pos_flash_acao(d):
+    with MACHINE_LOCK:
+        return POST_FLASH.action(CON,d)
+GET['/api/pos-flash/status']=lambda d:pos_flash_acao({"acao":"status"})
+POST['/api/pos-flash/acao']=pos_flash_acao
 def recuperacao_identidade(report):
     checkpoint=report.get('checkpoint')
     current=dict(CON.info)

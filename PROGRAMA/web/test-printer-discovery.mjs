@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {extraCompatibility} from './printer-extra-compat.mjs';
 import {summarizeInventory, scanPassive, scanDeep, mountDetection, requestInventory} from './printer-discovery.mjs';
 
 const sample={portas_sistema:[
@@ -112,4 +113,25 @@ test('top toolbar button opens details only on demand, keeps passive result',asy
     assert.equal(elements.mdDetectScan['aria-expanded'],'false');
     assert.equal(elements.mdDetectBadge.textContent,'2 COM');
   }finally{mounted.dispose();}
+});
+
+const profile='TwoTrees BLU-3 V2 - Direct Drive';
+const id=(model,extra={})=>({connected:'COM3',identity:{modelo:model,m115_ack:true,firmware_conflito:false,firmware_origem:'M115:FIRMWARE_NAME',...extra}});
+test('offline profile explicit, not a detected printer',()=>{
+ const r=extraCompatibility(profile,{connected:''});assert.equal(r.showBlu,true);assert.equal(r.state,'offline');assert.match(r.message,/perfil selecionado/);
+ assert.equal(extraCompatibility('Ender 3',{connected:''}).showBlu,false);
+ assert.equal(extraCompatibility(profile,{connected:'VIRTUAL'}).state,'offline');
+});
+test('verified declaration and matching BLU-3 revision',()=>{
+ const r=extraCompatibility(profile,id('BLU-3 V2'));assert.equal(r.showBlu,true);assert.equal(r.state,'match');assert.match(r.message,/não confirma placa/);
+});
+test('other device, revision, profile disagreement hide specific extras',()=>{
+ for(const [p,m] of [[profile,'Ender 3'],[profile,'BLU-3 V1'],[profile,'BLU-3'],['Ender 3','BLU-3 V2']]){
+  const r=extraCompatibility(p,id(m));assert.equal(r.showBlu,false);assert.equal(r.state,'mismatch');
+ }
+});
+test('unknown, no ACK, conflicting or wrong declaration source hide specific extras',()=>{
+ for(const v of [null,id(''),id('BLU-3 V2',{m115_ack:false}),id('BLU-3 V2',{firmware_conflito:true}),id('BLU-3 V2',{firmware_origem:'M115:Firmware'})]){
+  const r=extraCompatibility(profile,v);assert.equal(r.showBlu,false);assert.equal(r.state,'unknown');
+ }
 });

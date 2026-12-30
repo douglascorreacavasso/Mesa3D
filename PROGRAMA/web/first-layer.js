@@ -14,8 +14,9 @@
       <label>Temperatura da mesa (°C) <input id="flBed" type="number" min="0" max="90" required></label>
       <label>Velocidade primeira camada (mm/s) <input id="flSpeed" type="number" required min="5" max="25" value="15"></label>
       <label>Mesa confirmada X <input id="flX" type="number" min="40" max="1000" required> Y <input id="flY" type="number" min="40" max="1000" required> Z <input id="flZ" type="number" min="40" max="1000" required></label>
-      <label><input id="flConfirm" type="checkbox" required> Conferi medidas, origem cartesiana, bico, material e temperaturas no equipamento ou perfil do fabricante.</label>
-      <div class="botoes"><button class="principal" type="submit" id="flGenerate">Fatiar contorno e pré-checar</button></div>
+      <p id="flCalibration" role="status">Verificando diagnóstico e centro físico...</p><button type="button" id="flCalibrate">Abrir perfil pós-flash / medir centro</button> <button type="button" id="flFlowReview">Revisar alimentação de filamento no assistente</button>
+      <label><input id="flConfirm" type="checkbox" required> Conferi origem e nivelamento/Z, bico, material e temperaturas; confirmei alimentação física do filamento no painel. Não é teste de impressão.</label>
+      <div class="botoes"><button class="principal" type="submit" id="flGenerate">Revalidar leitura e fatiar candidato</button></div>
       <progress id="flProgress" hidden></progress></form>
       <svg id="flPreview" viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="Vista superior da trajetória real" hidden style="max-width:100%;background:#102f45;border:1px solid #286478"><polyline id="flLine" fill="none" stroke="#26e5b5" stroke-width="4"/></svg>
       <p id="flResult" role="status" aria-live="polite"></p>
@@ -23,8 +24,8 @@
       <p class="nota">Não imprime, não abre COM e não identifica firmware. O envio físico continua sujeito ao adaptador homologado, à revisão manual e à segurança da máquina.</p></div>`;
   document.body.append(dialog);
   const q=id=>dialog.querySelector('#'+id);
-  let result=null, generation=0;
-  const invalidate=()=>{generation++; result=null;q('flExport').disabled=true;q('flPreview').setAttribute('hidden','');q('flResult').textContent='';q('flProgress').hidden=true;q('flGenerate').disabled=!!window.MESA_PREVIEW;};
+  let result=null, generation=0, calibration=null;
+  const invalidate=()=>{generation++; result=null;q('flExport').disabled=true;q('flPreview').setAttribute('hidden','');q('flResult').textContent='';q('flProgress').hidden=true;q('flGenerate').disabled=!!window.MESA_PREVIEW||calibration?.estado!=='validada';};
   q('firstLayerForm').addEventListener('input',invalidate);
   const applyMode=()=>{
     const mini=q('flMode').value==='mini';
@@ -36,24 +37,32 @@
   q('flClose').onclick=()=>dialog.close();
   dialog.addEventListener('cancel',e=>{e.preventDefault();dialog.close();});
   dialog.addEventListener('close',()=>{invalidate();document.getElementById('btUniversal')?.focus();});
+  q('flCalibrate').onclick=()=>{dialog.close();window.MesaPostFlashOpen?.();};
+  q('flFlowReview').onclick=()=>{dialog.close();window.MesaPrinterReview?.();};
   const onOpen=()=>{
     if(dialog.open)return;
-    invalidate();
+    calibration=null;invalidate();
     const a=window.IMP3D?.S?.aj || {};
     for(const [id,val] of [['flNozzle',a.bico],['flFil',a.filamento],['flTemp',a.temp_bico_primeira||a.temp_bico],['flBed',a.temp_mesa],['flX',a.mesa?.[0]],['flY',a.mesa?.[1]],['flZ',a.mesa?.[2]]])if(Number.isFinite(Number(val)) && val!==undefined && val!==null)q(id).value=val;
     q('flConfirm').checked=false;q('flMat').value='';q('flMode').value='moldura20';q('flSize').value='5';applyMode();
     if(window.MESA_PREVIEW)q('flResult').textContent='Use a instalação Mesa3D local para gerar e validar o G-code.';
     q('flBody').scrollTop=0;
     dialog.showModal();q('flClose').focus();
+    q('flCalibration').textContent='Diagnóstico válido e centro físico associado são obrigatórios.';
+    if(!window.MESA_PREVIEW)fetch('/api/pos-flash/status').then(r=>r.json()).then(s=>{
+      if(!dialog.open)return;
+      calibration=s;q('flGenerate').disabled=s.estado!=='validada';
+      q('flCalibration').textContent=s.estado==='validada'?'Centro lógico confirmado: '+s.centro_logico_mm.join(', ')+' mm · medidas físicas registradas separadamente.':'Conclua as medidas físicas pós-flash antes de exportar.';
+    }).catch(()=>{q('flCalibration').textContent='Não foi possível verificar o centro. Geração bloqueada.';});
   };
   q('firstLayerForm').onsubmit=async event=>{
     event.preventDefault();
-    if(window.MESA_PREVIEW||!event.target.reportValidity())return;
+    if(window.MESA_PREVIEW||calibration?.estado!=='validada'||!event.target.reportValidity())return;
     invalidate();const thisGeneration=++generation;
     q('flGenerate').disabled=true;q('flProgress').hidden=false;q('flResult').textContent='Fatiando contorno e conferindo comandos…';
     try {
       const number=id=>q(id).valueAsNumber;
-      const body={modo:q('flMode').value,lado_mm:Number(q('flSize').value),camadas:Number(q('flLayers').value),material:q('flMat').value,bico:number('flNozzle'),filamento:number('flFil'),temp_bico:number('flTemp'),temp_mesa:number('flBed'),vel_primeira:number('flSpeed'),mesa:['flX','flY','flZ'].map(number),perfil_confirmado:q('flConfirm').checked};
+      const body={modo:q('flMode').value,lado_mm:Number(q('flSize').value),camadas:Number(q('flLayers').value),material:q('flMat').value,bico:number('flNozzle'),filamento:number('flFil'),temp_bico:number('flTemp'),temp_mesa:number('flBed'),vel_primeira:number('flSpeed'),mesa:['flX','flY','flZ'].map(number),perfil_confirmado:q('flConfirm').checked,calibracao_id:calibration.id,calibracao_rev:calibration.rev,revalidar_leitura:true};
       const res=await fetch('/api/teste/primeira-camada',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
       const r=await res.json();if(!res.ok||r.erro||!r.preflight?.aprovado_estatico||r.resumo?.camadas!==body.camadas)throw Error(r.erro||'Trajetória rejeitada.');
       if(thisGeneration!==generation||!dialog.open)return;

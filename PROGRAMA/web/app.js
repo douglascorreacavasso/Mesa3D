@@ -21,11 +21,14 @@ import {connectorFrame,extremePlane,suggestConnectorFaces} from './connector-pla
 import {validAssembly,classifyLink,assemblyReport,assemblyManual,assemblyStepState,resolveAssemblyStepMotion,makeLinkTrajectory,transformLinkTrajectory,planAssemblySequence,planGroupJoin,protectJoinFace} from './assembly-core.mjs';
 
 import {mountDetection, requestInventory} from './printer-discovery.mjs';
+import {extraCompatibility} from './printer-extra-compat.mjs';
 import {openQualification} from './robin-qualification-ui.mjs';
 import {mountInternalPages} from './internal-pages.mjs';
 import {openBedCalibration} from './bed-calibration.mjs';
 import {openFirmwareLibrary} from './firmware-library-ui.mjs';
 import {openFirmwareCatalog} from './firmware-catalog-ui.mjs';
+import {openPostFlash} from './post-flash.mjs';
+import {openSlicerLab} from './slicer-lab.mjs';
 
 const SIM_MARK = "; MESA3D_SIMULACAO_NAO_IMPRIMIR";
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1273,12 +1276,16 @@ function desenharFatiado() {
   const d = S.dados, F = S.fatiado; if (!d) return;
   const area = Math.PI * ((S.aj.filamento || 1.75) / 2) ** 2;
   const mm = F.resumo?.filamento_m ? F.resumo.filamento_m * 1000 : d.filamento_mm;
-  const g = mm * area / 1000 * (S.aj.densidade_material || 1.24);
-  const custo = (S.aj.custo_kg || 0) * g / 1000;
+  const engine = F.resumo?.estimativas_prusa;
+  const g = engine ? engine.massa_calculada_g : mm * area / 1000 * (S.aj.densidade_material || 1.24);
+  const custo = engine ? engine.custo_calculado : (S.aj.custo_kg || 0) * g / 1000;
+  const volume = engine && Number.isFinite(engine.volume_calculado_cm3) ? engine.volume_calculado_cm3 * 1000 : mm * area;
+  const temCusto = engine ? Number.isFinite(custo) : !!S.aj.custo_kg;
+  const tempoPrusa = engine && Number.isFinite(engine.tempo_normal_s) && engine.tempo_normal_s > 0 ? 'Modo normal (PrusaSlicer): '+GC.hms(engine.tempo_normal_s)+' · estimativa do perfil; não medição física' : 'Modo normal (estimativa da visualização): '+GC.hms(d.total);
   $('#blocoFatiado').hidden = false;
-  $('#infoFatiado').innerHTML = `<dt>Filamento utilizado (m)</dt><dd>${fmt(mm / 1000, 2)}</dd><dt>Filamento utilizado (mm³)</dt><dd>${fmt(mm * area, 2)}</dd>`
-    + `<dt>Filamento utilizado (g)</dt><dd>${fmt(g, 2)}</dd><dt>Custo</dt><dd>${S.aj.custo_kg ? 'R$ ' + fmt(custo, 2) : '— (ponha o preço do kg em Config. de filamento)'}</dd>`
-    + `<dt>Camadas</dt><dd>${d.zs.length} (até ${fmt(d.zs[d.zs.length - 1], 2)} mm)</dd><dt>Tempo estimado de impressão</dt><dd>Modo normal: ${GC.hms(d.total)}</dd>`
+  $('#infoFatiado').innerHTML = `<dt>Filamento utilizado (m)</dt><dd>${fmt(mm / 1000, 2)}</dd><dt>Filamento utilizado (mm³)</dt><dd>${fmt(volume, 2)}</dd>`
+    + `<dt>Filamento utilizado (g)</dt><dd>${Number.isFinite(g) ? fmt(g, 2) : '— (densidade não informada)'}</dd><dt>Custo</dt><dd>${temCusto ? 'R$ ' + fmt(custo, 2) : '— (confirme densidade e preço do kg em Config. de filamento)'}</dd>`
+    + `<dt>Camadas</dt><dd>${d.zs.length} (até ${fmt(d.zs[d.zs.length - 1], 2)} mm)</dd><dt>Tempo estimado de impressão</dt><dd>${tempoPrusa}</dd>`
     + (F.arquivo ? `<dt>Arquivo</dt><dd title="${F.arquivo}">${F.arquivo.split('\\').pop()}</dd>` : '');
   const sup = F.resumo?.suportes;
   if (sup) $('#infoFatiado').innerHTML += `<dt>Camadas de suporte</dt><dd>${Number(sup.camadas_suporte)}</dd><dt>Área de balanço sem cobertura (soma por camada)</dt><dd>${fmt(Number(sup.area_sem_cobertura_mm2), 2)} mm²</dd><dt>Volume do envelope de suporte</dt><dd>${fmt(Number(sup.volume_envelope_mm3), 2)} mm³</dd>`;
@@ -1374,10 +1381,11 @@ $('#btEnviar').onclick = () => painelImpressora();
 
 // ================================================================= EXTRAS da BLU-3
 $('#btExtras').onclick = e => { e.stopPropagation(); atualizarFerramentasExtras(); $('#menuExtras').hidden = !$('#menuExtras').hidden; };
+let extrasInventory=null;
 function atualizarFerramentasExtras(){
- const model = String(S.sel?.impressora||'');
- const blu3 = /(?:^|[^a-z0-9])blu[ _-]?3(?:[^a-z0-9]|$)/i.test(model);
- $$('#menuExtras [data-model]').forEach(b => { b.hidden = b.dataset.model==='blu3' && !blu3; });
+ const state=extraCompatibility(String(S.sel?.impressora||''),extrasInventory,!!window.MESA_PREVIEW);
+ $$('#menuExtras [data-model]').forEach(b=>b.hidden=b.dataset.model==='blu3'&&!state.showBlu);
+ const label=$('#extrasCompatStatus');if(label)label.textContent=state.message;
 }
 document.addEventListener('click', e => { if (!e.target.closest('#menuExtras')) $('#menuExtras').hidden = true; });
 $$('#menuExtras [data-extra]').forEach(b => (b.onclick = () => { $('#menuExtras').hidden = true; EXTRAS[b.dataset.extra](); }));
@@ -1410,6 +1418,7 @@ async function abrirBibliotecaImportada(){
  }catch(e){if(!closed)get('biEstado').textContent=e.message;}
 }
 const EXTRAS = {
+  laboratorioFatiadores:()=>openSlicerLab({janela,api,getPieces:pecasParaFatiar,preview:!!window.MESA_PREVIEW}),
   pecas: async () => {
     const lista = await api('/api/pecas_teste').catch(() => []);
     // Mesmo sem as peças originais, a biblioteca importada continua acessível.
@@ -1495,6 +1504,11 @@ const EXTRAS = {
 
 function abrirGcode(texto, nome) {
   try {
+    const known=v=>/moldura20|molduraconectada|moldurateste|molduraeconomica|economica20|contorno20/.test(String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,''));
+    if(known(nome)||texto.slice(0,200000).split('\n').some(l=>l.trimStart().startsWith(';')&&known(l))){
+      texto=SIM_MARK+'\n'+texto;
+      aviso('Moldura importada: apenas inspeção. Gere novamente pelo cartão dedicado pós-flash.',true);
+    }
     S.apenasGcode = true;
     mostrarGcode(texto, { nome: nome.replace(/\.[^.]+$/, ''), arquivo: null });
     trocarAba('visualizar');
@@ -1695,11 +1709,11 @@ async function abrirTestesUniversais(){
 $('#btUniversal').onclick=abrirTestesUniversais;
 // ---------------------------------------------------------------- impressora pela USB
 // Initial + recurring passive inventory, including a printer already plugged in.
-mountDetection({root:$('#detectorImpressora'),request:requestInventory,openPanel:painelImpressora,preview:!!window.MESA_PREVIEW});
+mountDetection({root:$('#detectorImpressora'),request:requestInventory,openPanel:painelImpressora,preview:!!window.MESA_PREVIEW,onInventory:r=>{extrasInventory=r;atualizarFerramentasExtras();}});
 let vigiaImp = null;
 async function painelImpressora(preferredPort = '') {
   const c = janela('Impressora pela USB', `<div class="botoes"><button id="ipProcurar" title="Consulta somente a porta selecionada após autorização">Identificar firmware da porta</button><select id="ipPorta"></select><select id="ipBaud"><option>115200</option><option>250000</option></select><button class="principal" id="ipConectar">Conectar</button><button id="ipDesconectar">Desconectar</button></div>
-    <p id="ipEstado" class="nota">—</p><progress id="ipScanProgress" aria-label="Progresso da comunicação" hidden></progress><p id="ipScanPhase" role="status" aria-live="polite"></p><h4>Primeira conexão — assistente guiado</h4><p id="ipDetected" role="status"></p><p>1. Ligue a impressora, conecte o USB e selecione a porta detectada. A porta COM é uma evidência, não identificação do firmware. Se necessário, autorize a identificação somente da porta escolhida; abrir COM pode reiniciar a placa. A conexão não é automática: confirme o equipamento correto e o perfil.</p><p id="ipDims"></p><label><input type="checkbox" id="ipProfile"> Confirmei dimensões físicas, origem e modelo Marlin cartesiano.</label><p>2. Identifique firmware, posição e temperatura. Com mesa vazia, faça homing pelo painel da máquina e eleve o bico pelo painel até pelo menos 5 mm.</p><button id="ipIdentify">Consultar firmware e sensores</button> <button id="ipQualify">Qualificar firmware · modo leitura</button><label><input type="checkbox" id="ipHomed"> Homing concluído, bico elevado, área livre.</label><div class="botoes"><button data-axis="X">Testar X (2 mm)</button><button data-axis="Y">Testar Y (2 mm)</button><button data-axis="Z">Elevar Z (2 mm)</button></div><p>3. Verifique o movimento. Pré-aqueça pelo painel da impressora conforme o filamento, mantenha o bico livre e o material inserido.</p><label><input type="checkbox" id="ipFree"> Bico livre, filamento inserido e temperatura adequada.</label><button id="ipExtrude">Testar 2 mm de alimentação</button><p>O filamento saiu?</p><button id="ipFlowYes">Sim</button> <button id="ipFlowNo">Não</button><p id="ipGuide" class="nota" role="status"></p><button id="ipTests">Abrir testes iniciais</button> <button id="ipCalibrarMesa">Calibrar mesa · 4 cantos</button> <button id="ipRecovery">Avaliar recuperação de impressão</button>
+    <p id="ipEstado" class="nota">—</p><progress id="ipScanProgress" aria-label="Progresso da comunicação" hidden></progress><p id="ipScanPhase" role="status" aria-live="polite"></p><h4>Primeira conexão — assistente guiado</h4><p id="ipDetected" role="status"></p><p>1. Ligue a impressora, conecte o USB e selecione a porta detectada. A porta COM é uma evidência, não identificação do firmware. Se necessário, autorize a identificação somente da porta escolhida; abrir COM pode reiniciar a placa. A conexão não é automática: confirme o equipamento correto e o perfil.</p><p id="ipDims"></p><label><input type="checkbox" id="ipProfile"> Confirmei dimensões físicas, origem e modelo Marlin cartesiano.</label><p>2. Identifique firmware, posição e temperatura. Com mesa vazia, faça homing pelo painel da máquina e eleve o bico pelo painel até pelo menos 5 mm.</p><button id="ipIdentify">Consultar firmware e sensores</button> <button id="ipQualify">Qualificar firmware · modo leitura</button> <button id="ipPostFlash">Perfil pós-flash · medir área e centro</button><label><input type="checkbox" id="ipHomed"> Homing concluído, bico elevado, área livre.</label><div class="botoes"><button data-axis="X">Testar X (2 mm)</button><button data-axis="Y">Testar Y (2 mm)</button><button data-axis="Z">Elevar Z (2 mm)</button></div><p>3. Verifique o movimento. Pré-aqueça pelo painel da impressora conforme o filamento, mantenha o bico livre e o material inserido.</p><label><input type="checkbox" id="ipFree"> Bico livre, filamento inserido e temperatura adequada.</label><button id="ipExtrude">Testar 2 mm de alimentação</button><p>O filamento saiu?</p><button id="ipFlowYes">Sim</button> <button id="ipFlowNo">Não</button><p id="ipGuide" class="nota" role="status"></p><button id="ipTests">Abrir testes iniciais</button> <button id="ipCalibrarMesa">Calibrar mesa · 4 cantos</button> <button id="ipRecovery">Avaliar recuperação de impressão</button>
     <div class="botoes"><button class="principal" id="ipImprimir">Imprimir o G-code fatiado</button><button id="ipPausar">Pausar / continuar</button><button id="ipCancelar">Cancelar</button><button class="perigo" id="ipEmerg">PARADA DE EMERGÊNCIA</button></div>
     <div class="botoes"><input id="ipCmd" placeholder="comando G-code (ex.: M105)" style="flex:1"><button id="ipEnviarCmd">Enviar</button></div>
     <div class="log" id="ipLog"></div>
@@ -1768,6 +1782,7 @@ async function painelImpressora(preferredPort = '') {
   });
   const setup=async(action,extra={})=>{if(actionBusy||closed)return;actionBusy=true;const port=el('ipPorta').value,verified=profile.checked,mesa=MESA.slice();try{phase('Assistente: executando etapa '+action+'…');const s=await api('/api/situacao');if(closed||port!==el('ipPorta').value||verified!==profile.checked||mesa.join(',')!==MESA.join(','))throw Error('Seleção alterada. Confirme novamente.');if(!s.conectado||s.info?.porta!==port)throw Error('Conecte a porta selecionada antes de iniciar o teste.');const q=await api('/api/assistente/acao',{acao:action,porta:port,mesa,cartesiana:verified,confirmado:verified,...extra});if(!closed){el('ipGuide').textContent=(q.simulacao?'SIMULAÇÃO — ':'')+(q.resposta||[]).join(' | ')+(q.verificacao_movimento?' | '+q.verificacao_movimento.aviso+' Desvio XYZ: '+q.verificacao_movimento.desvio_mm.map(v=>fmt(v,3)).join(' / ')+' mm.':'');if(action==='extrusao')flowTested=port===el('ipPorta').value;phase('Etapa concluída. Revise a resposta e observe a máquina quando aplicável.',1);}}catch(e){if(!closed){el('ipGuide').textContent=e.message;phase('Falha na etapa: '+e.message,false);}}finally{actionBusy=false;}};
   el('ipQualify').onclick=()=>openQualification({janela,api,preview:!!window.MESA_PREVIEW});
+  el('ipPostFlash').onclick=abrirPosFlash;
   el('ipIdentify').onclick=()=>{if(confirm('Consultar firmware e sensores da porta já conectada, sem comandar movimento ou aquecimento?'))setup('identificar');};c.querySelectorAll('[data-axis]').forEach(b=>b.onclick=()=>{if(el('ipHomed').checked&&confirm('Confirma área livre e teste de 2 mm? Acompanhe a máquina.'))setup('movimento',{eixo:b.dataset.axis,homing_confirmado:true});});
   el('ipExtrude').onclick=()=>{flowTested=false;if(el('ipFree').checked&&confirm('Confirma bico livre, material compatível e teste supervisionado de 2 mm de alimentação?'))setup('extrusao',{bico_livre:true});};
   el('ipFlowYes').onclick=()=>{el('ipGuide').textContent=flowTested?'Fluxo observado pelo operador. Desligue o aquecimento pelo painel se não for imprimir. Abra os testes iniciais ou prepare o seu arquivo.':'Execute primeiro o teste de alimentação.';};
@@ -1799,6 +1814,9 @@ async function painelImpressora(preferredPort = '') {
 }
 
 // ================================================================= biblioteca interna de instalação, sem navegação externa
+function abrirPosFlash(){return openPostFlash({janela,api,preview:!!window.MESA_PREVIEW,openFrame:()=>{fecharJanela();window.MesaFirstLayerOpen?.();}});}
+window.MesaPostFlashOpen=abrirPosFlash;
+window.MesaPrinterReview=()=>painelImpressora();
 function abrirInstalacao(){
   return openFirmwareLibrary({janela,closeWindow:fecharJanela,api,reviewConnection:()=>painelImpressora(),
     preview:!!window.MESA_PREVIEW,profile:String(S.sel?.impressora||''),openCatalog:()=>openFirmwareCatalog({janela,api,preview:!!window.MESA_PREVIEW,returnToLibrary:abrirInstalacao})});

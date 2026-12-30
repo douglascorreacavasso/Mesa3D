@@ -15,6 +15,7 @@ def run():
    for w,h in [(1180,666),(1920,1046)]:
     page=browser.new_page(viewport={'width':w,'height':h}); errors=[];calls=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
+    inventory={'portas_sistema':[{'porta':'COM7','nome':'fixture','provavel':''}],'conectado':{}}
     page.add_init_script("window.MESA_LOCAL_SERVER=true;try{localStorage.setItem('imp3d_tour_visto','1')}catch{}")
     def handler(r):
      request=r.request;url=urlparse(request.url); path=url.path
@@ -26,11 +27,16 @@ def run():
        q=request.post_data_json;key=json.dumps([q['impressora'],q['impressao'],q['filamento']],ensure_ascii=False,separators=(',',':'))
        data=DATA['adjustments'].get(key)
        if data is None:raise AssertionError('missing genuine demo profile '+key)
-      elif path=='/api/impressoras':data={'portas_sistema':[{'porta':'COM7','nome':'fixture','provavel':''}],'conectado':{}}
+      elif path=='/api/impressoras':data=inventory
       elif path=='/api/estado':data={'versao':'fixture','scan3d':True}
       elif path=='/api/situacao':data={'conectado':False}
       elif path=='/api/prusa/status':data={'disponivel':True}
       elif path=='/api/sessao/status':data={k:{'available':False} for k in ('manual','manualPrevious','automatic','automaticPrevious')}
+      elif path=='/api/pesquisa/fatiadores':data={'componentes_experimentais':[{'motor':'OrcaSlicer','materializado':True,'integridade_verificada':True},{'motor':'CuraEngine','materializado':False,'integridade_verificada':False}]}
+      elif path=='/api/pesquisa/bancada':
+       assert request.post_data_json.get('otimizar_trajetos') is True and len(request.post_data_json.get('pecas',[]))==1
+       data={'resultados':[{'motor':'SCAN3D','candidato_estatico':True,'metricas':{'depositos':4},'segundos_lab':.1},{'motor':'SCAN3D','variante':'trajetos conservadores','candidato_estatico':True,'metricas':{'depositos':4},'segundos_lab':.1}],'automatico_envio':False,'validacao_fisica':False}
+      elif path=='/api/pos-flash/status':data={'estado':'sem_sessao'}
       elif path=='/api/instalacao/catalogo':data={'pode_capturar':False,'dispositivo':{'conectada_fisicamente':False},'mesa3d':{'versao':'fixture','pode_encerrar':False},'referencias':[],'bloqueio_firmware':'Nenhum pacote aprovado'}
       else:return r.fulfill(status=403,content_type='application/json',body='{"erro":"API não permitida no teste"}')
       return r.fulfill(status=200,content_type='application/json',body=json.dumps(data,ensure_ascii=False))
@@ -68,12 +74,28 @@ def run():
      page.locator('#firstLayerDialog').wait_for(state='visible')
      page.locator('#flClose').click();page.locator('#firstLayerDialog').wait_for(state='hidden')
      page.locator('#btExtras').click();page.locator('#menuExtras').wait_for(state='visible')
+     specific=page.locator('[data-extra="pecas"]')
+     assert specific.is_visible() # offline selected BLU3 profile, not a model claim
      page.locator('#btExtras').click()
+     for model,expected,ack in [('BLU-3 V2',True,True),('Ender 3',False,True),('',False,False),('BLU-3 V1',False,True)]:
+      inventory['conectado']={'porta':'COM7','modelo':model,'m115_ack':ack,'firmware_conflito':False,'firmware_origem':'M115:FIRMWARE_NAME'}
+      page.locator('#mdDetectScan').click();page.locator('#mdDetectScan').wait_for(state='visible')
+      page.wait_for_function("!document.getElementById('mdDetectScan').disabled")
+      page.locator('#mdDetectDismiss').click();page.locator('#btExtras').click()
+      assert specific.is_visible()==expected,(model,page.locator('#extrasCompatStatus').inner_text())
+      page.locator('#btExtras').click()
+     page.locator('#btExtras').click();page.locator('[data-extra="laboratorioFatiadores"]').click();page.locator('#slRun').wait_for(state='visible')
+     page.get_by_text('OrcaSlicer: Componente materializado e integridade verificada').wait_for()
+     assert ('POST','/api/pesquisa/bancada') not in calls
+     page.locator('#slConservative').check();page.locator('#slRun').click()
+     page.get_by_text('Comparação concluída. Resultados estáticos, nenhuma impressão.').wait_for()
+     assert ('POST','/api/pesquisa/bancada') in calls
+     page.locator('#modal .fechar').click();page.locator('#modal').wait_for(state='hidden')
      page.locator('#btDiagnostico').click();page.locator('#modal').wait_for(state='visible')
      page.get_by_text('Concluído · 2/2 verificações',exact=False).wait_for(timeout=10000)
      page.keyboard.press('Escape');page.locator('#modal').wait_for(state='hidden')
      assert page.evaluate('IMP3D.S.objetos[0].inst[0].uuid')==stamp
-     assert all(method=='GET' or path=='/api/ajustes_perfil' for method,path in calls),calls
+     assert all(method=='GET' or path in ('/api/ajustes_perfil','/api/pesquisa/bancada') for method,path in calls),calls
      assert not errors,errors
      page.screenshot(path=OUT/f'combined-{w}x{h}.png')
      print(f'Integrated {w}x{h}: PASS; all live requests simulated',flush=True)

@@ -1,6 +1,6 @@
 """Experimental Robin-family cold XY qualification; never unlocks regular printing."""
 import math,re,secrets,time
-from serial_response import Response
+from serial_response import Response,parse_soft_endstops
 from printer_setup import reported_xyz
 from serial_win import valid_ack,is_ack,is_failure
 
@@ -78,10 +78,10 @@ class RobinFamilyXY:
                 end[k]=v
         if not all(ax+"_min" in end for ax in "xyz") or any(v!="open" for v in end.values()):
             raise ValueError("Endstops não demonstrados ou acionados.")
-        boxes=[m for row in read(conn,port,"M211") if (m:=BOX.search(row))]
-        if len(boxes)!=1 or boxes[0][1].lower()!="on":
+        soft=parse_soft_endstops(read(conn,port,"M211"))
+        if not soft["enabled"]:
             raise ValueError("Software endstops ON e limites XYZ não corroborados; nenhuma alteração enviada.")
-        bounds=list(zip(map(float,boxes[0].groups()[1:4]),map(float,boxes[0].groups()[4:7])))
+        bounds=list(zip(soft["min"],soft["max"]))
         if any(not math.isfinite(lo) or not math.isfinite(hi) or hi-lo<10 for lo,hi in bounds):
             raise ValueError("Limites lógicos inválidos.")
         temps=[list(map(float,m.groups())) for row in read(conn,port,"M105") if (m:=TEMP.search(row))]

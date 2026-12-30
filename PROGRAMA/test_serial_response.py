@@ -1,6 +1,6 @@
 import unittest
 from impressoras import Conexao,ler_m115
-from serial_response import Response
+from serial_response import Response,parse_soft_endstops
 from robin_qualification import Qualification
 
 class Port:
@@ -23,6 +23,23 @@ def connection(replies):
     return c
 
 class TestCorrelation(unittest.TestCase):
+    def test_m211_marlin_split_with_early_ack_and_temperature(self):
+        header="  M211 S1 ; ON"
+        bounds="  Min:  X0.00 Y-5.00 Z0.00   Max:  X235.00 Y235.00 Z280.00"
+        c=connection([[["ok"],[header],[TEMP],[bounds],["ok"]]])
+        result=c.comando("M211",.3)
+        self.assertEqual(parse_soft_endstops(result),{"enabled":True,"min":[0.,-5.,0.],"max":[235.,235.,280.]})
+        self.assertNotIn(TEMP,result)
+    def test_m211_needs_both_parts_and_rejects_conflicts(self):
+        for lines in (["M211 S1 ; ON","ok"],["Min: X0 Y-5 Z0 Max: X235 Y235 Z280","ok"],["Min: X0 Y-5 Z0 Max: X235 Y235 Z280","M211 S1 ; ON","ok"],["M211 S1 ; ON",XYZ,"ok"],["M211 S0 ; ON","Min: X0 Y-5 Z0 Max: X235 Y235 Z280","ok"]):
+            r=Response("M211")
+            for l in lines:r.feed(l)
+            self.assertFalse(r.done)
+        r=Response("M211")
+        for l in ["M211 S1 ; ON","M211 S0 ; OFF","Min: X0 Y-5 Z0 Max: X235 Y235 Z280","ok"]:r.feed(l)
+        self.assertFalse(r.done)
+    def test_m211_legacy_combined(self):
+        r=Response("M211");r.feed("Soft endstops: On Min: X0 Y0 Z0 Max: X235 Y235 Z280");self.assertFalse(r.done);r.feed("ok");self.assertTrue(r.done)
     def test_thermal_ack_not_position(self):
         c=connection([[[TEMP],[XYZ],["ok"]],[[TEMP]]])
         self.assertEqual(c.comando("M114",.3),[XYZ,"ok"])

@@ -9,7 +9,9 @@ export function summarizeInventory(data) {
       probable: p.provavel === 'impressora',
     }])).values()];
   const connected = data.conectado && typeof data.conectado.porta === 'string' ? data.conectado.porta : '';
-  return {ports, connected, state: connected ? 'connected' : ports.length ? 'candidate' : 'none'};
+  const x=data.conectado||{};
+  const identity={modelo:String(x.modelo||'').slice(0,180),m115_ack:x.m115_ack===true,firmware_conflito:x.firmware_conflito,firmware_origem:String(x.firmware_origem||'')};
+  return {ports,connected,identity,state:connected?'connected':ports.length?'candidate':'none'};
 }
 
 export async function requestInventory(path, fetcher=fetch) {
@@ -47,7 +49,7 @@ export async function scanDeep(request, progress) {
   return {...inventory, deep: pnp};
 }
 
-export function mountDetection({root, request, openPanel, preview=false, interval=5000, doc=document}) {
+export function mountDetection({root, request, openPanel, preview=false, interval=5000, doc=document, onInventory=()=>{}}) {
   if (!root) return null;
   const el = id => root.querySelector('#'+id);
   const scan = el('mdDetectScan'), text = el('mdDetectState'), phase = el('mdDetectPhase'),
@@ -69,11 +71,11 @@ export function mountDetection({root, request, openPanel, preview=false, interva
     phase.textContent=label+' ('+Math.round(done/total*100)+'% das etapas)'; progress.max=total; progress.value=done;
     progress.hidden=false;
   }
-  function signature(r) {return JSON.stringify([r.connected,r.ports]);}
+  function signature(r) {return JSON.stringify([r.connected,r.ports,r.identity]);}
   function render(r, explicit=false) {
     const sig=signature(r), changed=sig!==previous;
     if(changed || explicit) muted=false;
-    previous=sig; result=r;
+    previous=sig; result=r;onInventory(r);
     root.dataset.state=r.state;
     const old=port.value; port.replaceChildren();
     for(const p of r.ports) {
@@ -135,7 +137,7 @@ export function mountDetection({root, request, openPanel, preview=false, interva
         showBadge('Erro');
         phase.textContent='Falhou: '+String(error?.message||error); progress.hidden=true;
         detail.textContent='O resultado é desconhecido. Clique em Detectar impressora para tentar novamente.';
-        actions.hidden=true; scan.classList.add('md-detect-attention'); previous=''; result=null;
+        actions.hidden=true; scan.classList.add('md-detect-attention'); previous=''; result=null;onInventory(null);
       }
     }finally{busy=false; scan.disabled=false; deep.disabled=false; review.disabled=false;}
   }

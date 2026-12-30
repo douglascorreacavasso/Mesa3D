@@ -7,7 +7,7 @@ def files():
  for path in P.rglob('*'):
   if not path.is_file():continue
   rel=path.relative_to(P)
-  if any(x in ('SAIDA','DADOS','__pycache__','web_mesa3d_02dez') for x in rel.parts) or '.antes_' in path.name:continue
+  if any(x in ('SAIDA','DADOS','__pycache__','web_mesa3d_02dez','experimental-orca-win64','experimental-cura-win64') or x.startswith('.candidate-slicer-tx-') for x in rel.parts) or '.antes_' in path.name or path.name in ('SLICER-COMPONENTS.json','.mesa3d-candidate-setup-stage'):continue
   yield path,Path('PROGRAMA')/rel
  # Catalogued originals are included once per Git blob, without duplicating source paths.
  manifest=P/'web'/'biblioteca-importada.json'
@@ -31,6 +31,15 @@ def powershell_bytes(raw):
  if not text.strip() or '\x00' in text:raise ValueError('Script PowerShell vazio ou inválido.')
  return b'\xef\xbb\xbf'+text.encode('utf-8')
 
+def install_script_bytes(raw, candidate=False):
+ # Candidate artifact cannot depend on a separate environment variable when user launches ordinary setup.
+ # Stable/default builds retain original script byte-for-byte.
+ script=powershell_bytes(raw)
+ if not candidate:return script
+ marker=b"$ErrorActionPreference='Stop'"
+ if script.count(marker)!=1:raise ValueError('Âncora de setup candidata não única.')
+ return script.replace(marker,marker+b"\r\n$env:MESA3D_ENABLE_CANDIDATE_SLICERS='1' # pacote experimental interno verificado",1)
+
 def pack(z, prusa_dir):
  for p,n in files():z.write(p,n.as_posix())
  for name in ['Mesa3D.ico','docs/DOCUMENTACAO_COMPLETA.md']:
@@ -48,7 +57,7 @@ if __name__=='__main__':
   run([sys.executable,str(R/'WINDOWS/fix_resources.py'),str(launcher)])
   with zipfile.ZipFile(S/'payload.zip','w',zipfile.ZIP_DEFLATED) as z:
    pack(z,prusa_dir);z.write(launcher,'Mesa3D.exe');z.writestr('uninstall.ps1',powershell_bytes((D/'uninstall.ps1').read_bytes()))
- (S/'install.ps1').write_bytes(powershell_bytes((D/'install.ps1').read_bytes()));shutil.copy(R/'WINDOWS/resource.syso',S/'resource.syso')
+ (S/'install.ps1').write_bytes(install_script_bytes((D/'install.ps1').read_bytes(),os.environ.get('MESA3D_BUNDLE_CANDIDATE_SLICERS')=='1'));shutil.copy(R/'WINDOWS/resource.syso',S/'resource.syso')
  env={**os.environ,'GO111MODULE':'off','GOOS':'windows','GOARCH':'amd64','CGO_ENABLED':'0'}
  run(['go','build','-ldflags=-H windowsgui -s -w','-o',str(O/'Mesa3D-Setup-Windows-x64.exe'),'.'],cwd=S,env=env)
  run([sys.executable,str(R/'WINDOWS/fix_resources.py'),str(O/'Mesa3D-Setup-Windows-x64.exe')]);(S/'payload.zip').unlink();(S/'install.ps1').unlink();(S/'resource.syso').unlink()

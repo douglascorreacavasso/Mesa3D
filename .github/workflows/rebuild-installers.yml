@@ -54,7 +54,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -67,6 +67,8 @@ jobs:
       - name: Preparar ferramentas de empacotamento
         run: python -m pip install Pillow
       - name: Reconstruir instaladores a partir deste commit
+        env:
+          MESA3D_BUNDLE_CANDIDATE_SLICERS: ${{ (github.head_ref == 'fix/mesa-posflash-centro-medido-20261230' || github.head_ref == 'ptsa/mesa3d-ux-consolidada-20261230') && '1' || '0' }}
         run: |
           python -m unittest discover -s PROGRAMA -p test_native_chrome.py -v
           python DISTRIBUICAO/test_package_encoding.py
@@ -93,7 +95,7 @@ jobs:
       matrix:
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -109,17 +111,17 @@ jobs:
           python DISTRIBUICAO/stress_startup.py
       - name: Windows - instalar pacote reconstruído (sem UI)
         if: runner.os == 'Windows'
-        timeout-minutes: 7
+        timeout-minutes: 12
         shell: powershell
         run: |
           $tokens=$null; $errors=$null
           [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'DISTRIBUICAO/install.ps1').Path,[ref]$tokens,[ref]$errors) | Out-Null
           if ($errors.Count) { throw ($errors | Out-String) }
           $p=Start-Process -FilePath (Resolve-Path 'Mesa3D.exe') -ArgumentList '--silent' -PassThru
-          $finished=$p.WaitForExit(360000)
+          $finished=$p.WaitForExit(660000)
           $installLog="$env:LOCALAPPDATA\Mesa3D\mesa3d-instalacao.log"
           if (Test-Path -LiteralPath $installLog) { Get-Content -LiteralPath $installLog }
-          if (!$finished) { throw 'Timeout instalador Windows (360 s)' }
+          if (!$finished) { throw 'Timeout instalador Windows (660 s)' }
           if ($p.ExitCode -ne 0) { throw "Instalador Windows falhou: $($p.ExitCode)" }
       - name: Windows - checagem CLI sem diálogo e dependências instaladas
         if: runner.os == 'Windows'
@@ -141,6 +143,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Regressao desktop' }
           & $venv -m unittest discover -s "$env:LOCALAPPDATA\Programs\Mesa3D\PROGRAMA" -p test_native_chrome.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Regressao CLI/chrome' }
+      - name: Windows - verificar motores experimentais internos do candidato
+        if: runner.os == 'Windows' && (github.head_ref == 'fix/mesa-posflash-centro-medido-20261230' || github.head_ref == 'ptsa/mesa3d-ux-consolidada-20261230')
+        timeout-minutes: 5
+        shell: powershell
+        run: |
+          $venv=(Get-Content -LiteralPath "$env:LOCALAPPDATA\Mesa3D\python-path.txt" -Raw).Trim()
+          $program="$env:LOCALAPPDATA\Programs\Mesa3D\PROGRAMA"
+          & $venv -X utf8 (Join-Path $program 'setup_slicer_components.py') --program-root $program --verify-only
+          if ($LASTEXITCODE -ne 0) { throw 'Motores candidatos ausentes ou divergentes' }
       - name: Windows - smoke real WinForms/WebView2 isolado
         if: runner.os == 'Windows'
         timeout-minutes: 3
