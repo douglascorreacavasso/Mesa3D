@@ -1,0 +1,551 @@
+{
+  "schema": "mesa3d.windows-slicer-comparison.v1",
+  "run": "https://github.com/douglascorreacavasso/Mesa3D/actions/runs/52660661579",
+  "commit": "a72618432105a7c85483ae3a2a8770f58f09d05b",
+  "matrix_success": true,
+  "source_package_shas": {
+    "orca": {
+      "version": "2.5.5",
+      "license": "AGPL-3.0",
+      "win64_zip": "OrcaSlicer_Windows_V2.5.5_x64_portable.zip",
+      "size": 203976133,
+      "sha256": "19c4abb7d29fc779bdd40c5cd3c2e2ec4b9f02dec4ca3f14325f6677e58a4a3e",
+      "status": "não incorporado; precisa obter fonte correspondente, testar CLI e validar preset Marlin exato"
+    },
+    "cura": {
+      "version": "5.14.1",
+      "license_engine": "AGPL-3.0",
+      "license_gui": "LGPL-3.0",
+      "win64_setup": "UltiMaker-Cura-5.14.1-win64-X64.exe",
+      "size": 175670856,
+      "sha256": "a81e9f821e798597922d451acff0e01ce8759141751893a3da2cfd6f135b9c66",
+      "status": "não incorporado; extrair motor com licença e versões casadas, não instalar GUI"
+    }
+  },
+  "orca": {
+    "schema": "mesa3d.windows-isolated-slicer-lab.v1",
+    "physical_validation": false,
+    "allow_dispatch": false,
+    "engines": {
+      "OrcaSlicer": {
+        "exe_sha256": "0445ab805be9f4bf1de1efac6429286d41d1e4c455eb81e7f5eaec5941c1ae67",
+        "attempts": [
+          {
+            "motor": "OrcaSlicer",
+            "proveniencia": "Orca 2.5.5 Windows official portable, reference nominal",
+            "sha256": "7e5f0929178405e06d230428a519cf619a1c96cf39090f681cb5836cdccd08d5",
+            "preflight": {
+              "aprovado_estatico": false,
+              "total_alertas": 3,
+              "alertas": [
+                {
+                  "linha": 19,
+                  "erro": "Comando não permitido neste perfil: M201"
+                },
+                {
+                  "linha": 20,
+                  "erro": "Comando não permitido neste perfil: M203"
+                },
+                {
+                  "linha": 22,
+                  "erro": "Comando não permitido neste perfil: M205"
+                }
+              ],
+              "comandos_nao_analisados": [
+                "M201",
+                "M203",
+                "M205"
+              ],
+              "depositos": 2400,
+              "primeiro_z_mm": 0.2,
+              "limites_mm": [
+                [
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  127.275,
+                  127.275,
+                  5
+                ]
+              ],
+              "pico_bico": 205,
+              "pico_mesa": 60,
+              "sha256": "7e5f0929178405e06d230428a519cf619a1c96cf39090f681cb5836cdccd08d5",
+              "aviso": "Análise estática de subconjunto linear Marlin; não certifica a máquina, firmware, material ou movimentos físicos."
+            },
+            "metricas": {
+              "linhas": 3551,
+              "movimentos": 2901,
+              "depositos": 2400,
+              "extrusao_comandada_mm": 104.777,
+              "primeiro_z_mm": 0.2,
+              "alvo_bico": 0,
+              "alvo_mesa": 0,
+              "modos_nao_analisados": [],
+              "linhas_nao_reconhecidas": 0,
+              "distancia_deposicao_xy_mm": 3413.4508,
+              "distancia_sem_deposicao_mm": 1693.757,
+              "retracao_comandada_mm": 189.0003,
+              "extrusao_sem_xy_mm": 187.5,
+              "extrusao_xy_descontada_retracao_mm": 104.7768,
+              "ultimo_z_deposicao_mm": 5,
+              "limites_deposicao_mm": [
+                [
+                  107.725,
+                  107.725,
+                  0.2
+                ],
+                [
+                  127.275,
+                  127.275,
+                  5
+                ]
+              ]
+            },
+            "candidato_estatico": false,
+            "validacao_fisica": false,
+            "permitir_envio": false,
+            "camadas_reportadas": 25,
+            "emit_machine_limits_to_gcode": true
+          },
+          {
+            "motor": "OrcaSlicer",
+            "proveniencia": "Orca 2.5.5 Windows official portable, reference nominal",
+            "sha256": "a491b60aed2560e5a6dd2c2b62647ffcd9b893408ac8eb1e374dc5b32e4bfc97",
+            "preflight": {
+              "aprovado_estatico": true,
+              "total_alertas": 0,
+              "alertas": [],
+              "comandos_nao_analisados": [],
+              "depositos": 2400,
+              "primeiro_z_mm": 0.2,
+              "limites_mm": [
+                [
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  127.275,
+                  127.275,
+                  5
+                ]
+              ],
+              "pico_bico": 205,
+              "pico_mesa": 60,
+              "sha256": "a491b60aed2560e5a6dd2c2b62647ffcd9b893408ac8eb1e374dc5b32e4bfc97",
+              "aviso": "Análise estática de subconjunto linear Marlin; não certifica a máquina, firmware, material ou movimentos físicos."
+            },
+            "metricas": {
+              "linhas": 3548,
+              "movimentos": 2901,
+              "depositos": 2400,
+              "extrusao_comandada_mm": 104.777,
+              "primeiro_z_mm": 0.2,
+              "alvo_bico": 0,
+              "alvo_mesa": 0,
+              "modos_nao_analisados": [],
+              "linhas_nao_reconhecidas": 0,
+              "distancia_deposicao_xy_mm": 3413.4508,
+              "distancia_sem_deposicao_mm": 1693.757,
+              "retracao_comandada_mm": 189.0003,
+              "extrusao_sem_xy_mm": 187.5,
+              "extrusao_xy_descontada_retracao_mm": 104.7768,
+              "ultimo_z_deposicao_mm": 5,
+              "limites_deposicao_mm": [
+                [
+                  107.725,
+                  107.725,
+                  0.2
+                ],
+                [
+                  127.275,
+                  127.275,
+                  5
+                ]
+              ]
+            },
+            "candidato_estatico": true,
+            "validacao_fisica": false,
+            "permitir_envio": false,
+            "camadas_reportadas": 25,
+            "emit_machine_limits_to_gcode": false
+          }
+        ],
+        "pass": true
+      }
+    },
+    "fixture_sha256": "740aae65198fdbc91001c43857d814d2df9a934d00e0a8f52ca227866f51dda3",
+    "geometry": {
+      "vertices": 192,
+      "faces": 400,
+      "size": [
+        20,
+        20,
+        5
+      ],
+      "nominal_layer_mm": 0.2
+    },
+    "internal_comparison": {
+      "SCAN3D": {
+        "pass": true,
+        "attempts": [
+          {
+            "motor": "SCAN3D",
+            "proveniencia": "internal candidate motor; same synthetic geometry",
+            "sha256": "3fcec255e1cf7726644b6c1e4f800193a1ac9c2ddd22fcb167ae091903a238d7",
+            "preflight": {
+              "aprovado_estatico": true,
+              "total_alertas": 0,
+              "alertas": [],
+              "comandos_nao_analisados": [],
+              "depositos": 10900,
+              "primeiro_z_mm": 0.2,
+              "limites_mm": [
+                [
+                  0,
+                  0,
+                  0.2
+                ],
+                [
+                  127.275,
+                  199.8,
+                  7
+                ]
+              ],
+              "pico_bico": 205,
+              "pico_mesa": 60,
+              "sha256": "3fcec255e1cf7726644b6c1e4f800193a1ac9c2ddd22fcb167ae091903a238d7",
+              "aviso": "Análise estática de subconjunto linear Marlin; não certifica a máquina, firmware, material ou movimentos físicos."
+            },
+            "metricas": {
+              "linhas": 13291,
+              "movimentos": 11778,
+              "depositos": 10900,
+              "extrusao_comandada_mm": 177.984,
+              "primeiro_z_mm": 0.2,
+              "alvo_bico": 0,
+              "alvo_mesa": 0,
+              "modos_nao_analisados": [],
+              "linhas_nao_reconhecidas": 0,
+              "distancia_deposicao_xy_mm": 5288.555,
+              "distancia_sem_deposicao_mm": 5187.3763,
+              "retracao_comandada_mm": 1126.5,
+              "extrusao_sem_xy_mm": 1125,
+              "extrusao_xy_descontada_retracao_mm": 177.984,
+              "ultimo_z_deposicao_mm": 5,
+              "limites_deposicao_mm": [
+                [
+                  107.725,
+                  107.725,
+                  0.2
+                ],
+                [
+                  127.275,
+                  127.275,
+                  5
+                ]
+              ]
+            },
+            "candidato_estatico": true,
+            "validacao_fisica": false,
+            "permitir_envio": false,
+            "camadas_reportadas": 25
+          }
+        ]
+      },
+      "PrusaSlicer": {
+        "pass": true,
+        "attempts": [
+          {
+            "motor": "PrusaSlicer",
+            "proveniencia": "internal candidate motor; same synthetic geometry",
+            "sha256": "d4000509d33a66a08d762d794a6d2649377923021584bed401c425579855e3a4",
+            "preflight": {
+              "aprovado_estatico": true,
+              "total_alertas": 0,
+              "alertas": [],
+              "comandos_nao_analisados": [],
+              "depositos": 2500,
+              "primeiro_z_mm": 0.2,
+              "limites_mm": [
+                [
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  127.275,
+                  127.275,
+                  5
+                ]
+              ],
+              "pico_bico": 205,
+              "pico_mesa": 60,
+              "sha256": "d4000509d33a66a08d762d794a6d2649377923021584bed401c425579855e3a4",
+              "aviso": "Análise estática de subconjunto linear Marlin; não certifica a máquina, firmware, material ou movimentos físicos."
+            },
+            "metricas": {
+              "linhas": 3068,
+              "movimentos": 2650,
+              "depositos": 2500,
+              "extrusao_comandada_mm": 120.1743,
+              "primeiro_z_mm": 0.2,
+              "alvo_bico": 0,
+              "alvo_mesa": 0,
+              "modos_nao_analisados": [],
+              "linhas_nao_reconhecidas": 0,
+              "distancia_deposicao_xy_mm": 3410.7425,
+              "distancia_sem_deposicao_mm": 1675.1168,
+              "retracao_comandada_mm": 189,
+              "extrusao_sem_xy_mm": 187.5,
+              "extrusao_xy_descontada_retracao_mm": 120.1743,
+              "ultimo_z_deposicao_mm": 5,
+              "limites_deposicao_mm": [
+                [
+                  107.725,
+                  107.725,
+                  0.2
+                ],
+                [
+                  127.275,
+                  127.275,
+                  5
+                ]
+              ]
+            },
+            "candidato_estatico": true,
+            "validacao_fisica": false,
+            "permitir_envio": false,
+            "camadas_reportadas": 25
+          }
+        ]
+      }
+    }
+  },
+  "cura": {
+    "schema": "mesa3d.windows-isolated-slicer-lab.v1",
+    "physical_validation": false,
+    "allow_dispatch": false,
+    "engines": {
+      "CuraEngine": {
+        "exe_sha256": "ae8714e029d88da96f3e4fdf76620b1eec88c0ccbfc28e2a285bd6c8fd670466",
+        "attempts": [
+          {
+            "motor": "CuraEngine",
+            "proveniencia": "Cura 5.14.1 Windows release, nominal synthetic",
+            "sha256": "34fd673144728e940007b51918d9c9ff9448734a09206dc81950bc46451bbb99",
+            "preflight": {
+              "aprovado_estatico": true,
+              "total_alertas": 0,
+              "alertas": [],
+              "comandos_nao_analisados": [],
+              "depositos": 1300,
+              "primeiro_z_mm": 0.2,
+              "limites_mm": [
+                [
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  128.165,
+                  127.274,
+                  5
+                ]
+              ],
+              "pico_bico": 205,
+              "pico_mesa": 60,
+              "sha256": "34fd673144728e940007b51918d9c9ff9448734a09206dc81950bc46451bbb99",
+              "aviso": "Análise estática de subconjunto linear Marlin; não certifica a máquina, firmware, material ou movimentos físicos."
+            },
+            "metricas": {
+              "linhas": 1846,
+              "movimentos": 1624,
+              "depositos": 1300,
+              "extrusao_comandada_mm": 133.261,
+              "primeiro_z_mm": 0.2,
+              "alvo_bico": 0,
+              "alvo_mesa": 0,
+              "modos_nao_analisados": [],
+              "linhas_nao_reconhecidas": 0,
+              "distancia_deposicao_xy_mm": 3410.4974,
+              "distancia_sem_deposicao_mm": 1009.4489,
+              "retracao_comandada_mm": 153,
+              "extrusao_sem_xy_mm": 151.5,
+              "extrusao_xy_descontada_retracao_mm": 133.261,
+              "ultimo_z_deposicao_mm": 5,
+              "limites_deposicao_mm": [
+                [
+                  107.724,
+                  107.724,
+                  0.2
+                ],
+                [
+                  127.274,
+                  127.274,
+                  5
+                ]
+              ]
+            },
+            "candidato_estatico": true,
+            "validacao_fisica": false,
+            "permitir_envio": false,
+            "camadas_reportadas": 25
+          }
+        ],
+        "pass": true
+      }
+    },
+    "fixture_sha256": "740aae65198fdbc91001c43857d814d2df9a934d00e0a8f52ca227866f51dda3",
+    "geometry": {
+      "vertices": 192,
+      "faces": 400,
+      "size": [
+        20,
+        20,
+        5
+      ],
+      "nominal_layer_mm": 0.2
+    },
+    "internal_comparison": {
+      "SCAN3D": {
+        "pass": true,
+        "attempts": [
+          {
+            "motor": "SCAN3D",
+            "proveniencia": "internal candidate motor; same synthetic geometry",
+            "sha256": "3fcec255e1cf7726644b6c1e4f800193a1ac9c2ddd22fcb167ae091903a238d7",
+            "preflight": {
+              "aprovado_estatico": true,
+              "total_alertas": 0,
+              "alertas": [],
+              "comandos_nao_analisados": [],
+              "depositos": 10900,
+              "primeiro_z_mm": 0.2,
+              "limites_mm": [
+                [
+                  0,
+                  0,
+                  0.2
+                ],
+                [
+                  127.275,
+                  199.8,
+                  7
+                ]
+              ],
+              "pico_bico": 205,
+              "pico_mesa": 60,
+              "sha256": "3fcec255e1cf7726644b6c1e4f800193a1ac9c2ddd22fcb167ae091903a238d7",
+              "aviso": "Análise estática de subconjunto linear Marlin; não certifica a máquina, firmware, material ou movimentos físicos."
+            },
+            "metricas": {
+              "linhas": 13291,
+              "movimentos": 11778,
+              "depositos": 10900,
+              "extrusao_comandada_mm": 177.984,
+              "primeiro_z_mm": 0.2,
+              "alvo_bico": 0,
+              "alvo_mesa": 0,
+              "modos_nao_analisados": [],
+              "linhas_nao_reconhecidas": 0,
+              "distancia_deposicao_xy_mm": 5288.555,
+              "distancia_sem_deposicao_mm": 5187.3763,
+              "retracao_comandada_mm": 1126.5,
+              "extrusao_sem_xy_mm": 1125,
+              "extrusao_xy_descontada_retracao_mm": 177.984,
+              "ultimo_z_deposicao_mm": 5,
+              "limites_deposicao_mm": [
+                [
+                  107.725,
+                  107.725,
+                  0.2
+                ],
+                [
+                  127.275,
+                  127.275,
+                  5
+                ]
+              ]
+            },
+            "candidato_estatico": true,
+            "validacao_fisica": false,
+            "permitir_envio": false,
+            "camadas_reportadas": 25
+          }
+        ]
+      },
+      "PrusaSlicer": {
+        "pass": true,
+        "attempts": [
+          {
+            "motor": "PrusaSlicer",
+            "proveniencia": "internal candidate motor; same synthetic geometry",
+            "sha256": "54a518e8b89f34c645d89b661616df557670e0c5cc0dc938776b9b7f5fa42c07",
+            "preflight": {
+              "aprovado_estatico": true,
+              "total_alertas": 0,
+              "alertas": [],
+              "comandos_nao_analisados": [],
+              "depositos": 2500,
+              "primeiro_z_mm": 0.2,
+              "limites_mm": [
+                [
+                  0,
+                  0,
+                  0
+                ],
+                [
+                  127.275,
+                  127.275,
+                  5
+                ]
+              ],
+              "pico_bico": 205,
+              "pico_mesa": 60,
+              "sha256": "54a518e8b89f34c645d89b661616df557670e0c5cc0dc938776b9b7f5fa42c07",
+              "aviso": "Análise estática de subconjunto linear Marlin; não certifica a máquina, firmware, material ou movimentos físicos."
+            },
+            "metricas": {
+              "linhas": 3068,
+              "movimentos": 2650,
+              "depositos": 2500,
+              "extrusao_comandada_mm": 120.1743,
+              "primeiro_z_mm": 0.2,
+              "alvo_bico": 0,
+              "alvo_mesa": 0,
+              "modos_nao_analisados": [],
+              "linhas_nao_reconhecidas": 0,
+              "distancia_deposicao_xy_mm": 3410.7425,
+              "distancia_sem_deposicao_mm": 1675.1168,
+              "retracao_comandada_mm": 189,
+              "extrusao_sem_xy_mm": 187.5,
+              "extrusao_xy_descontada_retracao_mm": 120.1743,
+              "ultimo_z_deposicao_mm": 5,
+              "limites_deposicao_mm": [
+                [
+                  107.725,
+                  107.725,
+                  0.2
+                ],
+                [
+                  127.275,
+                  127.275,
+                  5
+                ]
+              ]
+            },
+            "candidato_estatico": true,
+            "validacao_fisica": false,
+            "permitir_envio": false,
+            "camadas_reportadas": 25
+          }
+        ]
+      }
+    }
+  },
+  "note": "Both jobs passed on disposable Windows runner. Same synthetic geometry is not physical approval."
+}

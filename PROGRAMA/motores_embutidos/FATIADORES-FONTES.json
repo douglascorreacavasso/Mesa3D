@@ -201,7 +201,8 @@
       "win64_zip": "OrcaSlicer_Windows_V2.5.5_x64_portable.zip",
       "size": 203976133,
       "sha256": "19c4abb7d29fc779bdd40c5cd3c2e2ec4b9f02dec4ca3f14325f6677e58a4a3e",
-      "status": "não incorporado; precisa obter fonte correspondente, testar CLI e validar preset Marlin exato"
+      "status": "CLI Windows x64 real homologada somente em bancada sintética; não incluída no instalador nem validada fisicamente",
+      "exe_sha256": "0445ab805be9f4bf1de1efac6429286d41d1e4c455eb81e7f5eaec5941c1ae67"
     },
     "cura": {
       "version": "5.14.1",
@@ -210,7 +211,8 @@
       "win64_setup": "UltiMaker-Cura-5.14.1-win64-X64.exe",
       "size": 175670856,
       "sha256": "a81e9f821e798597922d451acff0e01ce8759141751893a3da2cfd6f135b9c66",
-      "status": "não incorporado; extrair motor com licença e versões casadas, não instalar GUI"
+      "status": "CLI Windows x64 real extraída do pacote oficial e homologada somente em bancada sintética; não incluída no instalador nem validada fisicamente",
+      "exe_sha256": "ae8714e029d88da96f3e4fdf76620b1eec88c0ccbfc28e2a285bd6c8fd670466"
     }
   }
 }
