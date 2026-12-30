@@ -73,7 +73,7 @@ class HostTests(unittest.TestCase):
         conn=Mock();conn.trab=None;conn.info={};conn.situacao.return_value={"imprimindo":False}
         sw=Mock();sw.listar_portas.return_value=[{"porta":"COM3"}]
         imp=Mock();host=OctoPrintLocal(Endpoint(),key_source=lambda:KEY)
-        env={"CON":conn,"SW":sw,"IMP":imp,"OCTOPRINT_LOCAL":host,"MACHINE_LOCK":threading.RLock(),"PROBE_LOCK":threading.RLock(),
+        env={"CON":conn,"SW":sw,"IMP":imp,"OCTOPRINT_LOCAL":host,"OCTO_CANDIDATE":SimpleNamespace(engaged=lambda:False),"MACHINE_LOCK":threading.RLock(),"PROBE_LOCK":threading.RLock(),
              "printer_discovery":SimpleNamespace(select_serial_target=select_serial_target),"printer_setup":printer_setup}
         exec(compile(ast.Module(body=selected,type_ignores=[]),"<server>","exec"),env)
         for name in ("_procurar","conectar"):

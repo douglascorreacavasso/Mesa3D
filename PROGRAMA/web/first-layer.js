@@ -6,7 +6,7 @@
   dialog.style.cssText='width:min(660px,calc(100vw - 24px));max-height:calc(100vh - 24px);padding:0;overflow:hidden;background:var(--painel,#081525);color:var(--texto,#defaff);border:1px solid var(--borda,#20c9ff);border-radius:12px;box-sizing:border-box';
   dialog.innerHTML = `<header style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--borda,#28536b)"><h3 id="firstLayerTitle" style="margin:0;flex:1">Teste de impressão — molduras e contornos</h3><button type="button" id="flClose" aria-label="Fechar configuração da moldura" title="Fechar (Esc)" style="font-size:24px;line-height:1;min-width:36px;min-height:36px">×</button></header><div id="flBody" class="modal-corpo" style="overflow:auto;max-height:calc(100vh - 105px);box-sizing:border-box">
     <p>Moldura de 20 × 20 mm, faixa vazada de 5 mm, abertura central de 10 × 10 mm, paredes finas ligadas por quatro nervuras. Alternativas econômicas disponíveis. Sem enchimento, saia ou purga.</p>
-    <form id="firstLayerForm">
+    <p id="flTransport" role="status">Transporte USB direto</p><form id="firstLayerForm">
       <label>Modelo <select id="flMode"><option value="moldura20" selected>Moldura conectada 20 mm, faixa vazada 5 mm</option><option value="economica20">Contorno 20 mm, parede única econômica</option><option value="mini">Mini teste de primeira camada (5–10 mm)</option></select></label><label id="flSizeRow" hidden>Lado externo mini <select id="flSize"><option value="5" selected>5 mm (mínimo)</option><option value="6">6 mm</option><option value="7">7 mm</option><option value="8">8 mm</option><option value="9">9 mm</option><option value="10">10 mm</option></select></label><label>Camadas <select id="flLayers"><option value="2">2 × 0,20 mm (0,40 mm)</option><option value="3">3 × 0,20 mm (0,60 mm)</option><option value="25" selected>25 × 0,20 mm (5 mm)</option><option value="50">50 × 0,20 mm (10 mm)</option></select></label><label>Material <select id="flMat" required><option value="">Selecione o material real</option><option>PLA</option><option>PETG</option></select></label>
       <label>Bico (mm) <input id="flNozzle" type="number" required min=".25" max=".8" step=".01"></label>
       <label>Filamento (mm) <input id="flFil" type="number" min="1.65" max="2.95" step=".01" required></label>
@@ -21,35 +21,38 @@
       <svg id="flPreview" viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="Vista superior da trajetória real" hidden style="max-width:100%;background:#102f45;border:1px solid #286478"><polyline id="flLine" fill="none" stroke="#26e5b5" stroke-width="4"/></svg>
       <p id="flResult" role="status" aria-live="polite"></p>
       <button id="flExport" disabled>Exportar G-code candidato</button>
-      <fieldset id="flUsbPanel" hidden><legend>Envio USB dedicado deste recibo</legend>
+      <fieldset id="flUsbPanel" hidden><legend id="flSendLegend">Envio USB dedicado deste recibo</legend>
       <p>Envio manual somente após verificações físicas. A impressão começa fria; aguarde bico e mesa ≤45 °C e alvos zerados. ACK não prova movimento.</p>
       <label><input type="checkbox" id="flUsbFlow"> Vi filamento realmente saindo no teste de fluxo e confirmei material.</label>
       <label><input type="checkbox" id="flUsbPlane"> Conferi plano/nivelamento, perfil cartesiano, home e folga física do cabeçote; área desobstruída.</label>
       <label><input type="checkbox" id="flUsbStopConfirm"> Estou presente e com parada física acessível; entendo que pausa/stop do host não é parada de emergência.</label>
-      <div class="botoes"><button id="flUsbSend" disabled>Confirmar e iniciar USB</button><button id="flUsbStop" hidden>Solicitar parada do envio USB</button></div><progress id="flUsbProgress" hidden></progress><p id="flUsbStatus" role="status" aria-live="polite"></p></fieldset>
-      <p class="nota">Gerar/exportar não imprime nem abre COM. Envio USB é uma segunda ação explícita, vinculada a este recibo, à configuração física validada e ao adaptador Marlin reconhecido.</p></div>`;
+      <div class="botoes"><button id="flUsbSend" disabled>Confirmar e iniciar USB</button><button id="flUsbStop" hidden>Solicitar parada do envio</button></div><progress id="flUsbProgress" hidden></progress><p id="flUsbStatus" role="status" aria-live="polite"></p></fieldset>
+      <p class="nota">Gerar/exportar não imprime nem abre COM. Envio dedicado é uma segunda ação explícita, vinculada a este recibo, à configuração física validada e ao adaptador Marlin reconhecido.</p></div>`;
   document.body.append(dialog);
   const q=id=>dialog.querySelector('#'+id);
-  let result=null, generation=0, calibration=null, usbReceipt=null, activeUSB=null, usbTimer=null, usbBusy=false;
-  const usbApi=async(path,data)=>{const r=await fetch('/api/teste/primeira-camada/'+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const j=await r.json();if(!r.ok||j.erro)throw Error(j.erro||'Falha de comunicação.');return j;};
+  let result=null, generation=0, calibration=null, usbReceipt=null, activeUSB=null, usbTimer=null, usbBusy=false, transport='usb';
+  const basePath=()=>transport==='octoprint'?'/api/octoprint/primeira-camada':'/api/teste/primeira-camada';
+  const calibrationPath=()=>transport==='octoprint'?'/api/octoprint/pos-flash/status':'/api/pos-flash/status';
+  const usbApi=async(path,data)=>{const r=await fetch(basePath()+'/'+path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const j=await r.json();if(!r.ok||j.erro)throw Error(j.erro||'Falha de comunicação.');return j;};
   const canSend=()=>!usbBusy&&!activeUSB&&!!usbReceipt&&['flUsbFlow','flUsbPlane','flUsbStopConfirm'].every(id=>q(id).checked);
   const updateUSB=()=>{q('flUsbSend').disabled=!canSend();};
-  const statusMessage=s=>{const active=['enviando','parada_solicitada','utilizado'].includes(s.estado);q('flUsbProgress').hidden=!active;
-    if(Number.isFinite(s.linhas_total)&&s.linhas_total>0){q('flUsbProgress').max=s.linhas_total;q('flUsbProgress').value=s.linhas_ack||0;}
+  const statusMessage=s=>{const active=['enviando','parada_solicitada','utilizado','inicio_solicitado','inicio_desconhecido'].includes(s.estado);q('flUsbProgress').hidden=!active;
+    if(transport==='octoprint'&&Number.isFinite(s.progresso_reportado)){q('flUsbProgress').max=100;q('flUsbProgress').value=s.progresso_reportado;}
+    else if(Number.isFinite(s.linhas_total)&&s.linhas_total>0){q('flUsbProgress').max=s.linhas_total;q('flUsbProgress').value=s.linhas_ack||0;}
     q('flUsbStop').hidden=s.estado!=='enviando';
-    q('flUsbStatus').textContent=(s.estado==='enviando'?'Transmissão em andamento · '+(s.linhas_ack||0)+'/'+(s.linhas_total||0)+' ACK.':s.estado==='transmissao_concluida'?'Transmissão concluída (ACKs), resultado físico não comprovado.':s.estado==='parada_solicitada'?'Parada solicitada ao host; confirme no painel.':s.estado==='interrompida'||s.estado==='conexao_alterada'||s.estado==='sem_recibo'?'Envio interrompido/conexão alterada. Confira o painel físico.':s.aviso||'Recibo preparado.')+(s.erro?' Erro: '+s.erro:'');
+    q('flUsbStatus').textContent=(transport==='octoprint'?(s.estado==='enviando'?'OctoPrint reporta impressão · '+(s.progresso_reportado??'?')+'%.':s.estado==='inicio_solicitado'?'Início solicitado ao OctoPrint; aguardando trabalho vinculado.':s.estado==='inicio_desconhecido'?'Início incerto; não repita. Confira OctoPrint e painel físico.':s.estado==='host_reportou_conclusao'?'OctoPrint reportou conclusão; resultado físico não comprovado.':s.aviso||'Estado reportado pelo host.') : (s.estado==='enviando'?'Transmissão em andamento · '+(s.linhas_ack||0)+'/'+(s.linhas_total||0)+' ACK.':s.estado==='transmissao_concluida'?'Transmissão concluída (ACKs), resultado físico não comprovado.':s.estado==='parada_solicitada'?'Parada solicitada ao host; confirme no painel.':s.estado==='interrompida'||s.estado==='conexao_alterada'||s.estado==='sem_recibo'?'Envio interrompido/conexão alterada. Confira o painel físico.':s.aviso||'Recibo preparado.'))+(s.erro?' Erro: '+s.erro:'');
     if(!active&&activeUSB){activeUSB=null;clearInterval(usbTimer);usbTimer=null;q('flGenerate').disabled=calibration?.estado!=='validada'||!!window.MESA_PREVIEW;}
     updateUSB();
   };
   async function pollUSB(){try{const s=await usbApi('status');if(dialog.open)statusMessage(s);}catch(e){if(dialog.open)q('flUsbStatus').textContent='Estado desconhecido; verifique o painel físico. '+e.message;}}
   for(const id of ['flUsbFlow','flUsbPlane','flUsbStopConfirm'])q(id).onchange=updateUSB;
   q('flUsbSend').onclick=async()=>{
-    if(!canSend()||!confirm('Confirma iniciar AGORA o envio USB deste recibo de moldura, com máquina ociosa, fria, nivelada, fluxo observado e parada física acessível?'))return;
+    if(!canSend()||!confirm('Confirma iniciar AGORA o envio '+(transport==='octoprint'?'via OctoPrint local':'USB')+' deste recibo de moldura, com máquina ociosa, fria, nivelada, fluxo observado e parada física acessível?'))return;
     usbBusy=true;updateUSB();q('flUsbStatus').textContent='Revalidando configuração e recibo antes do envio…';
     const r=usbReceipt;
     try{const s=await usbApi('enviar',{recibo_id:r.id,sha256:r.sha256,confirmado:true,fluxo_confirmado:q('flUsbFlow').checked,nivelamento_confirmado:q('flUsbPlane').checked,home_folga_confirmados:q('flUsbPlane').checked,perfil_cartesiano_confirmado:q('flUsbPlane').checked,parada_fisica_acessivel:q('flUsbStopConfirm').checked});
       activeUSB=r;usbReceipt=null;q('flGenerate').disabled=true;statusMessage(s);if(activeUSB&&dialog.open)usbTimer=setInterval(pollUSB,1000);}
-    catch(e){q('flUsbStatus').textContent='Envio não confirmado: '+e.message+' Confira a máquina antes de repetir.';usbReceipt=null;}
+    catch(e){q('flUsbStatus').textContent='Envio não confirmado: '+e.message+' Confira a máquina antes de repetir.';usbReceipt=null;if(transport==='octoprint'){activeUSB=r;q('flGenerate').disabled=true;await pollUSB();if(activeUSB&&dialog.open)usbTimer=setInterval(pollUSB,1000);}}
     finally{usbBusy=false;updateUSB();}
   };
   q('flUsbStop').onclick=async()=>{
@@ -68,10 +71,15 @@
   q('flClose').onclick=()=>dialog.close();
   dialog.addEventListener('cancel',e=>{e.preventDefault();dialog.close();});
   dialog.addEventListener('close',()=>{clearInterval(usbTimer);usbTimer=null;invalidate();document.getElementById('btUniversal')?.focus();});
-  q('flCalibrate').onclick=()=>{dialog.close();window.MesaPostFlashOpen?.();};
-  q('flFlowReview').onclick=()=>{dialog.close();window.MesaPrinterReview?.();};
-  const onOpen=()=>{
+  q('flCalibrate').onclick=()=>{dialog.close();window.MesaPostFlashOpen?.(transport);};
+  q('flFlowReview').onclick=()=>{dialog.close();window.MesaPrinterReview?.(transport);};
+  const onOpen=(mode)=>{
     if(dialog.open)return;
+    const desired=(mode==='octoprint'||(mode!=='usb'&&window.MESA_FRAME_TRANSPORT==='octoprint'))?'octoprint':'usb';
+    if(!activeUSB)transport=desired;
+    q('flTransport').textContent=transport==='octoprint'?'Transporte OctoPrint local · sessão própria calibrada':'Transporte USB direto';
+    q('flSendLegend').textContent='Envio dedicado '+(transport==='octoprint'?'OctoPrint local':'USB')+' deste recibo';
+    q('flUsbSend').textContent='Confirmar e iniciar '+(transport==='octoprint'?'OctoPrint':'USB');
     calibration=null;invalidate();
     const a=window.IMP3D?.S?.aj || {};
     for(const [id,val] of [['flNozzle',a.bico],['flFil',a.filamento],['flTemp',a.temp_bico_primeira||a.temp_bico],['flBed',a.temp_mesa],['flX',a.mesa?.[0]],['flY',a.mesa?.[1]],['flZ',a.mesa?.[2]]])if(Number.isFinite(Number(val)) && val!==undefined && val!==null)q(id).value=val;
@@ -81,7 +89,7 @@
     dialog.showModal();q('flClose').focus();
     if(activeUSB){q('flUsbPanel').hidden=false;pollUSB();usbTimer=setInterval(pollUSB,1000);}
     q('flCalibration').textContent='Diagnóstico válido e centro físico associado são obrigatórios.';
-    if(!window.MESA_PREVIEW)fetch('/api/pos-flash/status').then(r=>r.json()).then(s=>{
+    if(!window.MESA_PREVIEW)fetch(calibrationPath()).then(r=>r.json()).then(s=>{
       if(!dialog.open)return;
       calibration=s;q('flGenerate').disabled=s.estado!=='validada'||!!activeUSB;
       q('flCalibration').textContent=s.estado==='validada'?'Centro lógico confirmado: '+s.centro_logico_mm.join(', ')+' mm · medidas físicas registradas separadamente.':'Conclua as medidas físicas pós-flash antes de exportar.';
@@ -95,10 +103,10 @@
     try {
       const number=id=>q(id).valueAsNumber;
       const body={modo:q('flMode').value,lado_mm:Number(q('flSize').value),camadas:Number(q('flLayers').value),material:q('flMat').value,bico:number('flNozzle'),filamento:number('flFil'),temp_bico:number('flTemp'),temp_mesa:number('flBed'),vel_primeira:number('flSpeed'),mesa:['flX','flY','flZ'].map(number),perfil_confirmado:q('flConfirm').checked,calibracao_id:calibration.id,calibracao_rev:calibration.rev,revalidar_leitura:true};
-      const res=await fetch('/api/teste/primeira-camada',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      const res=await fetch(basePath(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
       const r=await res.json();if(!res.ok||r.erro||!r.preflight?.aprovado_estatico||r.resumo?.camadas!==body.camadas)throw Error(r.erro||'Trajetória rejeitada.');
       if(thisGeneration!==generation||!dialog.open)return;
-      result=r;usbReceipt=r.recibo_usb||null;q('flUsbPanel').hidden=!usbReceipt;
+      result=r;usbReceipt=(transport==='octoprint'?r.recibo_octoprint:r.recibo_usb)||null;q('flUsbPanel').hidden=!usbReceipt;
       for(const id of ['flUsbFlow','flUsbPlane','flUsbStopConfirm'])q(id).checked=false;
       q('flUsbStatus').textContent='Recibo preparado. Nenhuma transmissão iniciada.';updateUSB();
       const paths=r.trajetorias_xy_mm||[r.contorno_xy_mm];const p=paths.flat();

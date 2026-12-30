@@ -80,7 +80,7 @@ jobs:
         run: python -m pip install Pillow
       - name: Reconstruir instaladores a partir deste commit
         env:
-          MESA3D_BUNDLE_CANDIDATE_SLICERS: ${{ (github.head_ref == 'fix/mesa-posflash-centro-medido-20261230' || github.head_ref == 'ptsa/mesa3d-ux-consolidada-20261230' || github.head_ref == 'fix/mesa-usb-moldura-recibo-20261230' || github.head_ref == 'fix/mesa-octoprint-local-exclusive-20261230') && '1' || '0' }}
+          MESA3D_BUNDLE_CANDIDATE_SLICERS: ${{ (github.head_ref == 'fix/mesa-posflash-centro-medido-20261230' || github.head_ref == 'ptsa/mesa3d-ux-consolidada-20261230' || github.head_ref == 'fix/mesa-usb-moldura-recibo-20261230' || github.head_ref == 'fix/mesa-octoprint-local-exclusive-20261230' || github.head_ref == 'lab/mesa-octoprint-real-adapter-20261230') && '1' || '0' }}
         run: |
           python -m unittest discover -s PROGRAMA -p test_native_chrome.py -v
           python DISTRIBUICAO/test_package_encoding.py
@@ -156,7 +156,7 @@ jobs:
           & $venv -m unittest discover -s "$env:LOCALAPPDATA\Programs\Mesa3D\PROGRAMA" -p test_native_chrome.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Regressao CLI/chrome' }
       - name: Windows - verificar motores experimentais internos do candidato
-        if: runner.os == 'Windows' && (github.head_ref == 'fix/mesa-posflash-centro-medido-20261230' || github.head_ref == 'ptsa/mesa3d-ux-consolidada-20261230' || github.head_ref == 'fix/mesa-usb-moldura-recibo-20261230' || github.head_ref == 'fix/mesa-octoprint-local-exclusive-20261230')
+        if: runner.os == 'Windows' && (github.head_ref == 'fix/mesa-posflash-centro-medido-20261230' || github.head_ref == 'ptsa/mesa3d-ux-consolidada-20261230' || github.head_ref == 'fix/mesa-usb-moldura-recibo-20261230' || github.head_ref == 'fix/mesa-octoprint-local-exclusive-20261230' || github.head_ref == 'lab/mesa-octoprint-real-adapter-20261230')
         timeout-minutes: 5
         shell: powershell
         run: |

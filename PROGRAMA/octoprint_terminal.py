@@ -80,7 +80,14 @@ class TerminalSession:
             self._same(self.transport.snapshot())
             for event in self.transport.drain_live():
                 for line in self._event(event):self._background(line)
-            if self.background:raise CorrelationError("Consulta automática anterior ainda sem retorno correlato.")
+            if self.background:
+                # Allow an already-observed automatic temperature poll to finish, never enqueue over it.
+                settle=self.clock()+min(1.5,timeout)
+                while self.background and self.clock()<settle:
+                    event=self.transport.next_live(max(0,settle-self.clock()))
+                    if event is None:break
+                    for line in self._event(event):self._background(line)
+                if self.background:raise CorrelationError("Consulta automática anterior ainda sem retorno correlato.")
             deadline=self.clock()+timeout
             # The adapter must arm the already-authenticated live stream BEFORE enqueue.
             # Any exception/uncertain result after this point quarantines the session.
