@@ -65,12 +65,12 @@ def copy_cura_minimal(package,target):
         dst=dest/rel;dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(src,dst)
     return sorted(copied),sorted(system)
 
-def stage(engine,archive,source_dir,target):
+def stage(engine,archive,source_dir,target,sevenzip=None,work_parent=None):
     if engine not in SOURCES or not SOURCES[engine]:raise ValueError("Source pins not complete")
     if target.exists():raise ValueError("Candidate destination must be new")
-    with tempfile.TemporaryDirectory(prefix="mesa3d-stage-") as td:
+    with tempfile.TemporaryDirectory(prefix="mesa3d-stage-",dir=work_parent) as td:
         p=Path(td);raw=p/"trusted-package"
-        W.extract(engine,archive,raw)
+        W.extract(engine,archive,raw,sevenzip)
         exe=W.unique(raw,"orca-slicer.exe" if engine=="OrcaSlicer" else "CuraEngine.exe")
         if W.digest(exe)!=EXE_HASHES[engine]:raise ValueError("Native executable hash mismatch")
         target.mkdir()
@@ -123,10 +123,10 @@ def verify(root,engine):
     if W.digest(exe)!=EXE_HASHES[engine]:raise ValueError("Native executable hash mismatch")
     return manifest
 
-def run_candidate(root,engine):
+def run_candidate(root,engine,work_parent=None):
     "No upstream download in runtime; exact component verified, then same synthetic frame."
     verify(root,engine)
-    with tempfile.TemporaryDirectory(prefix="mesa3d-component-lab-") as td:
+    with tempfile.TemporaryDirectory(prefix="mesa3d-component-lab-",dir=work_parent) as td:
         work=Path(td);fixture=work/"frame.stl"
         fixture.write_bytes(W.binary_stl(*W.frame_mesh()))
         if engine=="OrcaSlicer":

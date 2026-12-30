@@ -27,7 +27,7 @@ def command(args, cwd, timeout=180):
     return subprocess.run([str(x) for x in args],cwd=cwd,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,errors="replace",timeout=timeout,
                           stdin=subprocess.DEVNULL,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
 
-def extract(name,archive,folder):
+def extract(name,archive,folder,sevenzip=None):
     expected=PACKAGES[name]
     if archive.name!=expected[0] or digest(archive)!=expected[1]:raise ValueError("Arquivo upstream inválido.")
     folder.mkdir()
@@ -38,7 +38,7 @@ def extract(name,archive,folder):
                 if not path.is_relative_to(folder.resolve()) or entry.external_attr>>16 & 0o170000 == 0o120000:raise ValueError("Entrada inválida.")
             z.extractall(folder)
     else:
-        r=command(["7z","x","-y",f"-o{folder}",archive],folder,timeout=240)
+        r=command([sevenzip or "7z","x","-y",f"-o{folder}",archive],folder,timeout=240)
         if r.returncode:raise RuntimeError("Não foi possível extrair pacote oficial sem instalar: "+r.stderr[-1000:])
 
 def unique(root, pattern):
