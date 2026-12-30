@@ -1,0 +1,26 @@
+{
+  "schema": "mesa3d.fdm-case/1",
+  "sha256": "f8e2183ce88d583ed63c5709ab80c8db61f8111339874cdd255e10a5526831f7",
+  "origem": "relato_operador",
+  "controlador": "concluiu_alvos_reportados_zero",
+  "resultado_fisico": "reprovada",
+  "sintoma": "aderencia",
+  "material": "não identificado",
+  "observacao": "Peça não aderiu adequadamente; material enrolou no bico. Conclusão do controlador não comprova qualidade física.",
+  "parametros": {
+    "altura_nominal_mm": 3,
+    "camadas": 15,
+    "camada_mm": 0.2,
+    "bico_c": 245,
+    "mesa_c": 90,
+    "ajuste_z_mm": 0.54,
+    "fluxo_pct": 120
+  },
+  "hipotese_proxima": {
+    "ajuste_z_mm": 0.44,
+    "purga_filamento_mm": 0.2,
+    "purga_acima_camada_mm": 0.15,
+    "status": "não testada"
+  },
+  "aviso": "Não atribuir causa exclusiva ou tipo de material por temperatura. Calibrar altura, usar superfície íntegra e supervisionar. Nenhuma ação física automática."
+}

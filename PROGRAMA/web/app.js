@@ -1465,10 +1465,11 @@ $('#btCartao').onclick = async () => {
     aviso('Gravado em ' + r.arquivo + '. Pode tirar o cartão e pôr na impressora.');
   } catch (e) { aviso(e.message, true); }
 };
+window.MESA_USB_PURGE=(mm,altura)=>{if(!Number.isFinite(mm)||mm<0||mm>.8||!Number.isFinite(altura)||altura<.05||altura>.5)throw Error('Purga fora da faixa');S.aj.purga_inicio_mm=mm;S.aj.purga_inicio_altura=altura;if(mm>0){S.aj.purga=false;S.aj.purga_extra=0}depoisDeMudarAjuste();aviso('Purga alterada. Refatie antes de imprimir.');};
 window.MESA_OCTO_PROJECT=()=>({arquivo:S.fatiado?.arquivo||null,perfil:document.querySelector('#selImpressora')?.value||'',fluxo:S.aj?.fluxo_por_camada||[]});
 window.MESA_OCTO_FLOW=(ranges)=>{S.aj.fluxo_por_camada=ranges;depoisDeMudarAjuste();aviso('Fluxo por camada alterado. Fatie novamente; nenhuma impressão em andamento mudou.');};
 window.MESA_OCTO_Z=(perfil,z)=>{if(window.MESA_OCTO_PROJECT().perfil!==perfil||!Number.isFinite(z)||Math.abs(z)>3)throw Error('Perfil ou Z inválido');S.aj.ajuste_z=z;depoisDeMudarAjuste();aviso('Referência Z aplicada ao próximo fatiamento; confira a primeira camada.');};
-$('#btEnviar').onclick = () => window.MESA_OCTO_MODE?.() ? window.MESA_OCTO_OPEN?.() : painelImpressora();
+$('#btEnviar').onclick = () => window.MESA_USB_DIRECT_MODE?.() ? painelImpressora() : window.MESA_OCTO_MODE?.() ? window.MESA_OCTO_OPEN?.() : painelImpressora();
 
 // ================================================================= EXTRAS da BLU-3
 $('#btExtras').onclick = e => { e.stopPropagation(); atualizarFerramentasExtras(); $('#menuExtras').hidden = !$('#menuExtras').hidden; };
@@ -1895,8 +1896,8 @@ async function painelImpressora(preferredPort = '') {
     if(S.fatiado.texto.includes(SIM_MARK)) return aviso('Prévia experimental, impressão bloqueada.',true);
     const s = await api('/api/situacao').catch(() => ({}));
     if (!s.conectado) return aviso('Conecte a impressora primeiro.', true);
-    if (!(await confirmar('Imprimir', `<p>Mandar <b>${nomeArquivo()}</b> (${GC.hms(S.dados.total)}) para a impressora em ${s.info.porta}? A mesa precisa estar limpa e nivelada.</p>`, 'Imprimir'))) return painelImpressora();
-    try { const verified=s.info?.porta==='VIRTUAL'||profile.checked;if(!verified)throw Error('Confirme o perfil cartesiano e as dimensões reais.');await api('/api/imprimir', {gcode:S.fatiado.texto,nome:nomeArquivo(),mesa:MESA,perfil_cartesiano_confirmado:verified}); aviso('Imprimindo.'); } catch (e) { aviso(e.message, true); }
+    if (!(await confirmar('Imprimir', `<p>Mandar <b>${nomeArquivo()}</b> (${GC.hms(S.dados.total)}) para a impressora em ${s.info.porta}? A mesa precisa estar limpa, íntegra e nivelada. Confirme material/perfil e supervisione a primeira camada.</p>`, 'Imprimir'))) return painelImpressora();
+    try { const verified=s.info?.porta==='VIRTUAL'||profile.checked;if(!verified)throw Error('Confirme o perfil cartesiano e as dimensões reais.');await api('/api/imprimir', {gcode:S.fatiado.texto,nome:nomeArquivo(),mesa:MESA,perfil_cartesiano_confirmado:verified,area_livre:true,perfil_confirmado:verified,supervisao:true}); aviso('Imprimindo.'); } catch (e) { aviso(e.message, true); }
     painelImpressora();
   };
   await portas(false).catch(() => {});

@@ -68,6 +68,27 @@ class Knowledge:
         # Grafo de aprendizado: só conta o que foi testado; melhorou = acerto, sem mudança ou piorou = erro.
         if out!='nao_testado':self.uso.passo('correcao:'+hyp,out=='melhorou',origem='sintoma:'+symptom,destino=out,evento_id=i)
         return {'ok':True,'id':i}
+    def importar_caso_fdm(self,d):
+        """Versioned advisory evidence; stable file SHA prevents duplicate graph counts."""
+        if not isinstance(d,dict) or d.get("schema")!="mesa3d.fdm-case/1" or not re.fullmatch(r"[a-f0-9]{64}",str(d.get("sha256",""))):raise ValueError("Caso FDM inválido.")
+        if d.get("resultado_fisico") not in ("reprovada","aprovada","inconclusiva") or d.get("sintoma") not in RULES or not isinstance(d.get("parametros"),dict):raise ValueError("Evidência FDM inválida.")
+        for k in ("origem","controlador","material","observacao","aviso"):
+            field(d,k,2000,True)
+        data={k:d[k] for k in ("schema","sha256","origem","controlador","resultado_fisico","sintoma","material","observacao","parametros","aviso")}
+        if isinstance(d.get("hipotese_proxima"),dict):data["hipotese_proxima"]=d["hipotese_proxima"]
+        payload=json.dumps(data,ensure_ascii=False,allow_nan=False)
+        if len(payload)>12000:raise ValueError("Caso FDM acima do limite.")
+        ident="fdm:"+data["sha256"]
+        with self.db() as c:
+            cur=c.execute("INSERT OR IGNORE INTO events VALUES(?,?,?,?)",(ident,"caso_fdm",payload,datetime.datetime.now(datetime.timezone.utc).isoformat()))
+            if cur.rowcount==0:return {"ok":True,"id":ident,"novo":False}
+            ep=self._node(c,"episodio",ident)
+            for typ,label,rel in (("sintoma",data["sintoma"],"relata_sintoma"),("resultado_fisico",data["resultado_fisico"],"relata_resultado_fisico"),("controlador",data["controlador"],"relata_controlador"),("material",data["material"],"usa_material")):
+                self._edge(c,ep,self._node(c,typ,label),rel)
+        # No correction-success scoring: the upcoming hypothesis is not tested.
+        return {"ok":True,"id":ident,"novo":True}
+    def casos_fdm(self,d=None):
+        with self.db() as c:return {"casos":[json.loads(r[0]) for r in c.execute("SELECT payload FROM events WHERE kind='caso_fdm' ORDER BY rowid DESC LIMIT 200")],"aviso":"Relatos físicos, não certificados; não alteram configurações."}
     def suggestions(self,d):
         symptom=field(d,'sintoma',50,True)
         if symptom not in RULES:raise ValueError('Sintoma inválido.')

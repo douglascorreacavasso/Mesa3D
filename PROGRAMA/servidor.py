@@ -45,6 +45,7 @@ import recovery_archive
 import virtual_planner
 import parada_local
 import octoprint_integrado
+import usb_direto_r9
 from gerencia import Manager
 from continuidade_local import Continuity
 from conhecimento import Knowledge
@@ -74,11 +75,15 @@ for p in (SAIDA, DADOS):
 MANAGER = Manager(os.path.join(DADOS,"gerencia"), SCAN3D)
 CONT = Continuity(os.path.join(DADOS,"gerencia"))
 KNOW = Knowledge(DADOS)
+try:
+    with open(os.path.join(AQUI,"aprendizado_fdm_r9.json"),encoding="utf8") as f:KNOW.importar_caso_fdm(json.load(f))
+except Exception:traceback.print_exc()  # advisory seed never blocks startup
 CON = IMP.Conexao()
 PARADA = parada_local.Stop(CON, parada_local.Octo(DADOS))
 CON.journal = printer_setup.PrintJournal(os.path.join(DADOS, "print_recovery.sqlite"))
 MACHINE_LOCK = threading.RLock()
 OCTO_R8 = octoprint_integrado.Controller(DADOS, CON.situacao)
+USB_R9 = usb_direto_r9.Owner(DADOS,CON,lambda:bool(OCTO_R8.run))
 BED_CALIBRATION = bed_calibration.BedCalibration(os.path.join(DADOS, 'calibracao_mesa'))
 POST_FLASH = post_flash.PostFlashSurvey(os.path.join(DADOS, 'perfil_pos_flash'))
 FRAME_USB = frame_usb.FrameUSB(POST_FLASH)
@@ -244,7 +249,10 @@ def _imprimir(d):
     if not texto.strip():
         raise ValueError("nenhum G-code")
     verificar_envio(texto,d)
-    CON.imprimir(texto, d.get("nome") or "peça")
+    if USB_R9.selected:
+        if not all(d.get(k) is True for k in ("area_livre","perfil_confirmado","supervisao")):raise ValueError("Confirme área livre, perfil e supervisão antes do USB direto.")
+        CON.imprimir_direto(texto,d.get("nome") or "peça",tuple(d.get("mesa") or (220,220,250)))
+    else:CON.imprimir(texto, d.get("nome") or "peça")
     aprender("imprimir", "começou %s em %s" % (d.get("nome") or "peça", CON.info.get("porta")))
     return CON.situacao()
 
@@ -283,7 +291,9 @@ def _teste_iniciar(d):
     if not isinstance(perfil,dict):raise ValueError("perfil inválido")
     h=perfil.get("altura_camada")
     verificar_envio(texto,d)
-    CON.imprimir(texto, "Teste universal: "+modelo, teste={"modelo":modelo,"perfil":{"altura_camada":h if isinstance(h,(int,float)) and math.isfinite(h) else None}})
+    test_meta={"modelo":modelo,"perfil":{"altura_camada":h if isinstance(h,(int,float)) and math.isfinite(h) else None}}
+    if USB_R9.selected:CON.imprimir_direto(texto,"Teste universal: "+modelo,tuple(d.get("mesa") or (220,220,250)),test_meta)
+    else:CON.imprimir(texto,"Teste universal: "+modelo,teste=test_meta)
     return CON.situacao()
 
 def teste_diagnosticar(d):
@@ -620,8 +630,22 @@ POST = {"/api/procurar": procurar, "/api/conectar": conectar, "/api/desconectar"
         "/api/aprender": lambda d: (aprender(d.get("tipo", "uso"), d.get("texto", ""), [tuple(n) for n in d.get("nos", [])]), {"ok": True})[1]}
 
 
-GET["/api/parada/estado"] = PARADA.status
-POST["/api/parada/cancelar"] = lambda d: OCTO_R8.legacy_stop(d, PARADA)
+def usb_r9_select(d):
+    with MACHINE_LOCK:return USB_R9.select(d)
+def usb_r9_calibration(d):
+    with MACHINE_LOCK:return USB_R9.calibration(d)
+def usb_r9_feedback(d):
+    with MACHINE_LOCK:return USB_R9.feedback(d)
+def parada_estado(d):
+    return USB_R9.stop_status() if USB_R9.selected else PARADA.status(d)
+def parada_cancelar(d):
+    with MACHINE_LOCK:
+        return USB_R9.stop(d) if USB_R9.selected else OCTO_R8.legacy_stop(d,PARADA)
+GET["/api/usb-direto/status"]=lambda d:USB_R9.status()
+GET["/api/conhecimento/casos-fdm"]=KNOW.casos_fdm
+POST.update({"/api/usb-direto/selecionar":usb_r9_select,"/api/usb-direto/calibracao-z":usb_r9_calibration,"/api/usb-direto/feedback":usb_r9_feedback})
+GET["/api/parada/estado"] = parada_estado
+POST["/api/parada/cancelar"] = parada_cancelar
 def octo_preparar(d):
     with MACHINE_LOCK:
         f=ULTIMO.get("gcode")
@@ -640,7 +664,7 @@ def octo_acao(d):
     with MACHINE_LOCK: return OCTO_R8.action(d)
 def octo_z(d):
     with MACHINE_LOCK: return OCTO_R8.calibration(d)
-GET["/api/octoprint/status"] = lambda d: OCTO_R8.status()
+GET["/api/octoprint/status"] = lambda d: {"mode":False,"telemetry":{"state":"usb_direto"},"queue":[],"message":"USB direto selecionado. OctoPrint não consultado."} if USB_R9.selected else OCTO_R8.status()
 POST.update({"/api/octoprint/modo":octo_modo,"/api/octoprint/preparar":octo_preparar,
              "/api/octoprint/acao":octo_acao,"/api/octoprint/calibracao-z":octo_z})
 # Nenhum comando USB em paralelo ao dono OctoPrint. Rotas de dados/fatiamento continuam independentes.
@@ -890,9 +914,10 @@ class H(BaseHTTPRequestHandler):
             d = json.loads(self.rfile.read(n) or b"{}")
             if u.path not in POST:
                 return self._resp(404, {"erro": "rota desconhecida"})
+            if u.path.startswith("/api/octoprint/") and USB_R9.selected:raise ValueError("USB direto selecionado. Libere a conexão primeiro.")
             if u.path in R8_SERIAL_ROUTES:
                 with MACHINE_LOCK:
-                    if OCTO_R8.block_usb(): raise ValueError("OctoPrint é o dono da conexão; ação USB bloqueada. Use o painel OctoPrint.")
+                    if not USB_R9.selected and OCTO_R8.block_usb(): raise ValueError("OctoPrint é o dono da conexão; ação USB bloqueada. Use o painel OctoPrint.")
                     result=POST[u.path](d)
                 return self._resp(200,result)
             self._resp(200, POST[u.path](d))
