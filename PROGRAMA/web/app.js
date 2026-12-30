@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as MA from './malha.js';
 import * as GC from './gcode.js';
+import {saveGcode, saveCatalogStl} from './gcode-export.mjs';
 import {recoveryContours,contourLandmarks,assessRecoveryAlignment,recoveryHeight,reconstructRecovery,previewRecoveryEnvelope,recoveryVirtualPose,recoveryDigest,recoveryIdentity,compareRecoveryContinuation} from './printer-setup.mjs';
 import * as CF from './config.js';
 import * as RI from './regioes-ui.js';
@@ -1355,14 +1356,20 @@ function nomeArquivo() {
   const F = S.fatiado, base = (F?.nome || 'peca').replace(/[^\w\-]+/g, '_');
   return S.apenasGcode ? base : `${base}_${String(S.aj.altura_camada).replace('.', ',')}mm_PLA_BLU3_${GC.hms(S.dados.total).replace(/\s/g, '')}.gcode`;
 }
-function exportar() {
+let exportandoGcode = false;
+async function exportar() {
   if (!S.fatiado) return aviso('Fatie primeiro.', true);
   if(S.fatiado.texto.includes(SIM_MARK)) return aviso('Prévia experimental, exportação bloqueada.',true);
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([S.fatiado.texto], { type: 'text/plain' }));
-  a.download = nomeArquivo().endsWith('.gcode') ? nomeArquivo() : nomeArquivo() + '.gcode';
-  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  aviso('G-code exportado (pasta de Downloads). Uma cópia já fica em PROGRAMA\\SAIDA.');
+  if(exportandoGcode) return;
+  exportandoGcode = true;
+  const arquivo = S.fatiado; const nome = nomeArquivo();
+  try {
+    const r = await saveGcode(arquivo.texto, nome);
+    aviso(r.confirmed ? 'G-code gravado e verificado: '+r.path+' ('+r.bytes+' bytes).' :
+      'Download solicitado ao navegador; a gravação em disco ainda não foi confirmada.');
+  } catch(e) {
+    aviso('Exportação não confirmada: '+e.message,true,12000);
+  } finally {exportandoGcode=false;}
 }
 $('#btExportar').onclick = exportar;
 $('#btCartao').onclick = async () => {
@@ -1669,14 +1676,15 @@ async function abrirTestesUniversais(){
  try{
   if(!catalogoTeste){const r=await fetch('testes-universais/catalogo.json');if(!r.ok)throw Error('Biblioteca não encontrada.');catalogoTeste=await r.json();}
   let timer=null,gallery=null;
-  const c=janela('Testes universais da impressora',`<p>Escolha pela prévia 3D: clique em uma peça para adicioná-la à mesa ou na moldura para configurar seu teste. Rolamento e pirâmide são protótipos móveis, não homologados.</p><div id="testGallery"></div><label>Modelo para preparar o teste, sem adicionar <select id="testModel"></select></label><p id="testDesc"></p><div class="botoes"><button class="principal" id="testLoad">Adicionar à mesa</button><button id="testSlice">Fatiar bancada</button><button id="testMazeGcode">Preparar G-code dedicado do labirinto (PLA)</button><button id="testPrusa">Fatiar com PrusaSlicer integrado</button><p id="testPrusaStatus" class="nota"></p><button id="testImport">Importar G-code revisado</button><button id="testAudit">Pré-checar G-code atual</button><button id="testUSB">Conectar USB</button></div><p id="testGcode"></p><div class="botoes"><button id="testStart" class="principal">Iniciar teste de impressão</button><button id="testPause">Pausar envio</button><button id="testResume">Continuar envio</button></div><p id="testState" class="nota"></p><label>Problema observado <select id="testSym"></select></label><label>Observação opcional <textarea id="testNote" maxlength="2000" rows="2" placeholder="Ex.: começou a falhar na primeira camada"></textarea></label><button id="testAnalyze">Analisar arquivo e impressora</button><button id="testReport" disabled>Exportar relatório</button><pre id="testOut" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><p class="nota">A pausa USB interrompe o envio após confirmação do comando atual; a máquina pode executar movimentos já enfileirados. Se houver colisão ou risco, use o controle físico da impressora. Não há retomada automática nem gravação de firmware.</p>`,()=>{clearInterval(timer);gallery?.dispose();});
+  const c=janela('Testes universais da impressora',`<p>Escolha pela prévia 3D: clique em uma peça para adicioná-la à mesa ou na moldura para configurar seu teste. Rolamento e pirâmide são protótipos móveis, não homologados.</p><div id="testGallery"></div><label>Modelo para preparar o teste, sem adicionar <select id="testModel"></select></label><p id="testDesc"></p><div class="botoes"><button class="principal" id="testLoad">Adicionar à mesa</button><button id="testExportStl">Exportar STL original</button><span id="testStlStatus" role="status" class="nota"></span><button id="testSlice">Fatiar bancada</button><button id="testMazeGcode">Preparar G-code dedicado do labirinto (PLA)</button><button id="testPrusa">Fatiar com PrusaSlicer integrado</button><p id="testPrusaStatus" class="nota"></p><button id="testImport">Importar G-code revisado</button><button id="testAudit">Pré-checar G-code atual</button><button id="testUSB">Conectar USB</button></div><p id="testGcode"></p><div class="botoes"><button id="testStart" class="principal">Iniciar teste de impressão</button><button id="testPause">Pausar envio</button><button id="testResume">Continuar envio</button></div><p id="testState" class="nota"></p><label>Problema observado <select id="testSym"></select></label><label>Observação opcional <textarea id="testNote" maxlength="2000" rows="2" placeholder="Ex.: começou a falhar na primeira camada"></textarea></label><button id="testAnalyze">Analisar arquivo e impressora</button><button id="testReport" disabled>Exportar relatório</button><pre id="testOut" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><p class="nota">A pausa USB interrompe o envio após confirmação do comando atual; a máquina pode executar movimentos já enfileirados. Se houver colisão ou risco, use o controle físico da impressora. Não há retomada automática nem gravação de firmware.</p>`,()=>{clearInterval(timer);gallery?.dispose();});
   let report=null,busy=false;const sel=c.querySelector('#testModel'),sym=c.querySelector('#testSym'),out=c.querySelector('#testOut');
   for(const p of catalogoTeste){const o=document.createElement('option');o.value=p.id;o.textContent=p.nome;sel.append(o);}sel.value=modeloTeste;
   const current=()=>catalogoTeste.find(p=>p.id===sel.value);
-  const updateModel=()=>{modeloTeste=sel.value;const p=current();c.querySelector('#testDesc').textContent=p.dimensoes+' · '+p.objetivo;gallery?.select(p.id);const isFrame=p.acao==='configurar-moldura';c.querySelector('#testLoad').textContent=isFrame?'Configurar teste':'Adicionar à mesa';if(isFrame)c.querySelector('#testStart').disabled=true;};sel.onchange=updateModel;updateModel();
+  const updateModel=()=>{modeloTeste=sel.value;const p=current();c.querySelector('#testDesc').textContent=p.dimensoes+' · '+p.objetivo;gallery?.select(p.id);const isFrame=p.acao==='configurar-moldura';c.querySelector('#testLoad').textContent=isFrame?'Configurar teste':'Adicionar à mesa';c.querySelector('#testExportStl').disabled=isFrame;c.querySelector('#testStlStatus').textContent=isFrame?'A moldura usa sua configuração própria.':'';if(isFrame)c.querySelector('#testStart').disabled=true;};sel.onchange=updateModel;updateModel();
   const safe=fn=>async()=>{if(busy)return;busy=true;try{await fn();}catch(e){out.textContent=e.message;aviso(e.message,true);}finally{busy=false;}};
   const loadSelected=safe(async()=>{const p=current();if(p.acao==='configurar-moldura'){if(typeof window.MesaFirstLayerOpen!=='function')throw Error('Configuração da moldura indisponível; repare a instalação.');fecharJanela();window.MesaFirstLayerOpen();return;}const r=await fetch('testes-universais/'+p.arquivo);if(!r.ok)throw Error('STL indisponível');const g=MA.lerSTL(await r.arrayBuffer());guardar();if(S.aba!=='preparar')trocarAba('preparar');const m=adicionarObjeto(g,p.nome).m;posicionarNovo(m);mudouCena();selecionar(m);fecharJanela();enquadrar();aviso('Modelo de teste adicionado.');});
   c.querySelector('#testLoad').onclick=loadSelected;
+  c.querySelector('#testExportStl').onclick=safe(async()=>{const id=current().id, status=c.querySelector('#testStlStatus');status.textContent='Exportando STL original…';try{const r=await saveCatalogStl(id);status.textContent=r.confirmed?'STL gravado e verificado: '+r.path+' ('+r.bytes+' bytes).':'Download STL solicitado; arquivo ainda não confirmado.';aviso(status.textContent);}catch(e){status.textContent='Exportação STL não confirmada: '+e.message;throw e;}});
   gallery=mountTestGallery(c.querySelector('#testGallery'),catalogoTeste,p=>{if(busy)return;sel.value=p.id;updateModel();loadSelected();});gallery.select(sel.value);c.scrollTop=0;
   c.querySelector('#testMazeGcode').onclick=safe(async()=>{if(sel.value!=='labirinto')throw Error('Escolha a placa labirinto.');if(window.MESA_PREVIEW)throw Error('Instale o programa local.');if(!confirm('Gerar candidato para PLA, Marlin cartesiano, bico 0,4 mm e filamento 1,75 mm? Revise a máquina e o material antes do envio.'))return;const r=await api('/api/teste/labirinto-gcode',{ajustes:{...S.aj,mesa:MESA}});S.apenasGcode=true;mostrarGcode(r.texto_gcode,{nome:'Placa labirinto — candidato PLA',arquivo:r.gcode,resumo:r.resumo});trocarAba('visualizar');out.textContent=r.avisos.join(' ')+'\n'+JSON.stringify(r.preflight,null,2);await refresh();});
   c.querySelector('#testPrusa').onclick=safe(async()=>{const r=await api('/api/prusa/status');if(!r.disponivel)throw Error('Repare a instalação Mesa3D: motor PrusaSlicer incorporado indisponível.');$('#motorFatiar').value='prusa';$('#motorFatiar').dispatchEvent(new Event('change'));fecharJanela();await fatiar();await abrirTestesUniversais();});
