@@ -176,7 +176,7 @@ with sync_playwright() as pw:
   for k,v in [('rx0','0'),('ry0','0'),('rz0','0'),('rx1','20'),('ry1','20'),('rz1','10')]:p.locator('#'+k).fill(v)
   p.locator('#regionSave').click();verify('1.' in p.locator('#regionList').inner_text())
   p.locator('#regionList button').last.click();verify(p.locator('#regionList').inner_text().strip()=='')
-  p.locator('#tileDelete').click();verify('QA synthetic line' not in p.locator('#tileList').inner_text())
+  p.locator('#tileList').select_option(label='QA synthetic line');p.locator('#tileDelete').click();verify('QA synthetic line' not in p.locator('#tileList').inner_text())
   p.locator('#designerClose').click()
  case('desenhar padrão, salvar região e excluir (isolado)',pattern)
  def connect():
@@ -206,15 +206,37 @@ with sync_playwright() as pw:
  def move_piece():
   fresh('cube');view('topo');view('frame');x,y,z=sel()['p'];a=proj([x,y,z+10]);q=proj([x+3,y,z+10]);p.mouse.move(a['x'],a['y']);p.mouse.down();p.mouse.move(q['x'],q['y'],steps=5);p.mouse.up();verify(abs(sel()['p'][0]-x)>1,'não deslocou')
  case('arraste real da peça no plano',move_piece)
+
+ def real_connect():
+  fresh('cube','cube');tool('connectParts');p.locator('#epGo').click();p.locator('#cxCheck').click();verify(p.locator('#cxApply').is_enabled(),p.locator('#cxResult').inner_text());p.locator('#cxApply').click()
+  verify(p.evaluate('IMP3D.S.objetos.length===2 && IMP3D.S.objetos.every(o=>o.assembly && o.assembly.links.length && o.geo.index.count/3>12)'))
+  tool('assembly');verify(p.locator('#amGroup').is_visible());p.locator('#amPlan').click();p.wait_for_function("document.querySelector('#amPlanResult')?.textContent.includes('Ordem estrutural sugerida')",timeout=5000)
+  verify(p.locator('#amStep').is_enabled())
+  return 'encaixe benigno de dois cubos, metadados de vínculo, plano estrutural e passo'
+ case('conectar dois cubos e planejar montagem',real_connect)
+ def drag_world(a,b):
+  x=proj(a);y=proj(b);p.mouse.move(x['x'],x['y']);p.mouse.down();p.mouse.move(y['x'],y['y'],steps=8);p.mouse.up()
+ def frame_handles():
+  fresh('cube');view('iso');view('frame');view('zoomOut');view('zoomOut')
+ def giz_moveZ():
+  frame_handles();giz('mover');x,y,z=sel()['p'];drag_world([x,y,z+21.5],[x,y,z+26.5]);verify(sel()['p'][2]>z+1,'alça Z não alterou elevação: '+str(sel()['p']))
+ case('alça Z com arraste real',giz_moveZ)
+ def giz_scaleX():
+  frame_handles();giz('escala');x,y,z=sel()['p'];drag_world([x+18,y,z],[x+23,y,z]);verify(sel()['s'][0]>1.05,'alça X não alterou escala: '+str(sel()['s']))
+ case('alça escala X com arraste real',giz_scaleX)
+ def giz_ringZ():
+  frame_handles();giz('rotacionar');x,y,z=sel()['p'];r=18;a=.65;c=1.17;drag_world([x+r*math.cos(a),y+r*math.sin(a),z],[x+r*math.cos(c),y+r*math.sin(c),z]);verify(abs(sel()['q'][2])>.05,'anel Z não alterou quaternão: '+str(sel()['q']))
+ case('anel rotação Z com arraste real',giz_ringZ)
+
  def cut():
   fresh('cube');giz('cortar');p.locator('#gzCorteN').fill('10');p.locator('#gzCorteN').press('Tab');p.locator('#gzCortar').click();verify(n()==2 and all(o['faces']>0 for o in state()))
  case('gizmo corte em duas partes',cut)
  def measure():
-  fresh('cube');view('topo');view('frame');giz('medir');x,y,z=sel()['p'];a=proj([x-5,y,z+10]);q=proj([x+5,y,z+10]);p.mouse.click(a['x'],a['y']);p.mouse.click(q['x'],q['y']);s=p.locator('#gzMedida').inner_text();verify('mm' in s and '10,00' in s,s)
+  fresh('cube');view('topo');view('frame');giz('medir');x,y,z=sel()['p'];a=proj([x+5,y-5,z+10]);q=proj([x+5,y+5,z+10]);p.mouse.click(a['x'],a['y']);p.mouse.click(q['x'],q['y']);s=p.locator('#gzMedida').inner_text();verify('mm' in s and '10,00' in s,s)
   p.locator('#gzReal').fill('20');p.locator('#gzAplicaReal').click();verify(all(approx(v,2,.2) for v in sel()['s']),str(sel()['s']))
  case('medir dois pontos e escalar pela régua',measure)
  def measure_zero():
-  fresh('cube');view('topo');view('frame');giz('medir');x,y,z=sel()['p'];a=proj([x,y,z+10]);p.mouse.click(a['x'],a['y']);p.mouse.click(a['x'],a['y']);p.locator('#gzReal').fill('20');p.locator('#gzAplicaReal').click()
+  fresh('cube');view('topo');view('frame');giz('medir');x,y,z=sel()['p'];a=proj([x,y,z+10]);p.mouse.click(a['x'],a['y']);p.mouse.click(a['x'],a['y']);verify('0,00 mm' in p.locator('#gzMedida').inner_text(),'pontos iguais não registrados');p.locator('#gzReal').fill('20');p.locator('#gzAplicaReal').click()
   verify(all(v is not None and math.isfinite(v) and v==1 for v in sel()['s']),'escala inválida após medida zero: '+str(sel()['s']))
  case('medir ponto repetido deve bloquear escala inválida',measure_zero)
  reload()
@@ -227,7 +249,7 @@ with sync_playwright() as pw:
  case('pointercancel libera arraste',pointer_cancel)
  def measure_cross():
   fresh('cube','cube');view('topo');objs=state();a=objs[0]['inst'][0]['p'];z=objs[1]['inst'][0]['p'];pt1=proj([a[0],a[1],a[2]+10]);pt2=proj([z[0],z[1],z[2]+10]);giz('medir');p.mouse.click(pt1['x'],pt1['y']);p.mouse.click(pt2['x'],pt2['y'])
-  p.locator('#gzReal').fill('40');p.locator('#gzAplicaReal').click();verify(all(all(v==1 for v in m['s']) for o in state() for m in o['inst']),'medida entre peças escalou uma peça indevidamente')
+  verify('Medida geral' in p.locator('#gzMedida').inner_text() and 'mm' in p.locator('#gzMedida').inner_text(),'medição entre peças não registrada');p.locator('#gzReal').fill('40');p.locator('#gzAplicaReal').click();verify(all(all(v==1 for v in m['s']) for o in state() for m in o['inst']),'medida entre peças escalou uma peça indevidamente')
  case('medida entre peças não deve alterar escala',measure_cross)
  def elevated_xy():
   fresh('cube');field('pz','28,00');field('px','60,00');verify(approx(sel()['p'][2],28),'mover XY perdeu elevação')
