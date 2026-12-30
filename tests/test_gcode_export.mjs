@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {webcrypto, createHash} from 'node:crypto';
-import {saveGcode} from '../PROGRAMA/web/gcode-export.mjs';
+import {saveGcode,saveCatalogStl} from '../PROGRAMA/web/gcode-export.mjs';
 const text='; teste á\r\nG90\r\n';
 const hash=createHash('sha256').update(text).digest('hex');
 test('native verifies real backend receipt',async()=>{
@@ -25,4 +25,22 @@ test('browser request does not claim physical file',async()=>{
   let clicked=0; let anchor={click:()=>clicked++};
   const r=await saveGcode(text,'x',{local:false,document:{createElement:()=>anchor},URL:{createObjectURL:()=>'blob:test',revokeObjectURL:()=>{}}});
   assert.equal(clicked,1); assert.equal(anchor.download,'x.gcode'); assert.equal(r.confirmed,false);
+});
+
+test('all four STL IDs export originals without passing paths',async()=>{
+  for(const id of ['labirinto','rolamento','piramide','cupula']){
+    const r=await saveCatalogStl(id,{local:true,fetch:async(url,init)=>{
+      assert.equal(url,'/api/exportar-stl-universal');
+      assert.deepEqual(JSON.parse(init.body),{id});
+      return {ok:true,json:async()=>({ok:true,id,caminho:'C:/Downloads/'+id+'.stl',nome:id+'.stl',sha256:hash,bytes:84})};
+    }});
+    assert.equal(r.confirmed,true);
+  }
+  await assert.rejects(saveCatalogStl('../labirinto',{local:true}),/quatro/);
+  await assert.rejects(saveCatalogStl('moldura20',{local:true}),/quatro/);
+});
+test('STL native failure and browser no false success',async()=>{
+  await assert.rejects(saveCatalogStl('labirinto',{local:true,fetch:async()=>({ok:true,json:async()=>({ok:true,id:'labirinto',bytes:0})})}),/confirmada/);
+  const anchor={click(){}}; const r=await saveCatalogStl('cupula',{local:false,document:{createElement:()=>anchor}});
+  assert.equal(anchor.href,'testes-universais/cupula.stl');assert.equal(r.confirmed,false);
 });
