@@ -84,7 +84,6 @@ def slice_model(pecas,a,outdir):
         # No automatic send. External output must be reviewed, machine confirmed.
         text='; Mesa3D: PrusaSlicer via CLI. Revise perfil, temperatura e nivelamento antes de imprimir.\n'+text
         gc=Path(outdir)/('Prusa_'+uuid.uuid4().hex+'.gcode');gc.write_text(text,encoding='utf8')
-        layers=len(re.findall(r'^;LAYER_CHANGE\s*
-,text,re.M));length=report['extrusao_comandada_mm']
+        layers=len(re.findall(r'^;LAYER_CHANGE\s*$',text,re.M));length=report['extrusao_comandada_mm']
         estimate=metadata_summary(text,length,float(a.get('filamento',1.75)),float(a.get('densidade_material',0)),float(a.get('custo_kg',0)))
         return dict(resumo=dict(camadas=layers,filamento_m=length/1000,gramas=estimate['massa_calculada_g'],tempo_s=estimate['tempo_normal_s'],estimativas_prusa=estimate),ajustes=a,previa=None,previa_cortada=False,gcode=str(gc),texto_gcode=text,experimental=False,preflight=preflight,avisos=['Motor PrusaSlicer via CLI; perfil cartesiano nominal, exige revisão da máquina e do material. Estimativas não medem a impressão física.'])
