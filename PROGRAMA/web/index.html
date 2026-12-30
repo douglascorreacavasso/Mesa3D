@@ -9,10 +9,11 @@
 <!-- Impressora 3D v2.0 (Claude, 07/12/2026). Tela no jeito do PrusaSlicer 2.9.5 (mesmas abas, barras, painéis, nomes em português
      da tradução oficial e cores da visualização), especializada na impressora do doug. Ícones: PrusaSlicer (AGPL-3.0), ver icones/LEIA-ME_ORIGEM.txt.
      O fatiador é o nosso (E:\PROJETOS\SCAN3D\PROGRAMA\scan3d\fatiador.py); o PrusaSlicer de verdade só entra no extra "Comparar". -->
-<link rel="stylesheet" href="print-practice.css"><script src="preview.js"></script></head>
+<link rel="stylesheet" href="parada-local.css"><link rel="stylesheet" href="print-practice.css"><script src="preview.js"></script></head>
 <body>
 <header id="topo">
   <img class="logo" title="Mesa 3D" src="mesa3d.svg" alt="">
+  <div id="mesaStopGroup"><button type="button" id="mesaStop" disabled>PARAR</button><span id="mesaStopState" role="status" aria-live="polite">Consultando impressão...</span></div>
   <nav id="abas">
     <button data-aba="preparar" class="ativa"><img src="icones/plater.svg" alt="">Preparar</button>
     <button data-aba="visualizar"><img src="icones/preview.svg" alt="">Visualização</button>
@@ -283,5 +284,6 @@
  <section><details><summary>Fontes e relatos práticos</summary><ul id="mpSources"></ul></details></section><p class="nota">Guia consultivo. Não substitui homologação física nem autoriza envio.</p>
  </dialog>
 <script type="module" src="print-practice-ui.mjs"></script>
+<script src="parada-local.js"></script>
 </body>
 </html>
