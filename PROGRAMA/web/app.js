@@ -25,7 +25,7 @@ import {mountInternalPages} from './internal-pages.mjs';
 import {openBedCalibration} from './bed-calibration.mjs';
 
 const SIM_MARK = "; MESA3D_SIMULACAO_NAO_IMPRIMIR";
-const $ = s => document.querySelector(s), $ = s => [...document.querySelectorAll(s)];
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const internalPages=mountInternalPages();
 const fmt = (v, c = 2) => (v === undefined || v === null || isNaN(v) ? '—' : (Math.abs(v) < 0.5 * 10 ** -c ? 0 : Number(v)).toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c }));
 
@@ -1358,7 +1358,7 @@ $('#btExtras').onclick = e => { e.stopPropagation(); atualizarFerramentasExtras(
 function atualizarFerramentasExtras(){
  const model = String(S.sel?.impressora||'');
  const blu3 = /(?:^|[^a-z0-9])blu[ _-]?3(?:[^a-z0-9]|$)/i.test(model);
- $('#menuExtras [data-model]').forEach(b => { b.hidden = b.dataset.model==='blu3' && !blu3; });
+ $$('#menuExtras [data-model]').forEach(b => { b.hidden = b.dataset.model==='blu3' && !blu3; });
 }
 document.addEventListener('click', e => { if (!e.target.closest('#menuExtras')) $('#menuExtras').hidden = true; });
 $$('#menuExtras [data-extra]').forEach(b => (b.onclick = () => { $('#menuExtras').hidden = true; EXTRAS[b.dataset.extra](); }));
