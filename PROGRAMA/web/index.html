@@ -73,7 +73,7 @@
   <!-- ======================== PREPARAR + VISUALIZAÇÃO (mesmo espaço 3D, como no PrusaSlicer) ======================== -->
   <section id="telaMesa">
     <div id="vista">
-      <canvas id="tela3d"></canvas>
+      <canvas id="tela3d"></canvas><div id="mesaSelectionRect" hidden></div>
 
       <div id="barraTopo" class="barra">
         <button data-acao="adicionar" title="Adicionar... (Ctrl+I)"><img src="icones/add.svg" alt=""></button>
@@ -96,10 +96,10 @@
         <span class="sep"></span><button type="button" data-tool="duplicate" title="Duplicar objeto selecionado" aria-label="Duplicar objeto selecionado"><img src="icones/mesa-duplicate.svg" alt=""></button><button type="button" data-tool="cube" title="Adicionar cubo de 20 mm" aria-label="Adicionar cubo de 20 mm"><img src="icones/mesa-cube.svg" alt=""></button><button type="button" data-tool="sphere" title="Adicionar esfera de 20 mm" aria-label="Adicionar esfera de 20 mm"><img src="icones/mesa-sphere.svg" alt=""></button><button type="button" data-tool="cylinder" title="Adicionar cilindro de 20 mm" aria-label="Adicionar cilindro de 20 mm"><img src="icones/mesa-cylinder.svg" alt=""></button><button type="button" data-tool="next" title="Selecionar próximo objeto" aria-label="Selecionar próximo objeto"><img src="icones/mesa-next.svg" alt=""></button><button type="button" data-tool="patterns" title="Desenhar padrões e regiões" aria-label="Desenhar padrões e regiões"><img src="icones/mesa-pattern.svg" alt=""></button>
       </div>
 
-      <div id="barraGizmos" class="barra vertical">
+      <div id="selectionToolbar" class="barra"><button type="button" id="selectionArea" aria-pressed="false" title="Seleção retangular; também arraste a área vazia">□ Seleção</button><button type="button" id="selectionGroup" disabled>Agrupar</button><button type="button" id="selectionUngroup" disabled>Desagrupar</button><span id="selectionCount" role="status">0 selecionada(s)</span></div><div id="barraGizmos" class="barra vertical">
         <button type="button" data-tool="connectParts" title="Conectar duas peças existentes" aria-label="Conectar duas peças existentes"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 3h18v6h-7v3h-4V9H3zM3 15h7v-3h4v3h7v6H3z"/><path d="M12 1v2M12 21v2"/></svg></button>
         <button type="button" data-tool="cainAssembly" title="CAIN · Laboratório virtual de montagem" aria-label="CAIN · Laboratório virtual de montagem"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="8" width="6" height="7" rx="2"/><rect x="16" y="3" width="6" height="7" rx="2"/><rect x="16" y="15" width="6" height="7" rx="2"/><path d="M8 11h4V6h4M12 11v7h4M4 3v3M2.5 4.5h3"/></svg></button> <button type="button" data-tool="assembly" title="Mapa de montagem e vista explodida" aria-label="Mapa de montagem"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="8" height="8" rx="1"/><rect x="14" y="13" width="8" height="8" rx="1"/><path d="M10 7h6v6M7 11v6h7"/></svg></button>
-        <button data-tool="referenceScale" title="Redimensionar pela medida real (mm/cm)" aria-label="Redimensionar todos por referência"><img src="icones/scale.svg" alt=""></button><button data-tool="deleteParts" title="Excluir partes selecionadas" aria-label="Excluir partes"><img src="icones/delete.svg" alt=""></button><button data-gizmo="mover" title="Mover (M)"><img src="icones/move.svg" alt=""></button>
+        <button data-tool="referenceScale" title="Redimensionar pela medida real (mm/cm)" aria-label="Redimensionar pela medida real (mm/cm)"><img src="icones/scale.svg" alt=""></button><button data-tool="deleteParts" title="Excluir partes selecionadas" aria-label="Excluir partes"><img src="icones/delete.svg" alt=""></button><button data-gizmo="mover" title="Mover (M)"><img src="icones/move.svg" alt=""></button>
         <button data-gizmo="escala" title="Escala (S)"><img src="icones/scale.svg" alt=""></button>
         <button data-gizmo="rotacionar" title="Rotacionar (R)"><img src="icones/rotate.svg" alt=""></button>
         <button data-gizmo="face" title="Colocar em uma face (F)"><img src="icones/place.svg" alt=""></button>
@@ -149,7 +149,7 @@
         <span id="movRot"></span>
       </div>
       <div id="avisoVista" class="flutua" hidden></div>
-      <div id="dica3d">Botão esquerdo: escolher e arrastar a peça · direito: girar a vista · rodinha: aproximar · meio: arrastar a vista</div>
+      <div id="dica3d">Clique: selecionar · arraste no vazio: seleção retangular · Ctrl/Shift: adicionar ou remover · Delete: excluir · direito: girar · meio: mover vista</div>
     </div>
 
     <!-- ======================== BARRA LATERAL DIREITA ======================== -->
