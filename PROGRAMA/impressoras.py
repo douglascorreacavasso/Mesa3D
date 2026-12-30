@@ -407,6 +407,9 @@ class Conexao:
         if not math.isfinite(espera) or not 0 < espera <= 300:
             raise ValueError("Tempo de espera serial inválido.")
         with self.trava:
+            dedicated=(getattr(self,"job_test",None) or {}).get("moldura_pos_flash")
+            if expected_port is None and (getattr(self,"_frame_usb_stop_pending",False) or (dedicated and (self.estado["imprimindo"] or (self.trab and self.trab.is_alive())))) and linha.upper() not in ("M105","M114","M115","M119","M211","M503"):
+                raise RuntimeError("envio USB dedicado em execução ou parada: comandos manuais ativos bloqueados")
             if self.porta is not porta or (expected_port is not None and porta is not expected_port):
                 raise RuntimeError("A conexão mudou antes do envio.")
             if self._stream_uncertain:

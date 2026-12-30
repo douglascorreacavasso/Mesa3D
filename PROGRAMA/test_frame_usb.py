@@ -84,6 +84,14 @@ class DispatchTests(unittest.TestCase):
         self.c.porta=object();self.assertEqual(self.u.status(self.c)["estado"],"conexao_alterada")
 
 class PinnedTransportTests(unittest.TestCase):
+    def test_manual_active_commands_cannot_interleave_with_dedicated_job_or_stop(self):
+        c=connection([[["ok T:25 /0 B:25 /0"]]]);port=c.porta
+        c.job_test={"moldura_pos_flash":True};c.estado["imprimindo"]=True
+        with self.assertRaisesRegex(RuntimeError,"comandos manuais ativos"):c.comando("G1 X20",4)
+        c.comando("M105",4);self.assertEqual(port.sent,["M105"])
+        c.estado["imprimindo"]=False;c._frame_usb_stop_pending=True
+        with self.assertRaisesRegex(RuntimeError,"comandos manuais ativos"):c.comando("M104 S200",4)
+        self.assertEqual(port.sent,["M105"])
     def test_pending_stop_blocks_new_print_and_new_connection(self):
         c=connection([]);port=c.porta;c._frame_usb_stop_pending=True
         with self.assertRaisesRegex(RuntimeError,"parada USB anterior"):c.imprimir("G1 X20")
