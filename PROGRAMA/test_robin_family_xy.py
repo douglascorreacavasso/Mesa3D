@@ -69,4 +69,44 @@ class Tests(unittest.TestCase):
         with self.assertRaises(RuntimeError):a.run(c,req(token=p["token"]))
         self.assertTrue(c._stream_uncertain);self.assertEqual(len([x for x in c.sent if x.startswith("G1 ")]),1)
         with self.assertRaises(ValueError):a.run(c,req(token=p["token"]))
+    def _micro(self,c,a):
+        p=a.prepare(c,req())
+        r=a.run(c,req(token=p["token"]))
+        self.assertTrue(r["microetapa_validada_sessao"])
+    def test_stage10mm_same_session_g21_and_clearance(self):
+        c=Fake();a=adapter();self._micro(c,a)
+        p=a.prepare(c,req(passo_mm=10,microetapa_observada=True))
+        self.assertEqual(p["folga_local_exigida_mm"],30)
+        r=a.run(c,req(token=p["token"],microetapa_observada=True,trajeto_local_livre_30mm=True))
+        self.assertAlmostEqual(r["delta_logico_mm"][0],10,places=3)
+        self.assertFalse(r["homologado"]);self.assertFalse(r["envio_usb_ativo"])
+        self.assertEqual([x for x in c.sent if x.startswith("G1 ")],["G1 X0.040 F2","G1 X10.000 F60"])
+        with self.assertRaises(ValueError):a.prepare(c,req(passo_mm=10,microetapa_observada=True))
+    def test_stage1mm_same_session(self):
+        c=Fake();a=adapter();self._micro(c,a)
+        p=a.prepare(c,req(passo_mm=1,microetapa_observada=True))
+        r=a.run(c,req(token=p["token"],microetapa_observada=True))
+        self.assertAlmostEqual(r["delta_logico_mm"][0],1,places=3)
+    def test_new_instance_or_reconnect_no_receipt(self):
+        c=Fake();a=adapter();self._micro(c,a)
+        with self.assertRaises(ValueError):adapter().prepare(c,req(passo_mm=10,microetapa_observada=True))
+        c.porta=object()
+        with self.assertRaises(ValueError):a.prepare(c,req(passo_mm=10,microetapa_observada=True))
+    def test_unobserved_micro_or_no_30mm_blocks(self):
+        c=Fake();a=adapter();self._micro(c,a)
+        with self.assertRaises(ValueError):a.prepare(c,req(passo_mm=10))
+        p=a.prepare(c,req(passo_mm=10,microetapa_observada=True))
+        with self.assertRaises(ValueError):a.run(c,req(token=p["token"],microetapa_observada=True))
+        self.assertEqual(len([x for x in c.sent if x.startswith("G1 ")]),1)
+    def test_g21_failure_no_larger_move(self):
+        c=Fake();a=adapter();self._micro(c,a)
+        p=a.prepare(c,req(passo_mm=10,microetapa_observada=True))
+        c.mode_unknown=True
+        with self.assertRaises(RuntimeError):a.run(c,req(token=p["token"],microetapa_observada=True,trajeto_local_livre_30mm=True))
+        self.assertEqual(len([x for x in c.sent if x.startswith("G1 ")]),1)
+        self.assertTrue(c._stream_uncertain)
+    def test_unknown_initial_g21_no_larger_move(self):
+        c=Fake();c.mode_unknown=True;a=adapter()
+        p=a.prepare(c,req());a.run(c,req(token=p["token"]))
+        with self.assertRaises(ValueError):a.prepare(c,req(passo_mm=1,microetapa_observada=True))
 if __name__=="__main__":unittest.main()
