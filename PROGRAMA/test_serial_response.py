@@ -60,6 +60,16 @@ class TestCorrelation(unittest.TestCase):
         r=Response("G1 X2")
         r.feed(TEMP);self.assertFalse(r.done)
         r.feed("ok");self.assertTrue(r.done)
+    def test_cancel_requires_fresh_zero_targets(self):
+        zero="ok T:42.0 /0.0 B:25.0 /0.0"
+        c=connection([[[TEMP],["ok"]],[["ok"]],[["ok"]],[[zero]]])
+        c.cancelar()
+        self.assertTrue(c.estado["cancelamento_termico"]["confirmado"])
+        self.assertEqual(c.porta.sent,["M104 S0","M140 S0","M107","M105"])
+    def test_cancel_rejects_nonzero_report(self):
+        c=connection([[["ok"]],[["ok"]],[["ok"]],[[TEMP]]])
+        c.cancelar()
+        self.assertFalse(c.estado["cancelamento_termico"]["confirmado"])
     def test_failure(self):
         r=Response("M114");r.feed("Error: printer halted");self.assertTrue(r.failed);self.assertTrue(r.done)
     def test_manual_evidence_never_unlocks(self):

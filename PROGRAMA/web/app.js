@@ -1717,6 +1717,7 @@ async function painelImpressora(preferredPort = '') {
     try {
       const s = await api('/api/situacao');if(closed)return;state=s;
       c.querySelector('#ipEstado').textContent = s.conectado ? `Conectada: ${s.info.porta} ${s.info.firmware || ''} · bico ${s.bico || '?'} °C · mesa ${s.cama || '?'} °C${s.imprimindo ? ` · imprimindo ${s.arquivo}: linha ${s.linha} de ${s.total}${s.pausado ? ' (PAUSADA)' : ''}${s.falta_s ? ' · falta ~' + GC.hms(s.falta_s) : ''}` : ''}` : 'Nenhuma impressora conectada.';
+      if(s.erro_stream_serial)c.querySelector('#ipEstado').textContent+=' · '+s.erro_stream_serial;
       c.querySelector('#ipLog').textContent = (s.log || []).join('\n'); c.querySelector('#ipLog').scrollTop = 1e9;
     } catch (_) {}
   };
@@ -1750,7 +1751,13 @@ async function painelImpressora(preferredPort = '') {
   el('ipTests').onclick=()=>{fecharJanela();abrirTestesUniversais();};el('ipCalibrarMesa').onclick=()=>{fecharJanela();nivelar();};el('ipRecovery').onclick=()=>{fecharJanela();retomar();};
   c.querySelector('#ipDesconectar').onclick = faz(() => api('/api/desconectar', {}));
   c.querySelector('#ipPausar').onclick = faz(async () => { const s = await api('/api/situacao'); await api('/api/pausar', { sim: !s.pausado }); });
-  c.querySelector('#ipCancelar').onclick = faz(() => api('/api/cancelar', {}));
+  c.querySelector('#ipCancelar').onclick = faz(async () => {
+    const s=await api('/api/cancelar', {});
+    const d=s.cancelamento_termico;
+    if(!d?.confirmado)throw new Error(d?.detalhe||'Alvos térmicos não confirmados; confira o painel físico.');
+    el('ipGuide').textContent=d.detalhe;
+    aviso(d.detalhe);
+  });
   c.querySelector('#ipEmerg').onclick = faz(() => api('/api/emergencia', {}));
   c.querySelector('#ipEnviarCmd').onclick = faz(() => api('/api/comando', { linha: c.querySelector('#ipCmd').value }));
   c.querySelector('#ipImprimir').onclick = async () => {

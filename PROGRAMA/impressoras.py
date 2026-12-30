@@ -345,7 +345,7 @@ class Conexao:
         self.job_test = None
         self.journal = None
         self.estado = dict(imprimindo=False, pausado=False, linha=0, total=0, arquivo="", inicio=0, bico="", cama="", z=0.0, camada=0, erro_diario="", checkpoint_confirmadas=None)
-        self.trava = threading.Lock()
+        self.trava = threading.RLock()
         self._stop_poll = threading.Event()
         self._stream_uncertain = False
 
@@ -511,12 +511,37 @@ class Conexao:
 
     def cancelar(self):
         self.estado["imprimindo"] = False
-        if self.porta:
-            for c in ("M104 S0", "M140 S0", "M107"):
-                try:
-                    self.comando(c, 2)
-                except Exception:
-                    pass
+        with self.trava:
+            self._cancelar_termico()
+
+    def _cancelar_termico(self):
+        self.estado["cancelamento_termico"] = {"confirmado":False,"detalhe":"Não há confirmação de alvos térmicos zerados."}
+        if not self.porta:
+            return
+        errors=[]
+        port=self.porta
+        for c in ("M104 S0", "M140 S0", "M107"):
+            try:
+                if not SW.valid_ack(self.comando(c, 4, expected_port=port)):
+                    errors.append(c.split()[0]+": sem ACK válido")
+            except Exception as exc:
+                errors.append(c.split()[0]+": "+str(exc))
+                if self._stream_uncertain or self.porta is not port:
+                    break
+        try:
+            if self._stream_uncertain or self.porta is not port:
+                raise RuntimeError("Fluxo incerto; verifique e desligue os aquecedores pelo painel físico.")
+            rows=self.comando("M105",5,expected_port=port)
+            targets=[]
+            for row in rows:
+                m=re.search(r"T(?:0)?:\s*[-+\d.]+\s*/\s*([-+\d.]+).*B:\s*[-+\d.]+\s*/\s*([-+\d.]+)",row)
+                if m and SW.is_ack(row):
+                    targets.append(tuple(map(float,m.groups())))
+            if not SW.valid_ack(rows) or targets!=[(0.,0.)]:
+                raise RuntimeError("M105 não confirmou alvos de bico e cama zerados.")
+            self.estado["cancelamento_termico"] = {"confirmado":True,"detalhe":"Alvos bico/cama reportados como zero por M105; máquina ainda pode estar quente.","erros_comando":errors}
+        except Exception as exc:
+            self.estado["cancelamento_termico"] = {"confirmado":False,"detalhe":str(exc)+" Confira temperatura e alvos no painel físico; não abandone equipamento quente.","erros_comando":errors}
 
     def emergencia(self):
         self.estado["imprimindo"] = False
