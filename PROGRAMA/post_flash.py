@@ -39,6 +39,7 @@ def endstops(lines):
     return report
 def idle(conn):
     state=conn.situacao();info=state.get("info",{})
+    if getattr(conn,"_frame_usb_stop_pending",False):raise ValueError("Aguarde a conclusão da parada USB anterior.")
     if not state.get("conectado") or state.get("imprimindo") or (getattr(conn,"trab",None) and conn.trab.is_alive()) or not getattr(conn,"porta",None):
         raise ValueError("Conecte a impressora real e ociosa; não execute durante impressão.")
     if info.get("porta")=="VIRTUAL" or not info.get("porta"):raise ValueError("Simulação não comprova geometria física.")
@@ -80,7 +81,8 @@ class PostFlashSurvey:
         lines=self.read(conn,"M503")
         fingerprint={"identidade":[str(x).strip() for x in identity if "FIRMWARE_NAME:" in str(x)],
                      "passos":params(lines,"M92","XYZE"),"offset":params(lines,"M206","XYZ"),
-                     "nivelamento":params(lines,"M420","S"),"limites_logicos":parse_soft_endstops(self.read(conn,"M211"))}
+                     "nivelamento":params(lines,"M420","S"),
+                     "protecao_termica_declarada":sum(1 for x in identity if re.fullmatch(r"Cap:THERMAL_PROTECTION:1",str(x).strip(),re.I))>0 and not any(re.fullmatch(r"Cap:THERMAL_PROTECTION:0",str(x).strip(),re.I) for x in identity),"limites_logicos":parse_soft_endstops(self.read(conn,"M211"))}
         if not fingerprint["identidade"]:raise ValueError("M115 sem identidade explícita.")
         return fingerprint
     def action(self,conn,data):
@@ -170,7 +172,7 @@ class PostFlashSurvey:
             raise ValueError("Conclua diagnóstico pós-flash, centro, medidas coerentes e revalidação de leitura.")
         if self.settings(conn)!=s["configuracao"]:
             s["estado"]="divergente";s["rev"]+=1;raise ValueError("M115/M503 mudou; nova validação física necessária.")
-        t=temperature(self.read(conn,"M105"))
+        t=temperature(self.read(conn,"M105"));s["temperatura_revalidada"]=t
         if t["alvo_bico"]!=0 or t["alvo_mesa"]!=0:raise ValueError("Alvos térmicos não estão zerados; verifique o painel. Nenhum comando térmico enviado.")
         if not s["configuracao"]["limites_logicos"]["enabled"]:raise ValueError("Software endstops desativados; nenhum ajuste automático.")
         m=data.get("mesa");cx,cy=s["centro_logico_mm"];xmin,xmax,ymin,ymax=s["area_logica_mm"]

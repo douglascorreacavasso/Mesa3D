@@ -89,7 +89,7 @@ def _generate_frame(data, material, mesa, bico, diam, temp, bed, speed):
         body="\n".join(prefix+[rows[home],"G1 Z5 F600 ; folga segura antes de XY",rows[travel],
              "M140 S%d"%bed,"M104 S%d"%temp,"M190 S%d"%bed,"M109 S%d"%temp]+layer_comments+tail)+"\n"
         # The nominal end park (X5/Y85% of a guessed bed) is not part of the measured region.
-        body="\n".join(line for line in body.splitlines() if "; apresenta a peça" not in line)+"\n"
+        body="\n".join(line for line in body.splitlines() if "; apresenta a peça" not in line)+"\nM400 ; aguarda fila do firmware, nao comprova movimento fisico\n"
         area=data.get("area_confirmada_mm")
         if area is not None:
             if not isinstance(area,list) or len(area)!=4 or any(type(v) not in (int,float) or not math.isfinite(v) for v in area):

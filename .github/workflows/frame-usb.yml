@@ -1,0 +1,37 @@
+name: Mesa3D - USB dedicado moldura (sintético)
+on:
+  pull_request:
+    paths:
+      - 'PROGRAMA/frame_usb.py'
+      - 'PROGRAMA/post_flash.py'
+      - 'PROGRAMA/servidor.py'
+      - 'PROGRAMA/impressoras.py'
+      - 'PROGRAMA/web/first-layer.js'
+      - 'PROGRAMA/test_frame_usb.py'
+      - 'DISTRIBUICAO/test_frame_usb_browser.py'
+      - '.github/workflows/frame-usb.yml'
+  workflow_dispatch:
+jobs:
+  synthetic:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy shapely
+      - run: python -m unittest test_frame_usb test_post_flash test_serial_response test_firmware_identity
+        working-directory: PROGRAMA
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright
+      - run: python -m playwright install chromium
+      - run: python DISTRIBUICAO/test_frame_usb_browser.py
