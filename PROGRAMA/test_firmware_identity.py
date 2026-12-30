@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 import impressoras as imp
 import printer_setup as setup
+import post_flash
 
 # Firmware and selected capability declarations as vocabulary fixtures. No
 # physical coordinates, device identifier or local connection/session is used.
@@ -166,7 +167,7 @@ class GuardTests(unittest.TestCase):
         self.assertEqual({node.name for node in selected},wanted)
         conn=fake_connection(); audit=Mock()
         module=ast.Module(body=selected,type_ignores=[])
-        env={"CON":conn,"printer_setup":setup,"gcode_preflight":SimpleNamespace(audit=audit)}
+        env={"CON":conn,"printer_setup":setup,"post_flash":post_flash,"gcode_preflight":SimpleNamespace(audit=audit)}
         exec(compile(module,str(source),"exec"),env)
         with self.assertRaisesRegex(ValueError,"Robin_nano_v2.0.3.c"):
             env["verificar_envio"]("G1 X1",{"perfil_cartesiano_confirmado":True,"mesa":[235,235,280]})
@@ -176,6 +177,13 @@ class GuardTests(unittest.TestCase):
         conn.comando.assert_not_called()
         conn.comando.return_value=["ok"]
         self.assertEqual(env["_comando"]({"linha":"M503"}),{"resposta":["ok"]})
+        conn.comando.assert_called_once_with("M503",4.0)
+        # Same exact production function with acknowledged Marlin, no physical I/O.
+        conn.info["firmware"]="Marlin"
+        for filename,text in (("moldura20.gcode","G28"),("generic.gcode","; printing object moldura20.stl\nG28")):
+            with self.assertRaisesRegex(ValueError,"Moldura de calibração"):
+                env["verificar_envio"](text,{"nome":filename,"perfil_cartesiano_confirmado":True,"mesa":[235,235,280]})
+        audit.assert_not_called()
         conn.comando.assert_called_once_with("M503",4.0)
 
 
