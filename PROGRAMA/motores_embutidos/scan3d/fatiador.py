@@ -48,7 +48,7 @@ PADRAO = dict(altura_camada=0.2, primeira_camada=0.24, largura_linha=0.42, pared
               suporte_so_mesa=False,
               # 07/12 tarde (calibração guiada do doug): altura do bico somada a todo Z (mm; negativo = mais perto da mesa),
               # fluxo geral e da 1ª camada (%), e "força para sair material": filamento empurrado parado antes da purga (mm)
-              ajuste_z=0.0, fluxo=100, fluxo_primeira=100, purga_extra=0.0,
+              ajuste_z=0.0, fluxo=100, fluxo_primeira=100, purga_extra=0.0, purga_inicio_mm=0.0, purga_inicio_altura=0.15,
               # 07/12 tarde: preenchimento mais forte perto da parede (faixa em mm e densidade dela) e faixas de altura com
               # preenchimento próprio: [{"z_de": 0, "z_ate": 5, "preenchimento": 100, "padrao": "linhas"}, ...]
               reforco_borda_mm=0.0, reforco_borda=0, faixas=None, fluxo_por_camada=None, otimizar_trajetos=False)
@@ -71,7 +71,7 @@ LIMITES = dict(altura_camada=(0.04, 1.0), primeira_camada=(0.05, 1.0), largura_l
                vel_viagem=(1, 2000), filamento=(1.0, 3.0), densidade_material=(0.5, 20), retracao=(0, 15), vel_retracao=(1, 200),
                viagem_min_retracao=(0, 50), salto_z=(0, 5), vel_ponte=(1, 1000), vel_topo=(0, 1000), ventoinha=(0, 100), pe_elefante=(0, 2), fluxo_ponte=(0.3, 2.0), bico=(0.1, 2.0), vel_externa=(0, 1000), vel_primeira=(0, 1000), temp_bico_primeira=(0, 450),
                temp_bico_espera=(0, 450), ventoinha_desde=(0, 50), ajuste_z=(-3, 3), fluxo=(50, 150), fluxo_primeira=(50, 200),
-               purga_extra=(0, 60), reforco_borda_mm=(0, 30), reforco_borda=(0, 100))
+               purga_extra=(0, 60), purga_inicio_mm=(0,.8), purga_inicio_altura=(.05,.5), reforco_borda_mm=(0, 30), reforco_borda=(0, 100))
 
 
 def _tri_de_visor(pecas):
@@ -545,6 +545,8 @@ def _gcode(camadas, a):
               "G1 Z50 F240", "G1 X2.0 Y10 F3000", "M104 S%d" % tb1, "M190 S%d" % tm, "M109 S%d" % tb1]
     else:
         L += ["M140 S%d" % tm, "M104 S%d" % tb1, "G28", "M190 S%d" % tm, "M109 S%d" % tb1]
+    prime_pending=float(a["purga_inicio_mm"])>0
+    if prime_pending and (a["purga"] or float(a["purga_extra"])>0):raise ValueError("Purga mínima não pode acumular com purga longa ou extra.")
     if float(a["purga_extra"]) > 0:                  # 07/12: força para sair material (bico parado no canto, longe da peça)
         L += ["G1 Z%.2f F240" % Z(3.0), "G92 E0", "G1 E%.2f F150 ; empurra o filamento até sair material" % float(a["purga_extra"]), "G92 E0"]
     if a["purga"]:
@@ -567,10 +569,10 @@ def _gcode(camadas, a):
         L.append(";LAYER:%d" % k)
         layer_flow = next((f["fluxo"]/100.0 for f in a.get("fluxo_por_camada",[]) or [] if f["de"]<=k+1<=f["ate"]), flx1 if k==0 else flx)
         if a.get("fluxo_por_camada"):L.append(";FLOW_MESA3D:%.3f" % (100*layer_flow))
-        if ret and not retraido:                     # troca de camada com o bico retraído
+        if ret and not retraido and not prime_pending:                     # troca de camada com o bico retraído
             L.append("G1 E-%.3f F%d" % (ret, vret * 60))
             retraido = True
-        L.append("G1 Z%.3f F600" % Z(c["z"]))
+        if not prime_pending:L.append("G1 Z%.3f F600" % Z(c["z"]))
         if k == 1:
             if tb1 != tb:
                 L.append("M104 S%d" % tb)
@@ -582,7 +584,11 @@ def _gcode(camadas, a):
                 continue
             x, y = pts[0][0], pts[0][1]
             d = math.hypot(x - x0, y - y0) if x0 is not None else 1e9
-            if d > 1e-3:
+            if prime_pending:
+                if k!=0:raise ValueError("Primeira camada sem percurso para purga mínima.")
+                L += ["G0 X%.3f Y%.3f F%d" % (x,y,a["vel_viagem"]*60), "G1 Z%.3f F240" % Z(c["z"]+float(a["purga_inicio_altura"])), "G1 E%.3f F150 ; purga mínima próxima à primeira trajetória" % float(a["purga_inicio_mm"]), "G1 Z%.3f F240" % Z(c["z"])]
+                prime_pending=False
+            elif d > 1e-3:
                 longe = d >= vmin_ret
                 if longe and miolo is not None and tipo == "preenchimento" and tipo_ant == "preenchimento" and miolo.contains(LineString([(x0, y0), (x, y)])):
                     longe = False

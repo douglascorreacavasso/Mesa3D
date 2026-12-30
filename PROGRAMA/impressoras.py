@@ -357,6 +357,8 @@ class Conexao:
         self.trava = threading.RLock()
         self._stop_poll = threading.Event()
         self._stream_uncertain = False
+        self._native_active=False
+        self._native_stream=None
 
     def _log(self, s):
         self.log.append(time.strftime("%H:%M:%S ") + s)
@@ -387,6 +389,7 @@ class Conexao:
         return self.info
 
     def desconectar(self):
+        if self._native_active:raise RuntimeError("Aguarde o encerramento USB direto.")
         self._stop_poll.set()
         with self.trava:
             if self.porta:
@@ -407,6 +410,7 @@ class Conexao:
         if not math.isfinite(espera) or not 0 < espera <= 300:
             raise ValueError("Tempo de espera serial inválido.")
         with self.trava:
+            if self._native_active:raise RuntimeError("Spooler USB direto é dono exclusivo da porta.")
             dedicated=(getattr(self,"job_test",None) or {}).get("moldura_pos_flash")
             if expected_port is None and (getattr(self,"_frame_usb_stop_pending",False) or (dedicated and (self.estado["imprimindo"] or (self.trab and self.trab.is_alive())))) and linha.upper() not in ("M105","M114","M115","M119","M211","M503"):
                 raise RuntimeError("envio USB dedicado em execução ou parada: comandos manuais ativos bloqueados")
@@ -452,7 +456,7 @@ class Conexao:
 
     def _vigiar_temp(self, porta, stop):
         while self.porta is porta and not stop.is_set():
-            if not self.estado["imprimindo"] or self.estado["pausado"]:
+            if not self._native_active and (not self.estado["imprimindo"] or self.estado["pausado"]):
                 try:
                     self.comando("M105", 2, expected_port=porta)
                 except Exception:
@@ -473,6 +477,43 @@ class Conexao:
         args=(linhas,job_id,self.porta) if dedicated else (linhas,job_id)
         self.trab = threading.Thread(target=self._enviar, args=args, daemon=True)
         self.trab.start()
+
+    def imprimir_direto(self, texto, nome, mesa, teste=None):
+        """Only after direct owner selection and existing native preflight."""
+        import usb_direto_r9 as USB
+        entries, audit=USB.plan(texto,mesa)
+        with self.trava:
+            if not self.porta or self.estado["imprimindo"] or (self.trab and self.trab.is_alive()) or self._stream_uncertain:
+                raise RuntimeError("Conexão ociosa e sincronizada necessária.")
+            if self.info.get("firmware")!="Marlin":
+                raise RuntimeError("USB direto R9 requer Marlin identificado.")
+            pinned=self.porta
+            self.job_text,self.job_test=texto,teste
+            self.estado.update(imprimindo=True,pausado=False,linha=0,total=len(entries),arquivo=nome,inicio=time.time(),camada=None,z=0.,fase_usb="preparando",protocolo_usb="Marlin numerado",sha256_usb=audit["sha256"],erro_envio="",pausa_confirmada=False,cancelamento_termico={"confirmado":False,"detalhe":"Ainda não encerrado."},qualidade_fisica="nao_avaliada",telemetria=None)
+            job_id=self.journal.start(texto,nome,dict(self.info),len(entries)) if self.journal and not isinstance(pinned,Virtual) else None
+            self._native_active=True
+            last_saved=[0,time.monotonic()]
+            def update(d):
+                self.estado.update(d)
+                if d.get("telemetria"):
+                    t=d["telemetria"]
+                    self.estado.update(bico=f'{t["nozzle"]["actual"]}/{t["nozzle"]["target"]}',cama=f'{t["bed"]["actual"]}/{t["bed"]["target"]}')
+                q=self.estado.get("linha",0)
+                if job_id and q!=last_saved[0] and (q%25==0 or time.monotonic()-last_saved[1]>=5):
+                    try:self.journal.progress(job_id,q,"sending");last_saved[:]=[q,time.monotonic()]
+                    except Exception as e:self.estado["erro_diario"]=str(e)
+            stream=USB.NativeStream(pinned,lambda:self.porta is pinned and self._native_active,update,self._log)
+            self._native_stream=stream
+            def work():
+                try:stream.run(entries)
+                finally:
+                    self._stream_uncertain=not stream.synced or stream.pending
+                    if job_id:
+                        try:self.journal.progress(job_id,self.estado["linha"],"sent" if self.estado["fase_usb"]=="controlador_concluiu" else "interrupted")
+                        except Exception as e:self.estado["erro_diario"]=str(e)
+                    self._native_active=False
+            self.trab=threading.Thread(target=work,daemon=True)
+            self.trab.start()
 
     def _enviar(self, linhas, job_id=None, pinned_port=None):
         last_saved = 0
@@ -537,10 +578,18 @@ class Conexao:
         self._log("fim do envio (%d de %d linhas)" % (self.estado["linha"], self.estado["total"]))
 
     def pausar(self, sim=True):
+        if self._native_active:
+            if sim:self._native_stream.pause.set()
+            else:self._native_stream.pause.clear()
+            self.estado["pausado"]=bool(sim);return
         self.estado["pausado"] = bool(sim)
         if not sim: self.estado["pausa_confirmada"] = False
 
     def cancelar(self, *, expected_port=None):
+        if self._native_active:
+            if expected_port is None or self.porta is expected_port:
+                self.estado["fase_usb"]="cancelamento_solicitado";self._native_stream.cancel.set()
+            return
         if expected_port is None:
             self.estado["imprimindo"] = False
             with self.trava:self._cancelar_termico()
@@ -580,6 +629,8 @@ class Conexao:
             self.estado["cancelamento_termico"] = {"confirmado":False,"detalhe":str(exc)+" Confira temperatura e alvos no painel físico; não abandone equipamento quente.","erros_comando":errors}
 
     def emergencia(self):
+        if self._native_active:
+            self.estado["fase_usb"]="emergencia_solicitada";self._native_stream.kill.set();return
         self.estado["imprimindo"] = False
         if self.porta:
             self.porta.escrever("M112\n")
