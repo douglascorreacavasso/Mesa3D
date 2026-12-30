@@ -1,0 +1,17 @@
+{
+  "casos": 61,
+  "categorias": 17,
+  "fontes": 58,
+  "consultas_node": 30,
+  "menu_conhecimento": true,
+  "pagina_nativa": true,
+  "casos_carregados": 61,
+  "consultas_browser": 5,
+  "seguimento_critico": true,
+  "busca": true,
+  "feedback_nao_validado": true,
+  "erros_js": [],
+  "posts_api": [],
+  "grafo_inalterado": true,
+  "porta_fisica_nunca_aberta": true
+}
