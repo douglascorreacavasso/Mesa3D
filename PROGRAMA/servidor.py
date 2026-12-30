@@ -35,6 +35,7 @@ import printer_discovery
 import robin_qualification
 import robin_family_xy
 import firmware_library
+import firmware_catalog
 import bed_calibration
 import recovery_lab
 import recovery_archive
@@ -75,6 +76,7 @@ BED_CALIBRATION = bed_calibration.BedCalibration(os.path.join(DADOS, 'calibracao
 ROBIN_QUALIFICATION = robin_qualification.Qualification(IMP.ler_m115)
 ROBIN_FAMILY_XY = robin_family_xy.RobinFamilyXY(IMP.ler_m115)
 FIRMWARE_LIBRARY = firmware_library.FirmwareLibrary(SAIDA, IMP.ler_m115, SW.valid_ack, VERSAO)
+FIRMWARE_CATALOG = firmware_catalog.FirmwareCatalog(SAIDA)
 PROBE_LOCK = threading.Lock()
 RECOVERY_LAB_LOCK = threading.Lock()
 ACHADAS = {"serial": [], "rede": [], "portas_sistema": [], "procurando": False, "quando": ""}
@@ -625,6 +627,9 @@ def robin_cold_action(d):
         raise ValueError("Ação de qualificação fria desconhecida.")
 GET["/api/qualificacao/robin/frio"] = robin_cold_status
 POST["/api/qualificacao/robin/frio"] = robin_cold_action
+GET["/api/firmware/catalogo"] = lambda d: firmware_catalog.catalog({})
+POST["/api/firmware/catalogo"] = lambda d: firmware_catalog.catalog(d.get("evidencias",{}))
+POST["/api/firmware/catalogo/download"] = FIRMWARE_CATALOG.download
 
 def instalacao_catalogo(_d=None):
     with MACHINE_LOCK:

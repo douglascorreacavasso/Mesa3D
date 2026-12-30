@@ -11,7 +11,7 @@ const MARKUP = '<div class="fw-library" id="fwLibrary">'+
  '<button id="fwBackup" class="principal" disabled>Salvar captura de configurações</button><div id="fwExport" hidden></div></section>'+
  '<section class="fw-card"><h4>3 · Biblioteca oficial de referências</h4><p id="fwBlocked" class="fw-warn"></p><div id="fwRefs" class="fw-grid"></div>'+
  '<details open><summary>O que falta verificar antes de qualquer firmware?</summary><ul><li>Modelo comercial exato pela etiqueta ou documento, independente do perfil selecionado.</li><li>Placa/revisão física, tipo de MCU, drivers e display conforme documentação oficial. Não abra equipamento energizado.</li><li>Pacote oficial destinado exatamente a essa variante, versão e integridade comprovadas; somente procedimento do fabricante, autorização separada e plano de recuperação.</li></ul></details>'+
- '<button disabled id="fwInstall">Instalar firmware — bloqueado</button><p class="fw-note">Não há pacote homologado para a combinação física atual. A biblioteca não baixa, grava, atualiza nem reinicia firmware automaticamente.</p><p id="fwLanguage" class="fw-note"></p></section>'+
+ '<button id="fwCatalog" type="button">Avaliar compatibilidade por evidências físicas</button> <button disabled id="fwInstall">Instalar firmware — bloqueado</button><p class="fw-note">Não há pacote homologado para a combinação física atual. A biblioteca não baixa, grava, atualiza nem reinicia firmware automaticamente.</p><p id="fwLanguage" class="fw-note"></p></section>'+
  '<section class="fw-card"><h4>4 · Instalação / atualização do aplicativo Mesa3D</h4><p id="fwAppVersion"></p>'+
  '<p>Para atualizar o aplicativo Windows, obtenha uma versão aprovada no repositório do projeto. Antes de instalar, conclua os trabalhos, salve a sua sessão e desconecte a impressora. Use o instalador oficial; não se trata de firmware da placa.</p>'+
  '<code id="fwAppSource">https://github.com/douglascorreacavasso/Mesa3D</code><div class="botoes"><button id="fwCopyApp">Copiar endereço oficial</button><button id="fwStopServer" disabled>Encerrar servidor local para atualizar</button></div><p id="fwShutdownNote"></p></section></div>';
@@ -31,7 +31,7 @@ export function deviceRows(device={}) {
     ['Compatibilidade ativa', x.firmware_compatibilidade||'Não homologada'],
   ];
 }
-export function openFirmwareLibrary({janela, closeWindow, api, reviewConnection, preview=false, profile='', confirmAction=window.confirm.bind(window), doc=document}) {
+export function openFirmwareLibrary({janela, closeWindow, api, reviewConnection, preview=false, profile='', confirmAction=window.confirm.bind(window), doc=document, openCatalog=null}) {
   let alive=true, busy=false, snapshot=null, serverStopped=false;
   const body=janela('Instalação · biblioteca de firmware e configurações',MARKUP,()=>{alive=false;});
   const root=body.querySelector('#fwLibrary');
@@ -47,6 +47,7 @@ export function openFirmwareLibrary({janela, closeWindow, api, reviewConnection,
     busy=value;if(!active())return;
     el('fwRefresh').disabled=value||preview||serverStopped;
     el('fwReview').disabled=value||preview||serverStopped;
+    el('fwCatalog').disabled=value||preview||serverStopped||typeof openCatalog!=='function';
     el('fwBackup').disabled=value||preview||serverStopped||!snapshot?.pode_capturar;
     el('fwStopServer').disabled=value||preview||serverStopped||!snapshot?.mesa3d?.pode_encerrar;
   }
@@ -113,6 +114,7 @@ export function openFirmwareLibrary({janela, closeWindow, api, reviewConnection,
   }
   el('fwRefresh').addEventListener('click',refresh);
   el('fwReview').addEventListener('click',()=>{if(!busy&&!preview&&!serverStopped){closeWindow();reviewConnection();}});
+  el('fwCatalog').addEventListener('click',()=>{if(!busy&&!preview&&!serverStopped&&typeof openCatalog==='function')openCatalog();});
   el('fwBackup').addEventListener('click',async()=>{
     if(busy||preview||serverStopped||!snapshot?.pode_capturar)return;
     const port=snapshot.dispositivo.porta, session=snapshot.sessao;

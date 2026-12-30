@@ -60,6 +60,8 @@ def run():
      assert page.evaluate('IMP3D.S.objetos[0].inst[0].uuid')==stamp
      page.locator('#installLocal').click();page.locator('#fwLibrary').wait_for(state='visible')
      assert not page.locator('#fwInstall').is_enabled()
+     page.locator('#fwCatalog').click();page.locator('#fcEvaluate').wait_for(state='visible')
+     page.locator('#fcBack').click();page.locator('#fwLibrary').wait_for(state='visible')
      page.locator('#modal .fechar').click();page.locator('#modal').wait_for(state='hidden')
      page.locator('#btUniversal').click();card=page.locator('[data-test-model="moldura20"]')
      card.wait_for(state='visible');card.click()

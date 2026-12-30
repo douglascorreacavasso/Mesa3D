@@ -27,7 +27,7 @@ class Element {
   fire(){return this.handlers.click?.();}
 }
 function fixture(){
-  const ids=['fwStatus','fwProgress','fwRefresh','fwReview','fwBackup','fwStopServer','fwDevice','fwProfile','fwBlocked','fwAppVersion','fwShutdownNote','fwRefs','fwInstall','fwExport','fwCopyApp','fwAboutType','fwAboutVersion','fwBoardNote','fwDriversNote','fwLanguage'];
+  const ids=['fwStatus','fwProgress','fwRefresh','fwReview','fwCatalog','fwBackup','fwStopServer','fwDevice','fwProfile','fwBlocked','fwAppVersion','fwShutdownNote','fwRefs','fwInstall','fwExport','fwCopyApp','fwAboutType','fwAboutVersion','fwBoardNote','fwDriversNote','fwLanguage'];
   const map=Object.fromEntries(ids.map(id=>[id,new Element()]));
   const root=new Element();root.querySelector=x=>map[x.slice(1)];
   const body={querySelector:()=>root};
@@ -58,4 +58,9 @@ test('demo never contacts backend or enables firmware/backup',()=>{
   const f=fixture();
   const lib=openFirmwareLibrary({...f,closeWindow:()=>{},reviewConnection:()=>{},api:()=>assert.fail('No backend in demo'),confirmAction:()=>true,preview:true});
   assert.equal(f.map.fwInstall.disabled,true);assert.equal(f.map.fwBackup.disabled,true);lib.dispose();
+});
+
+test('library opens physical evidence catalog only on explicit request',async()=>{
+ const f=fixture();let opened=0;const lib=openFirmwareLibrary({...f,closeWindow:()=>{},reviewConnection:()=>{},api:async()=>sample,confirmAction:()=>false,preview:false,openCatalog:()=>{opened++}});
+ try{await tick();assert.equal(opened,0);assert.equal(f.map.fwCatalog.disabled,false);f.map.fwCatalog.fire();assert.equal(opened,1);assert.equal(f.map.fwInstall.disabled,true);}finally{lib.dispose();}
 });

@@ -25,6 +25,7 @@ import {openQualification} from './robin-qualification-ui.mjs';
 import {mountInternalPages} from './internal-pages.mjs';
 import {openBedCalibration} from './bed-calibration.mjs';
 import {openFirmwareLibrary} from './firmware-library-ui.mjs';
+import {openFirmwareCatalog} from './firmware-catalog-ui.mjs';
 
 const SIM_MARK = "; MESA3D_SIMULACAO_NAO_IMPRIMIR";
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1800,7 +1801,7 @@ async function painelImpressora(preferredPort = '') {
 // ================================================================= biblioteca interna de instalação, sem navegação externa
 function abrirInstalacao(){
   return openFirmwareLibrary({janela,closeWindow:fecharJanela,api,reviewConnection:()=>painelImpressora(),
-    preview:!!window.MESA_PREVIEW,profile:String(S.sel?.impressora||'')});
+    preview:!!window.MESA_PREVIEW,profile:String(S.sel?.impressora||''),openCatalog:()=>openFirmwareCatalog({janela,api,preview:!!window.MESA_PREVIEW,returnToLibrary:abrirInstalacao})});
 }
 $('#installLocal').onclick=abrirInstalacao;
 // Links locais antigos agora voltam à bancada e abrem o mesmo modal.
