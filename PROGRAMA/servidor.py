@@ -43,6 +43,7 @@ import frame_usb
 import recovery_lab
 import recovery_archive
 import virtual_planner
+import parada_local
 from gerencia import Manager
 from continuidade_local import Continuity
 from conhecimento import Knowledge
@@ -73,6 +74,7 @@ MANAGER = Manager(os.path.join(DADOS,"gerencia"), SCAN3D)
 CONT = Continuity(os.path.join(DADOS,"gerencia"))
 KNOW = Knowledge(DADOS)
 CON = IMP.Conexao()
+PARADA = parada_local.Stop(CON, parada_local.Octo(DADOS))
 CON.journal = printer_setup.PrintJournal(os.path.join(DADOS, "print_recovery.sqlite"))
 MACHINE_LOCK = threading.RLock()
 BED_CALIBRATION = bed_calibration.BedCalibration(os.path.join(DADOS, 'calibracao_mesa'))
@@ -614,6 +616,8 @@ POST = {"/api/procurar": procurar, "/api/conectar": conectar, "/api/desconectar"
         "/api/aprender": lambda d: (aprender(d.get("tipo", "uso"), d.get("texto", ""), [tuple(n) for n in d.get("nos", [])]), {"ok": True})[1]}
 
 
+GET["/api/parada/estado"] = PARADA.status
+POST["/api/parada/cancelar"] = PARADA.cancel
 GET["/api/deteccao/pnp"] = printer_discovery.deep_inventory
 def robin_status(d):
     with MACHINE_LOCK:

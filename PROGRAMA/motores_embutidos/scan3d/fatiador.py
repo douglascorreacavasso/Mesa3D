@@ -614,7 +614,7 @@ def _gcode(camadas, a):
                     L.append("G1 X%.3f Y%.3f E%.5f F%d" % (bx/1000,by/1000,ee/100000,ff))
             x0, y0 = xa, ya
             tipo_ant = tipo
-    zf = (camadas[-1]["z"] + 2 if camadas else 10)
+    zf = (Z(camadas[-1]["z"]) + 50 if camadas else 50)
     if ret and not retraido:
         L.append("G1 E-%.3f F%d" % (ret, vret * 60))
     L += ["G1 Z%.2f F600 ; levanta o bico" % min(zf, float(a["mesa"][2])), "G1 X5 Y%.1f F%d ; apresenta a peça" % (float(a["mesa"][1]) * 0.85, a["vel_viagem"] * 60),

@@ -1,0 +1,35 @@
+/* R4: reversible compact mode, existing actions remain available. */
+#mesaPracticeDialog{width:min(860px,94vw);max-height:90vh;overflow:auto;background:#102337;color:#e0f5ff;border:1px solid #28536b;border-radius:16px;padding:18px;box-shadow:0 16px 50px #0009}
+#mesaPracticeDialog::backdrop{background:#0009}
+#mesaPracticeDialog header{display:flex;align-items:center;gap:12px;position:sticky;top:0;background:#102337;z-index:1}
+#mesaPracticeDialog header h2{flex:1;margin:0}
+#mesaPracticeDialog section{margin:12px 0;padding:12px;background:#081525;border:1px solid #28536b;border-radius:10px}
+#mesaPracticeDialog .practice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+#mesaPracticeDialog label{display:flex;flex-direction:column;gap:6px}
+#mesaPracticeDialog select,#mesaPracticeDialog input{width:100%;box-sizing:border-box}
+#mesaPracticeDialog li{margin:.4em 0}#mesaPracticeDialog pre{white-space:pre-wrap;overflow-wrap:anywhere}#mesaPracticeDialog a{color:#9ed5ff}
+#practiceQuick{width:100%;margin-bottom:8px;text-align:left;padding:9px;border-radius:8px}
+body.practice-compact #topoDir :is(#gcodeToolsLink,#installLocal,[data-mesa-page="central.html"],#btUniversal,#btDiagnostico,#btManual){display:none!important}
+body.practice-compact #barraTopo :is([data-acao="instMais"],[data-acao="instMenos"],[data-tool="patterns"]){display:none!important}
+
+#selectionToolbar{position:absolute;top:59px;left:50%;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:6px;max-width:95%;white-space:nowrap}
+#selectionToolbar button{padding:5px 9px;width:auto;min-width:0;font-size:12px}#selectionCount{font-size:11px;color:var(--texto2);padding:0 4px}
+#mesaSelectionRect{position:fixed;z-index:8000;pointer-events:none;border:1px dashed #38ff9c;background:#38ff9c22}
+#mesaSelectionRect[hidden]{display:none!important}#tela3d:focus{outline:none}
+
+/* R6 contextual editing. Yellow silhouette is drawn separately from actual geometry. */
+#selectionToolbar{flex-wrap:wrap;justify-content:center;max-width:min(880px,92%);white-space:normal}
+#selectionToolbar[hidden],#selectionToolbar [hidden]{display:none!important}
+#selectionActions{display:flex;align-items:center;gap:4px;flex-wrap:wrap;justify-content:center}
+#selectionActions button{color:#ffde51;border:1px solid #a88e36;background:#302d1c;font-weight:600}
+#selectionActions button:hover{background:#514619}
+#selectionActions button:disabled{opacity:.45}
+#selectionCount{color:#f5d955;font-weight:600}
+.mesa-context-ready{outline:1px solid #f7d94e!important;box-shadow:0 0 7px #ffda5848!important}
+.mesa-context-muted{opacity:.48}
+#mesaSelectionRect{border-color:#ffe34e;background:#ffe34e22}
+@media(max-width:900px){#selectionToolbar{top:58px;max-width:80%}#selectionToolbar button{font-size:11px;padding:4px 6px}}
+#selectionToolbar{width:max-content;max-width:calc(100% - 112px);padding:5px 7px;gap:7px}
+#selectionToolbar button{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:auto;min-width:max-content;height:32px;padding:0 9px;white-space:nowrap}
+#selectionCount{flex:0 0 auto;white-space:nowrap}#selectionActions{flex:0 1 auto}
+@media(max-width:760px){#selectionToolbar{max-width:calc(100% - 90px)}#selectionToolbar button{height:29px;padding:0 6px}}

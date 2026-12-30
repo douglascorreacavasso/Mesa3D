@@ -77,12 +77,12 @@ const S = {
   perfis: null, sel: {}, meus: Object.fromEntries(['impressao','filamento','impressora'].map(t=>[t,Array.isArray(savedProfiles[t])?savedProfiles[t]:[]])),
   meuSel: { impressao: null, filamento: null, impressora: null },
   base: {}, aj: {}, nivel: +(readStorage('imp3d_nivel') || 1), aba: 'preparar', pagina: {},
-  objetos: [], sel3d: null, gizmo: null, fatiado: null, dados: null, vistaObj: null, conferencia: null, prontoParaFatiar: false,
+  objetos: [], sel3d: null, selSet: new Set(), gizmo: null, fatiado: null, dados: null, vistaObj: null, conferencia: null, prontoParaFatiar: false,
   desfazer: [], refazer: [], copiado: null, proxId: 1, visTipos: GC.TIPOS.map(() => true), modoVista: 'tipo', apenasGcode: false,
 };
 
 // ================================================================= 3D: cena, mesa da BLU-3, câmera
-const canvas = $('#tela3d');
+const canvas = $('#tela3d'); canvas.tabIndex=0;
 let renderer;
 try{renderer=new THREE.WebGLRenderer({canvas,antialias:true});}catch(e){const p=$('#falha3d');p.hidden=false;p.textContent='WebGL indisponível: '+e.message;throw e;}
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();const p=$('#falha3d');p.hidden=false;p.textContent='Contexto gráfico perdido. Recarregue a bancada.';});
@@ -91,7 +91,7 @@ const cena = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 5000);
 camera.up.set(0, 0, 1);
 const controles = new OrbitControls(camera, canvas);
-controles.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
+controles.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
 controles.enableDamping = false;
 controles.zoomToCursor = true;
 cena.add(new THREE.HemisphereLight(0xffffff, 0x404048, 1.6));
@@ -153,11 +153,24 @@ new ResizeObserver(ajustarTamanho).observe($('#vista'));
   if (!sujo) return;
   sujo = false;
   atualizarGizmoEscala();
+  if (cena.userData.selectionOutlineMaterial) cena.userData.selectionOutlineMaterial.uniforms.viewport.value.set(canvas.clientWidth||1,canvas.clientHeight||1);
   renderer.render(cena, camera);
 })();
 
 // ================================================================= objetos na mesa
 const COR = { normal: 0x20c9ff, sel: 0x38ff9c, fora: 0xb45a5a, transp: 0x20c9ff };
+const selectionOutlineMaterial = new THREE.ShaderMaterial({
+ uniforms:{viewport:{value:new THREE.Vector2(1,1)}},side:THREE.BackSide,depthTest:true,depthWrite:false,
+ vertexShader:`uniform vec2 viewport;void main(){vec4 c=projectionMatrix*modelViewMatrix*vec4(position,1.0);vec3 n=normalize(normalMatrix*normal);vec2 d=(projectionMatrix*vec4(n,0.0)).xy;float q=length(d);if(q>0.00001)c.xy+=(d/q)*c.w*vec2(5.0/viewport.x,5.0/viewport.y);gl_Position=c;}`,
+ fragmentShader:`void main(){gl_FragColor=vec4(1.0,0.86,0.04,1.0);}`
+});
+cena.userData.selectionOutlineMaterial=selectionOutlineMaterial;
+function outlineSelection(m,active){
+ let line=m.children.find(c=>c.userData.mesaSelectionOutline);
+ if(!active){if(line)m.remove(line);return;}
+ if(!line){line=new THREE.Mesh(m.geometry,selectionOutlineMaterial);line.userData.mesaSelectionOutline=true;line.name='Contorno amarelo da seleção';line.frustumCulled=false;line.renderOrder=2;m.add(line);}
+ else if(line.geometry!==m.geometry)line.geometry=m.geometry;
+}
 function materialObjeto() { return new THREE.MeshLambertMaterial({ color: COR.normal, side: THREE.DoubleSide, wireframe: arame }); }
 function caixaMundo(m) { return new THREE.Box3().setFromObject(m, true); }
 function assentar(m) { m.updateMatrixWorld(true); const b = caixaMundo(m); m.position.z -= b.min.z; m.updateMatrixWorld(true); }
@@ -180,31 +193,75 @@ function adicionarObjeto(geo, nome, onde) {
   return { obj, m, centro };
 }
 function snapshot() {
-  return S.objetos.map(o => ({ id: o.id, nome: o.nome, geo: o.geo, info: o.info, assembly:validAssembly(o.assembly), inst: o.inst.map(m => ({ p: m.position.toArray(), q: m.quaternion.toArray(), s: m.scale.toArray() })) }));
+  return S.objetos.map(o => ({ id: o.id, nome: o.nome, geo: o.geo, info: o.info, assembly:validAssembly(o.assembly), inst: o.inst.map(m => ({ p: m.position.toArray(), q: m.quaternion.toArray(), s: m.scale.toArray(), editGroup: groupId(m.userData.editGroup) })) }));
 }
 function guardar() { S.desfazer.push(snapshot()); if (S.desfazer.length > 60) S.desfazer.shift(); S.refazer = []; }
 function restaurar(snap) {
   grupoObjetos.clear();
   S.objetos = snap.map(o => {
     const obj = { id: o.id, nome: o.nome, geo: o.geo, info: o.info, assembly:validAssembly(o.assembly), inst: [] };
-    for (const t of o.inst) { const m = novoMesh(obj); m.position.fromArray(t.p); m.quaternion.fromArray(t.q); m.scale.fromArray(t.s); obj.inst.push(m); }
+    for (const t of o.inst) { const m = novoMesh(obj); m.position.fromArray(t.p); m.quaternion.fromArray(t.q); m.scale.fromArray(t.s); m.userData.editGroup=groupId(t.editGroup); obj.inst.push(m); }
     return obj;
   });
-  S.sel3d = null;
+  S.sel3d = null; S.selSet.clear();
   S.proxId=Math.max(S.proxId, ...S.objetos.map(o=>o.id+1),1);
   mudouCena();
 }
-function mudouCena() {
-  for (const m of todosMeshes()) m.material.color.set(fora(m) ? COR.fora : m === S.sel3d ? COR.sel : COR.normal);
-  invalidarFatiado();
-  desenharLista(); desenharManip(); desenharInfo(); posicionarGizmo(); pedir();
+function groupId(v){return typeof v==='string'&&/^edit-[a-z0-9-]{1,70}$/i.test(v)?v:null;}
+let editGroupSeq=0;
+function expandedSelection(meshes){
+ const universe=todosMeshes(),chosen=new Set(meshes.filter(m=>universe.includes(m))),groups=new Set([...chosen].map(m=>groupId(m.userData.editGroup)).filter(Boolean));
+ for(const m of universe)if(groups.has(groupId(m.userData.editGroup)))chosen.add(m);
+ return [...chosen];
 }
-function selecionar(m) {
-  S.sel3d = m || null;
-  for (const x of todosMeshes()) x.material.color.set(fora(x) ? COR.fora : x === S.sel3d ? COR.sel : COR.normal);
-  desenharLista(); desenharManip(); desenharInfo(); posicionarGizmo(); pedir();
+function selecionados(){
+ const all=todosMeshes();if(!S.sel3d||!all.includes(S.sel3d)){S.sel3d=null;S.selSet.clear();return [];}
+ if(!S.selSet.has(S.sel3d))S.selSet=new Set(expandedSelection([S.sel3d]));
+ else S.selSet=new Set(expandedSelection([...S.selSet]));
+ return [...S.selSet];
 }
-
+let additiveSelection=false;
+function logicalUnits(ms){return new Set(ms.map(m=>groupId(m.userData.editGroup)||m)).size;}
+function multipartSelection(ms){if(ms.length!==1)return false;const o=ms[0].userData.obj;if(o.assembly)return false;if(!o.info)o.info=MA.info(o.geo);return o.info.partes>1;}
+function contextSelection(){
+ const ms=selecionados(),n=ms.length,unit=logicalUnits(ms),grouped=ms.some(m=>groupId(m.userData.editGroup)),split=multipartSelection(ms);
+ const g=$('#selectionGroup'),u=$('#selectionUngroup'),bar=$('#selectionActions'),ct=$('#selectionCount');
+ if(ct)ct.textContent=n===0?'Nenhuma seleção':n===1?'1 peça':n+' peças · '+unit+(unit===1?' grupo':' seleções');
+ if(g){g.hidden=unit<2;g.disabled=unit<2;}
+ if(u){u.hidden=!grouped&&!split;u.disabled=!grouped&&!split;u.textContent=grouped?'Desagrupar':'Desagrupar peças';}
+ if(bar)bar.hidden=n===0;
+ const add=$('#selectionAdd');if(add){add.hidden=n===0;add.setAttribute('aria-pressed',String(additiveSelection));add.classList.toggle('ativo',additiveSelection);}
+ const one=n===1, validAny=n>0;
+ for(const el of $$('[data-mesa-context]')){const rule=el.dataset.mesaContext,on=rule==='one'?one:rule==='many'?unit>=2:rule==='split'?split:validAny;el.classList.toggle('mesa-context-ready',on);el.classList.toggle('mesa-context-muted',!on);el.setAttribute('aria-disabled',String(!on));if(el.tagName==='BUTTON')el.disabled=!on;}
+ const f=$('#selectionSlice');if(f)f.disabled=!validAny||todosMeshes().some(fora);
+}
+function paintSelection(){
+ const set=new Set(selecionados());for(const m of todosMeshes()){m.material.color.set(fora(m)?COR.fora:COR.normal);outlineSelection(m,set.has(m));}
+ if(!set.size)additiveSelection=false;contextSelection();
+}
+function setSelection(meshes,primary=null){
+ const ms=expandedSelection(meshes);S.selSet=new Set(ms);S.sel3d=ms.includes(primary)?primary:(ms.at(-1)||null);if(ms.length>1&&S.gizmo)escolherGizmo(S.gizmo);paintSelection();desenharLista();desenharManip();desenharInfo();posicionarGizmo();pedir();
+}
+function selecionar(m){setSelection(m?[m]:[],m);}
+function toggleSelection(m){
+ const current=new Set(selecionados()),other=expandedSelection([m]);if(other.every(x=>current.has(x)))other.forEach(x=>current.delete(x));else other.forEach(x=>current.add(x));setSelection([...current],current.has(m)?m:null);
+}
+function mudouCena(){paintSelection();invalidarFatiado();desenharLista();desenharManip();desenharInfo();posicionarGizmo();pedir();}
+function excluirSelecionados(){
+ const ms=selecionados();if(!ms.length)return aviso('Clique em uma peça ou arraste um retângulo na vista.');guardar();
+ for(const m of ms){const o=m.userData.obj;o.inst=o.inst.filter(x=>x!==m);grupoObjetos.remove(m);}
+ S.objetos=S.objetos.filter(o=>o.inst.length);S.sel3d=null;S.selSet.clear();mudouCena();aviso(ms.length+' peça(s) excluída(s) da bancada. Ctrl+Z desfaz.');
+}
+function criarGrupoEdicao(){
+ const ms=selecionados();if(ms.length<2)return aviso('Selecione duas ou mais peças.');guardar();const id='edit-'+Date.now().toString(36)+'-'+(++editGroupSeq).toString(36);for(const m of ms)m.userData.editGroup=id;setSelection(ms,S.sel3d);mudouCena();aviso(ms.length+' peças agrupadas sem fundir malhas. Arraste ou exclua juntas.');
+}
+function desagruparEdicao(){
+ const ms=selecionados(),groups=new Set(ms.map(m=>groupId(m.userData.editGroup)).filter(Boolean));
+ if(!groups.size){if(ms.length===1){ACOES.dividirObjetos();return;}return aviso('Não há grupo de edição selecionado.');}
+ guardar();for(const m of todosMeshes())if(groups.has(groupId(m.userData.editGroup)))m.userData.editGroup=null;
+ // Selection cleared after ungroup so the next click is an individual mesh.
+ setSelection([]);mudouCena();aviso('Grupo desfeito. Clique nas peças individualmente.');
+}
 // ---------------------------------------------------------------- lista de objetos (Nome / Edição)
 function desenharLista() {
   const tb = $('#listaObj tbody');
@@ -213,18 +270,18 @@ function desenharLista() {
   for (const o of S.objetos) {
     const tr = document.createElement('tr');
     const algumFora = o.inst.some(fora);
-    tr.className = (o.inst.includes(S.sel3d) && o.inst.length === 1 ? 'sel' : '') + (algumFora ? ' fora' : '');
+    tr.className = (o.inst.some(m=>selecionados().includes(m)) && o.inst.length === 1 ? 'sel' : '') + (algumFora ? ' fora' : '');
     tr.innerHTML = `<td title="Clique duas vezes para renomear"><span class="obj-name"></span>${o.inst.length > 1 ? ` <span style="color:var(--texto3)">(${o.inst.length})</span>` : ''}${algumFora ? ' · fora da mesa' : ''}</td><td class="ed"><button title="Deletar">✕</button></td>`;
     tr.querySelector(".obj-name").textContent=o.nome;
-    tr.onclick = () => selecionar(o.inst[0]);
+    tr.onclick = ev => (ev.shiftKey||ev.ctrlKey||ev.metaKey||additiveSelection)?toggleSelection(o.inst[0]):selecionar(o.inst[0]);
     tr.ondblclick = () => { const n = prompt('Nome do objeto', o.nome); if (n) { o.nome = n.trim() || o.nome; desenharLista(); } };
     tr.querySelector('button').onclick = ev => { ev.stopPropagation(); guardar(); removerObjeto(o); };
     tb.appendChild(tr);
     if (o.inst.length > 1) o.inst.forEach((m, i) => {
       const ti = document.createElement('tr');
-      ti.className = 'inst' + (m === S.sel3d ? ' sel' : '') + (fora(m) ? ' fora' : '');
+      ti.className = 'inst' + (selecionados().includes(m) ? ' sel' : '') + (fora(m) ? ' fora' : '');
       ti.innerHTML = `<td>Instância ${i + 1}</td><td class="ed"></td>`;
-      ti.onclick = () => selecionar(m);
+      ti.onclick = ev => (ev.shiftKey||ev.ctrlKey||ev.metaKey)?toggleSelection(m):selecionar(m);
       tb.appendChild(ti);
     });
   }
@@ -239,8 +296,11 @@ function removerObjeto(o) {
 // ---------------------------------------------------------------- manipulação de objetos
 const grausDe = r => (r * 180) / Math.PI;
 function desenharManip(force = false) {
-  const m = S.sel3d;
+  const m = S.sel3d, group=selecionados().length>1;
   $('#blocoManip').hidden = !m || S.aba === 'visualizar';
+  for(const inp of $$('#blocoManip input[data-m],#escalaUniforme'))inp.disabled=group;
+  $('#btDeitar').disabled=group;
+  $('#grupoManipNota').hidden=!group;
   if (!m) return;
   const b = caixaMundo(m), tam = new THREE.Vector3(); b.getSize(tam);
   const g = m.userData.obj.geo; g.computeBoundingBox();
@@ -252,7 +312,7 @@ function desenharManip(force = false) {
 for (const inp of $$('#blocoManip input[data-m]')) {
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); });
   inp.addEventListener('change', () => {
-    const m = S.sel3d; if (!m) return;
+    const m = S.sel3d; if (!m||selecionados().length>1) return;
     const val = parseDecimal(inp.value), k = inp.dataset.m, eixo = k[1], uni = $('#escalaUniforme').checked;
     if (val === null || Math.abs(val)>1e6) { aviso('Informe um número válido dentro da faixa de edição (vírgula ou ponto decimal).',true);return desenharManip(true); }
     let scaleNext=null;
@@ -342,7 +402,7 @@ function arranjar(comGuardar = true) {
 }
 const ACOES = {
   adicionar: () => $('#arquivoEntrada').click(),
-  excluir: () => { const m = S.sel3d; if (!m) return aviso('Escolha um objeto primeiro.'); guardar(); const o = m.userData.obj; if (o.inst.length > 1) { o.inst = o.inst.filter(x => x !== m); grupoObjetos.remove(m); S.sel3d = null; mudouCena(); } else removerObjeto(o); },
+  excluir: excluirSelecionados,
   excluirTodos: async () => { if (!S.objetos.length) return; if (await confirmar('Deletar todos', '<p>Tirar todos os objetos da mesa? (dá para desfazer com Ctrl+Z)</p>', 'Deletar todos')) { guardar(); grupoObjetos.clear(); S.objetos = []; S.sel3d = null; mudouCena(); } },
   arranjar: () => arranjar(true),
   copiar: () => { const m = S.sel3d; if (!m) return aviso('Escolha um objeto para copiar.'); S.copiado = { obj: m.userData.obj, q: m.quaternion.clone(), s: m.scale.clone() }; aviso('Copiado. Ctrl+V cola.'); },
@@ -402,24 +462,29 @@ function posicionarNovo(m){
  m.position.x=MESA[0]+size.x+gap;m.updateMatrixWorld(true);aviso('Não encontrei espaço livre. A nova peça ficou fora da mesa; reposicione antes de fatiar.',true);return false;
 }
 function escalaReferencia(){
- const ref=selecionado();if(!ref)return aviso('Selecione a peça de referência primeiro.',true);
- const size=caixaMundo(ref).getSize(new THREE.Vector3());
- const c=janela('Redimensionar todos pela referência',`<p>Medida atual da peça selecionada em coordenadas da mesa: X ${fmt(size.x/10)} · Y ${fmt(size.y/10)} · Z ${fmt(size.z/10)} cm.</p><label>Eixo da medida <select id="refAxis"><option value="x">X (largura)</option><option value="y">Y (profundidade)</option><option value="z">Z (altura)</option></select></label><label> Medida real (cm) <input id="refCm" inputmode="decimal" placeholder="Ex.: 2,5"></label><p id="refPreview" class="nota"></p><button id="refApply" class="principal">Redimensionar todos</button><p class="nota">Preserva proporções, rotações, distâncias relativas e plano Z=0. Não rearranja as peças. Ctrl+Z desfaz.</p>`);
- const calc=()=>referenceFactor(size[c.querySelector('#refAxis').value],c.querySelector('#refCm').value);
- const preview=()=>{try{c.querySelector('#refPreview').textContent=`Fator: ${fmt(calc(),4)} × · ${todosMeshes().length} instância(s)`;}catch(e){c.querySelector('#refPreview').textContent=e.message;}};
- c.querySelector('#refAxis').onchange=preview;c.querySelector('#refCm').oninput=preview;
- c.querySelector('#refApply').onclick=()=>{try{if(!todosMeshes().includes(ref))throw Error('Referência removida.');const f=calc(),ms=todosMeshes(),a=caixaMundo(ref).getCenter(new THREE.Vector3());a.z=0;const tx=scaleAssembly(ms.map(m=>({p:m.position.toArray(),s:m.scale.toArray()})),a.toArray(),f);guardar();ms.forEach((m,i)=>{m.position.fromArray(tx[i].p);m.scale.fromArray(tx[i].s);m.updateMatrixWorld(true);});mudouCena();fecharJanela();aviso(ms.some(fora)?'Escala aplicada. Existem peças fora da mesa; revise as posições.':'Escala proporcional aplicada a todas as peças.');}catch(e){aviso(e.message,true);}};
+ const ref=selecionado(),picked=selecionados();if(!ref)return aviso('Selecione a peça de referência primeiro.',true);
+ const group=picked.length>1, bounds=()=>{const b=new THREE.Box3();for(const m of (group?picked:[ref]))b.union(caixaMundo(m));return b;},box=bounds();
+ const size=box.getSize(new THREE.Vector3());
+ const c=janela('Redimensionar pela medida real',`<p>Medida atual: X ${fmt(size.x)} × Y ${fmt(size.y)} × Z ${fmt(size.z)} mm (${fmt(size.x/10)} × ${fmt(size.y/10)} × ${fmt(size.z/10)} cm).</p><label>Eixo <select id="refAxis"><option value="x">X (largura)</option><option value="y">Y (profundidade)</option><option value="z" selected>Z (altura)</option></select></label><label>Medida real <input id="refCm" inputmode="decimal" placeholder="Ex.: 8,5"></label><label>Unidade <select id="refUnit"><option value="mm">mm</option><option value="cm">cm</option></select></label><label>Aplicar a <select id="refScope"><option value="one">${group?"Conjunto selecionado (proporcional)":"Somente peça selecionada"}</option><option value="all">Todas as peças (preserva montagem)</option></select></label><p id="refPreview" class="nota"></p><button id="refApply" class="principal">Redimensionar proporcionalmente</button><p class="nota">A medida informada preserva a proporção nos três eixos. Confira a outra medida antes de fatiar. Ctrl+Z desfaz.</p>`);
+ const calc=()=>{const n=parseDecimal(c.querySelector('#refCm').value);return measurementFactor(size[c.querySelector('#refAxis').value],n===null?null:n*(c.querySelector('#refUnit').value==='cm'?10:1));};
+ const preview=()=>{try{const f=calc();c.querySelector('#refPreview').textContent=`Resultado: X ${fmt(size.x*f,3)} × Y ${fmt(size.y*f,3)} × Z ${fmt(size.z*f,3)} mm (${fmt(size.x*f/10,3)} × ${fmt(size.y*f/10,3)} × ${fmt(size.z*f/10,3)} cm).`;}catch(e){c.querySelector('#refPreview').textContent=e.message;}};
+ for(const id of ['refAxis','refUnit','refScope'])c.querySelector('#'+id).onchange=preview;c.querySelector('#refCm').oninput=preview;
+ c.querySelector('#refApply').onclick=()=>{try{if(!todosMeshes().includes(ref))throw Error('Referência removida.');const f=calc(),all=c.querySelector('#refScope').value==='all',ms=all?todosMeshes():(group?picked:[ref]),a=box.getCenter(new THREE.Vector3());a.z=0;const tx=scaleAssembly(ms.map(m=>({p:m.position.toArray(),s:m.scale.toArray()})),a.toArray(),f);guardar();ms.forEach((m,i)=>{m.position.fromArray(tx[i].p);m.scale.fromArray(tx[i].s);m.updateMatrixWorld(true);});if(!all&&!group)assentar(ref);mudouCena();fecharJanela();aviso(ms.some(fora)?'Escala aplicada. Existem peças fora da mesa; revise as posições.':'Escala proporcional aplicada.');}catch(e){aviso(e.message,true);}};
 }
 function excluirPartes(){
  const ms=todosMeshes();if(!ms.length)return aviso('Nenhuma peça na mesa.');
- const c=janela('Selecionar partes para excluir','<p>Marque apenas as peças que não deseja imprimir. Para separar partes desconectadas de um STL, use primeiro Dividir em objetos.</p><div id="partsList"></div><button id="partsDelete" class="perigo">Excluir marcadas</button>');
- ms.forEach((m,i)=>{const l=document.createElement('label');l.className='chk';const inp=document.createElement('input');inp.type='checkbox';inp.value=i;l.append(inp,document.createTextNode(' '+m.userData.obj.nome+' · instância '+(m.userData.obj.inst.indexOf(m)+1)));c.querySelector('#partsList').append(l,document.createElement('br'));});
- c.querySelector('#partsDelete').onclick=()=>{const selected=[...c.querySelectorAll('input:checked')].map(x=>ms[+x.value]).filter(m=>todosMeshes().includes(m));if(!selected.length)return aviso('Marque as partes.');guardar();for(const m of selected){const o=m.userData.obj;o.inst=o.inst.filter(x=>x!==m);grupoObjetos.remove(m);}S.objetos=S.objetos.filter(o=>o.inst.length);if(selected.includes(S.sel3d))S.sel3d=null;mudouCena();fecharJanela();aviso(`${selected.length} parte(s) excluída(s).`);};
+ const c=janela('Selecionar e isolar peças','<p>Se o STL contém componentes desconectados, divida primeiro em objetos. Marque peças para remover da bancada ou mantenha somente uma. Arquivos originais não são alterados.</p><div id="partsList"></div><button id="partsDelete" class="perigo">Excluir marcadas</button>');
+ const rem=(selected)=>{const active=todosMeshes();selected=selected.filter(m=>active.includes(m));if(!selected.length)return aviso('Marque as partes.');guardar();for(const m of selected){const o=m.userData.obj;o.inst=o.inst.filter(x=>x!==m);grupoObjetos.remove(m);}S.objetos=S.objetos.filter(o=>o.inst.length);if(selected.includes(S.sel3d))S.sel3d=null;mudouCena();fecharJanela();if(todosMeshes().length===1)selecionar(todosMeshes()[0]);aviso(`${selected.length} parte(s) excluída(s) da bancada; Ctrl+Z desfaz.`);};
+ ms.forEach((m,i)=>{const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px;margin:5px 0;flex-wrap:wrap';const l=document.createElement('label');l.className='chk';const inp=document.createElement('input');inp.type='checkbox';inp.value=i;const d=caixaMundo(m).getSize(new THREE.Vector3());l.append(inp,document.createTextNode(' '+m.userData.obj.nome+' — X '+fmt(d.x,2)+' × Y '+fmt(d.y,2)+' × Z '+fmt(d.z,2)+' mm'));const keep=document.createElement('button');keep.type='button';keep.textContent='Manter só esta';keep.className='bt-pequeno';keep.onclick=()=>{if(window.confirm('Manter somente esta peça na bancada? É possível desfazer com Ctrl+Z.'))rem(todosMeshes().filter(x=>x!==m));};row.append(l,keep);c.querySelector('#partsList').append(row);});
+ c.querySelector('#partsDelete').onclick=()=>rem([...c.querySelectorAll('input:checked')].map(x=>ms[+x.value]));
 }
 tools.assembly=abrirMontagem;tools.cainAssembly=abrirCainMontagem;
 tools.connectParts=abrirConectoresEntre;
 tools.referenceScale=escalaReferencia;tools.deleteParts=excluirPartes;tools.universalTests=()=>abrirTestesUniversais();
-$('#btReferenceScale').onclick=escalaReferencia;$('#btDeleteParts').onclick=excluirPartes;
+$('#btReferenceScale').onclick=escalaReferencia;$('#btDeleteParts').onclick=excluirPartes;$('#selectionGroup').onclick=criarGrupoEdicao;$('#selectionUngroup').onclick=desagruparEdicao;$('#selectionAdd').onclick=()=>{additiveSelection=!additiveSelection;contextSelection();canvas.focus({preventScroll:true});};
+$('#selectionEdit').onclick=()=>{if(selecionados().length===1){if(S.gizmo!=='mover')escolherGizmo('mover');}else{if(S.gizmo)escolherGizmo(S.gizmo);aviso('Arraste qualquer peça selecionada para mover o conjunto.');}canvas.focus({preventScroll:true});};
+$('#selectionResize').onclick=escalaReferencia;$('#selectionDelete').onclick=excluirSelecionados;$('#selectionSlice').onclick=fatiar;
+$('#selectionArea').onclick=()=>{areaMode=!areaMode;$('#selectionArea').classList.toggle('ativo',areaMode);$('#selectionArea').setAttribute('aria-pressed',String(areaMode));};
 for(const b of $$('[data-tool]'))b.onclick=()=>{try{if(S.aba!=='preparar')trocarAba('preparar');tools[b.dataset.tool]();}catch(e){aviso(e.message,true);}};
 for(const b of $$('[data-view]'))b.onclick=()=>{try{const v=views[b.dataset.view]();if(typeof v==='boolean')b.classList.toggle('ativo',v);}catch(e){aviso(e.message,true);}};
 
@@ -427,45 +492,67 @@ for(const b of $$('[data-view]'))b.onclick=()=>{try{const v=views[b.dataset.view
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 function apontar(e) { const r = canvas.getBoundingClientRect(); mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(mouse, camera); }
 function noPlano(plano) { const p = new THREE.Vector3(); return ray.ray.intersectPlane(plano, p) ? p : null; }
-let arraste = null;
+let arraste = null, areaMode=false;
+const boxEl=$('#mesaSelectionRect');
+function boxRect(a,b){return {left:Math.min(a.x,b.x),top:Math.min(a.y,b.y),right:Math.max(a.x,b.x),bottom:Math.max(a.y,b.y)};}
+function projectedBounds(m){
+ const b=caixaMundo(m),r=canvas.getBoundingClientRect();let l=Infinity,t=Infinity,rr=-Infinity,bb=-Infinity;
+ for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z]){
+  const p=new THREE.Vector3(x,y,z).project(camera);if(p.z>=-1&&p.z<=1){const X=r.left+(p.x+1)*r.width/2,Y=r.top+(1-p.y)*r.height/2;l=Math.min(l,X);t=Math.min(t,Y);rr=Math.max(rr,X);bb=Math.max(bb,Y);}
+ }
+ return Number.isFinite(l)?{left:l,top:t,right:rr,bottom:bb}:null;
+}
+function inRect(b,r,crossing){return !!b&&(crossing?b.right>=r.left&&b.left<=r.right&&b.bottom>=r.top&&b.top<=r.bottom:b.left>=r.left&&b.right<=r.right&&b.top>=r.top&&b.bottom<=r.bottom);}
+function drawSelectionRect(a,b){const r=boxRect(a,b);Object.assign(boxEl.style,{left:r.left+'px',top:r.top+'px',width:(r.right-r.left)+'px',height:(r.bottom-r.top)+'px'});boxEl.hidden=false;}
 canvas.addEventListener('pointerdown', e => {
-  if (S.aba !== 'preparar' || e.button !== 0 || arraste) return;
-  apontar(e);
-  // 1) alça da ferramenta (mover/escala/rotacionar)
-  const alca = ray.intersectObjects(grupoGizmo.children, true).find(h => h.object.userData.alca);
-  if (alca && S.sel3d) { iniciarAlca(alca.object.userData.alca, e); return; }
-  const hit = ray.intersectObjects(todosMeshes(), false)[0];
-  if (S.gizmo === 'face') { if (hit) colocarNaFace(hit); return; }
-  if (S.gizmo === 'medir') { cliqueMedir(hit); return; }
-  if (!hit) { if (!e.shiftKey) selecionar(null); return; }
-  selecionar(hit.object);
-  // 2) arrastar a peça no plano da mesa (como no PrusaSlicer)
-  const plano = new THREE.Plane(new THREE.Vector3(0, 0, 1), -hit.point.z);
-  arraste = { tipo: 'peca', m: hit.object, plano, ini: hit.point.clone(), pos0: hit.object.position.clone(), guardado: false, pointerId:e.pointerId };
-  controles.enabled = false; canvas.setPointerCapture(e.pointerId);
-});
-canvas.addEventListener('pointermove', e => {
-  if(arraste && arraste.pointerId!==e.pointerId)return;
-  apontar(e);
-  if (!arraste) { if (S.gizmo === 'face' || S.gizmo === 'medir') passarMouse(); return; }
-  if (arraste.tipo === 'peca') {
-    const p = noPlano(arraste.plano); if (!p) return;
-    if (!arraste.guardado) {if(p.distanceToSquared(arraste.ini)<1e-10)return;guardar(); arraste.guardado = true; }
-    arraste.m.position.set(arraste.pos0.x + p.x - arraste.ini.x, arraste.pos0.y + p.y - arraste.ini.y, arraste.pos0.z);
-    arraste.m.material.color.set(fora(arraste.m) ? COR.fora : COR.sel);
-    posicionarGizmo(); desenharManip(); pedir();
-  } else moverAlca(e);
+ if(S.aba!=='preparar'||e.button!==0||arraste)return;
+ canvas.focus({preventScroll:true});apontar(e);
+ const hit=ray.intersectObjects(todosMeshes(),false)[0];
+ if(S.gizmo==='face'){if(hit)colocarNaFace(hit);return;}
+ if(S.gizmo==='medir'){cliqueMedir(hit);return;}
+ const alca=ray.intersectObjects(grupoGizmo.children,true).find(h=>h.object.userData.alca);
+ if(alca&&S.sel3d&&!areaMode&&!e.ctrlKey&&!e.shiftKey&&!e.metaKey&&!additiveSelection){iniciarAlca(alca.object.userData.alca,e);return;}
+ const add=e.shiftKey||e.ctrlKey||e.metaKey||additiveSelection;
+ if(!hit||areaMode){
+  e.preventDefault();e.stopImmediatePropagation();controles.enabled=false;
+  const ini={x:e.clientX,y:e.clientY};arraste={tipo:'retangulo',ini,atual:ini,add,initial:selecionados(),pointerId:e.pointerId};
+  canvas.setPointerCapture(e.pointerId);drawSelectionRect(ini,ini);return;
+ }
+ e.preventDefault();e.stopImmediatePropagation();
+ if(add){toggleSelection(hit.object);return;}
+ if(!selecionados().includes(hit.object))selecionar(hit.object);
+ else setSelection(selecionados(),hit.object);
+ const plano=new THREE.Plane(new THREE.Vector3(0,0,1),-hit.point.z);
+ arraste={tipo:'peca',m:hit.object,plano,ini:hit.point.clone(),pos0:hit.object.position.clone(),members:selecionados().map(m=>({m,pos0:m.position.clone()})),guardado:false,pointerId:e.pointerId};
+ controles.enabled=false;canvas.setPointerCapture(e.pointerId);
+},true);
+canvas.addEventListener('pointermove',e=>{
+ if(arraste&&arraste.pointerId!==e.pointerId)return;
+ if(arraste?.tipo==='retangulo'){arraste.atual={x:e.clientX,y:e.clientY};drawSelectionRect(arraste.ini,arraste.atual);return;}
+ apontar(e);if(!arraste){if(S.gizmo==='face'||S.gizmo==='medir')passarMouse();return;}
+ if(arraste.tipo==='peca'){
+  const p=noPlano(arraste.plano);if(!p)return;
+  if(!arraste.guardado){if(p.distanceToSquared(arraste.ini)<1e-10)return;guardar();arraste.guardado=true;}
+  const dx=p.x-arraste.ini.x,dy=p.y-arraste.ini.y;
+  for(const {m,pos0} of arraste.members){m.position.set(pos0.x+dx,pos0.y+dy,pos0.z);m.updateMatrixWorld(true);}
+  paintSelection();posicionarGizmo();desenharManip();pedir();
+ }else moverAlca(e);
 });
 function encerrarArraste(e){
-  if(!arraste||arraste.pointerId!==e.pointerId)return;
-  const mexeu=arraste.guardado;
-  arraste=null;alcaAtiva=null;controles.enabled=true;
-  try{if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);}catch(_){}
-  // Mantém a transformação válida que o usuário viu; não assenta outras peças.
-  if(mexeu)mudouCena();else pedir();
+ if(!arraste||arraste.pointerId!==e.pointerId)return;
+ const a=arraste;arraste=null;alcaAtiva=null;controles.enabled=true;boxEl.hidden=true;
+ try{if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);}catch(_){}
+ if(a.tipo==='retangulo'){
+  if(e.type==='pointerup'){
+   const end={x:e.clientX,y:e.clientY},r=boxRect(a.ini,end),drag=Math.hypot(end.x-a.ini.x,end.y-a.ini.y)>4;
+   if(drag){const hits=todosMeshes().filter(m=>inRect(projectedBounds(m),r,end.x<a.ini.x));setSelection(a.add?[...a.initial,...hits]:hits);}
+   else if(!a.add){const rayHit=areaMode?(apontar(e),ray.intersectObjects(todosMeshes(),false)[0]):null;selecionar(rayHit?.object||null);}
+  }
+  return;
+ }
+ if(a.guardado)mudouCena();else pedir();
 }
 for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,encerrarArraste);
-
 // ---------------------------------------------------------------- ferramentas da esquerda (gizmos)
 const PAINEIS = {
   mover: () => `<h5>Mover</h5><p>Arraste as setas (X vermelho, Y verde, Z azul) ou a própria peça. Para um número exato use “Manipulação de objetos” à direita.</p>`,
@@ -482,7 +569,7 @@ const PAINEIS = {
   },
   medir: () => `<h5>Medir e a régua</h5><p>Clique em dois pontos (na peça ou na mesa). A régua mostra a distância e quanto anda em X, Y e Z.</p><div id="gzMedida"><p>Primeiro ponto: clique.</p></div>
       <p>Tem a peça de verdade na mão? Meça com a régua de verdade o mesmo trecho e escreva aqui: a peça fica exatamente desse tamanho.</p>
-      <div class="linha">Medida real <input type="number" id="gzReal" step="0.01" placeholder="mm"> mm <button class="bt-pequeno" id="gzAplicaReal">Deixar deste tamanho</button></div>`,
+      <div class="linha">Medida real <input type="number" id="gzReal" step="0.01" placeholder="Medida"> <select id="gzUnit"><option value="mm">mm</option><option value="cm">cm</option></select> <button class="bt-pequeno" id="gzAplicaReal">Deixar deste tamanho</button></div>`,
 };
 function escolherGizmo(g) {
   if (S.aba !== 'preparar') trocarAba('preparar');
@@ -1018,7 +1105,7 @@ function cliqueMedir(hit) {
   pedir();
 }
 function aplicarMedidaReal() {
-  const real=parseDecimal($('#gzReal').value),m=medida.obj;
+  const parsed=parseDecimal($('#gzReal').value),real=parsed===null?null:parsed*($('#gzUnit')?.value==='cm'?10:1),m=medida.obj;
   if(medida.pts.length<2||!m||medida.secondObj!==m||!todosMeshes().includes(m))return aviso('Meça dois pontos distintos na mesma peça da bancada.',true);
   let f;try{f=measurementFactor(medida.dist,real);}catch(e){return aviso(e.message,true);}
   if(!m.scale.toArray().every(x=>Number.isFinite(x*f)&&Math.abs(x*f)>1e-8))return aviso('Escala inválida; peça preservada.',true);
@@ -1032,10 +1119,11 @@ function aplicarMedidaReal() {
 
 // ================================================================= teclado (atalhos do PrusaSlicer)
 document.addEventListener('keydown', e => {
-  if (!$('#modal').hidden) { if (e.key === 'Escape') fecharJanela(); return; }
+  if (!$('#modal').hidden || document.querySelector('dialog[open]')) { if (e.key === 'Escape' && !$('#modal').hidden) fecharJanela(); return; }
   const t = e.target.tagName;
   if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') return;
   const k = e.key.toLowerCase();
+  if(k==='enter'&&S.aba==='preparar'&&selecionados().length&&t!=='BUTTON'){additiveSelection=!additiveSelection;contextSelection();e.preventDefault();return;}
   if (S.aba === 'visualizar') {
     if (k === 'arrowup' || k === 'arrowdown') { const r = $('#camAlta'); r.value = +r.value + (k === 'arrowup' ? 1 : -1); r.dispatchEvent(new Event('input')); e.preventDefault(); return; }
     if (k === 'arrowleft' || k === 'arrowright') { const r = $('#movFim'); r.value = +r.value + (k === 'arrowright' ? 1 : -1); r.dispatchEvent(new Event('input')); e.preventDefault(); return; }
@@ -1049,7 +1137,7 @@ document.addEventListener('keydown', e => {
   else if (e.ctrlKey && k === 'r') { fatiar(); e.preventDefault(); }
   else if (e.ctrlKey && k === 'g') { exportar(); e.preventDefault(); }
   else if (e.ctrlKey && k === 'delete') ACOES.excluirTodos();
-  else if (k === 'delete') ACOES.excluir();
+  else if (k === 'delete') { ACOES.excluir(); e.preventDefault(); }
   else if (e.ctrlKey) return;
   else if (k === 'a') ACOES.arranjar();
   else if (k === '+') ACOES.instMais();
@@ -1068,7 +1156,7 @@ function trocarAba(aba) {
   $('#telaMesa').hidden = ehCfg; $('#telaCfg').hidden = !ehCfg;
   if (ehCfg) { desenharCfg(); return; }
   const prev = aba === 'visualizar';
-  $('#barraTopo').hidden = $('#barraGizmos').hidden = prev;
+  $('#barraTopo').hidden = $('#barraGizmos').hidden = $('#selectionToolbar').hidden = prev;
   $('#painelGizmo').hidden = prev || !S.gizmo;
   grupoGizmo.visible = grupoMedida.visible = !prev;
   $('#legenda').hidden = $('#reguaCamadas').hidden = $('#reguaMov').hidden = !(prev && S.vistaObj);
