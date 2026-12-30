@@ -232,7 +232,7 @@ function contextSelection(){
  if(bar)bar.hidden=n===0;
  const add=$('#selectionAdd');if(add){add.hidden=n===0;add.setAttribute('aria-pressed',String(additiveSelection));add.classList.toggle('ativo',additiveSelection);}
  const one=n===1, validAny=n>0;
- for(const el of $$('[data-mesa-context]')){const rule=el.dataset.mesaContext,on=rule==='one'?one:rule==='many'?unit>=2:rule==='split'?grouped||split:validAny;el.classList.toggle('mesa-context-ready',on);el.classList.toggle('mesa-context-muted',!on);el.setAttribute('aria-disabled',String(!on));if(el.tagName==='BUTTON')el.disabled=!on;}
+ for(const el of $$('[data-mesa-context]')){const rule=el.dataset.mesaContext,on=rule==='one'?one:rule==='many'?unit>=2:rule==='split'?split:validAny;el.classList.toggle('mesa-context-ready',on);el.classList.toggle('mesa-context-muted',!on);el.setAttribute('aria-disabled',String(!on));if(el.tagName==='BUTTON')el.disabled=!on;}
  const f=$('#selectionSlice');if(f)f.disabled=!validAny||todosMeshes().some(fora);
 }
 function paintSelection(){
@@ -240,7 +240,7 @@ function paintSelection(){
  if(!set.size)additiveSelection=false;contextSelection();
 }
 function setSelection(meshes,primary=null){
- const ms=expandedSelection(meshes);S.selSet=new Set(ms);S.sel3d=ms.includes(primary)?primary:(ms.at(-1)||null);paintSelection();desenharLista();desenharManip();desenharInfo();posicionarGizmo();pedir();
+ const ms=expandedSelection(meshes);S.selSet=new Set(ms);S.sel3d=ms.includes(primary)?primary:(ms.at(-1)||null);if(ms.length>1&&S.gizmo)escolherGizmo(S.gizmo);paintSelection();desenharLista();desenharManip();desenharInfo();posicionarGizmo();pedir();
 }
 function selecionar(m){setSelection(m?[m]:[],m);}
 function toggleSelection(m){
@@ -296,8 +296,11 @@ function removerObjeto(o) {
 // ---------------------------------------------------------------- manipulação de objetos
 const grausDe = r => (r * 180) / Math.PI;
 function desenharManip(force = false) {
-  const m = S.sel3d;
+  const m = S.sel3d, group=selecionados().length>1;
   $('#blocoManip').hidden = !m || S.aba === 'visualizar';
+  for(const inp of $$('#blocoManip input[data-m],#escalaUniforme'))inp.disabled=group;
+  $('#btDeitar').disabled=group;
+  $('#grupoManipNota').hidden=!group;
   if (!m) return;
   const b = caixaMundo(m), tam = new THREE.Vector3(); b.getSize(tam);
   const g = m.userData.obj.geo; g.computeBoundingBox();
@@ -309,7 +312,7 @@ function desenharManip(force = false) {
 for (const inp of $$('#blocoManip input[data-m]')) {
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); });
   inp.addEventListener('change', () => {
-    const m = S.sel3d; if (!m) return;
+    const m = S.sel3d; if (!m||selecionados().length>1) return;
     const val = parseDecimal(inp.value), k = inp.dataset.m, eixo = k[1], uni = $('#escalaUniforme').checked;
     if (val === null || Math.abs(val)>1e6) { aviso('Informe um número válido dentro da faixa de edição (vírgula ou ponto decimal).',true);return desenharManip(true); }
     let scaleNext=null;
