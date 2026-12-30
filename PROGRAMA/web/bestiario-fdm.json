@@ -1,0 +1,2303 @@
+{
+  "schema": "mesa3d.bestiario.fdm.v1",
+  "versao": "2026.12.30-r1",
+  "escopo": "Diagnóstico consultivo FDM/FFF. Hipóteses, não diagnóstico definitivo. Nenhum comando de hardware.",
+  "cases": [
+    {
+      "id": "z-alto",
+      "categoria": "Primeira camada",
+      "nivel": "atenção",
+      "titulo": "Bico alto, linha arredondada e solta",
+      "aliases": [
+        "bico alto",
+        "filamento enrola",
+        "linha redonda",
+        "raspa nada",
+        "fio volta",
+        "z alto",
+        "espaguete inicial",
+        "filamento enrolando no bico",
+        "nao encosta",
+        "filamento suspenso"
+      ],
+      "causas": [
+        "Distância inicial acima da necessária",
+        "Superfície contaminada",
+        "Filamento não extrudido de modo contínuo"
+      ],
+      "checagens": [
+        "Observe primeira linha: arredondada e separada ou achatada?",
+        "A extrusão no ar é contínua?",
+        "A mesa está apropriada, limpa e nivelada?"
+      ],
+      "correcoes": [
+        "Com bico e superfície íntegros, recalibre o Z por procedimento da máquina e pequenas etapas",
+        "Teste área pequena supervisionada em superfície compatível",
+        "Não baixar até contato físico, nem aumentar fluxo para mascarar distância"
+      ],
+      "fontes": [
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/first_layer_squish.html",
+        "https://help.prusa3d.com/article/first-layer-issues_1804",
+        "https://help.prusa3d.com/article/extruder-blob_2005"
+      ]
+    },
+    {
+      "id": "z-baixo",
+      "categoria": "Primeira camada",
+      "nivel": "crítico",
+      "titulo": "Bico raspa, aperta ou arranca a superfície",
+      "aliases": [
+        "raspou",
+        "raspa a mesa",
+        "arrancou tapete",
+        "afundou",
+        "z baixo",
+        "força na mesa",
+        "furou papel",
+        "bico invade",
+        "bateu na mesa",
+        "raspando",
+        "raspando a mesa",
+        "papel translucido",
+        "bico pressionando",
+        "arrancou superfície"
+      ],
+      "causas": [
+        "Z abaixo da folga correta",
+        "Medição ou fim de curso incorreto",
+        "Superfície solta ou danificada"
+      ],
+      "checagens": [
+        "Há riscos, sulcos ou raspagem?",
+        "Qual a superfície instalada e houve troca recente?",
+        "O homing foi confiável?"
+      ],
+      "correcoes": [
+        "Pare a impressão e desligue aquecedores se houver risco",
+        "Não repita descida nem use papel/fita comum como superfície",
+        "Inspecione nivelamento, sensor e superfície fria",
+        "Recalibre pela rotina suportada antes de testar"
+      ],
+      "fontes": [
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/first_layer_squish.html",
+        "https://help.prusa3d.com/article/first-layer-issues_1804",
+        "https://marlinfw.org/docs/features/homing.html"
+      ]
+    },
+    {
+      "id": "z-instavel",
+      "categoria": "Primeira camada",
+      "nivel": "atenção",
+      "titulo": "Primeira camada varia de um lado para outro",
+      "aliases": [
+        "nivelamento",
+        "diferença cantos",
+        "z varia",
+        "malha mesa",
+        "mesa torta",
+        "altura irregular"
+      ],
+      "causas": [
+        "Mesa fora de plano",
+        "Malha de compensação ausente ou incorreta",
+        "Deriva térmica ou folga mecânica"
+      ],
+      "checagens": [
+        "O defeito acompanha posição XY ou muda entre sessões?",
+        "A superfície assenta sem partículas?",
+        "Malha ativa após homing?"
+      ],
+      "correcoes": [
+        "Verifique a montagem e a planicidade com segurança",
+        "Calibre na condição térmica prevista",
+        "Teste quadrados em áreas íntegras e compare"
+      ],
+      "fontes": [
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/troubleshooting/first_layer_squish_consistency_issues/z_offset_inconsistency.html",
+        "https://help.prusa3d.com/article/first-layer-issues_1804",
+        "https://marlinfw.org/docs/gcode/G028.html"
+      ]
+    },
+    {
+      "id": "adesao",
+      "categoria": "Superfície",
+      "nivel": "atenção",
+      "titulo": "Primeira camada não adere, peça descola",
+      "aliases": [
+        "nao gruda",
+        "descola",
+        "sem aderencia",
+        "soltou mesa",
+        "nao fixa",
+        "gruda no bico",
+        "desprende"
+      ],
+      "causas": [
+        "Contaminação",
+        "Folga Z inadequada",
+        "Superfície/material incompatíveis",
+        "Resfriamento ou velocidade inicial"
+      ],
+      "checagens": [
+        "A primeira linha é uniforme?",
+        "A gota aparece imediatamente ou a peça soltou depois?",
+        "Qual material, superfície e limpeza?"
+      ],
+      "correcoes": [
+        "Use superfície compatível íntegra e limpeza indicada",
+        "Ajuste primeiro a distância calibrada",
+        "Teste velocidade inicial menor ou temperatura dentro do perfil, um de cada vez"
+      ],
+      "fontes": [
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/first_layer_squish.html",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/troubleshooting/build_surface_adhesion.html",
+        "https://help.prusa3d.com/article/first-layer-issues_1804",
+        "https://3dprinting.stackexchange.com/questions/24486/first-layer-adhesion-and-curling-issues-flsun-super-racer-esun-pla-1-75-mm/24520"
+      ]
+    },
+    {
+      "id": "adesao-excessiva",
+      "categoria": "Superfície",
+      "nivel": "crítico",
+      "titulo": "Peça colada demais, revestimento ou vidro arrancado",
+      "aliases": [
+        "grudou demais",
+        "arrancou chapa",
+        "arrancou pedaco",
+        "vidro lascou",
+        "tapete rasgado",
+        "nao solta",
+        "colado demais"
+      ],
+      "causas": [
+        "Material aderente à superfície inadequada",
+        "Primeira camada esmagada",
+        "Camada de separação ausente",
+        "Superfície danificada"
+      ],
+      "checagens": [
+        "A peça está fria?",
+        "O material é PETG, TPU ou PC?",
+        "Há lascas ou fissuras?"
+      ],
+      "correcoes": [
+        "Não forçar a retirada",
+        "Deixe esfriar e siga método de remoção adequado",
+        "Substitua superfície danificada e recalibre",
+        "Use separador aprovado quando exigido para a combinação"
+      ],
+      "fontes": [
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/troubleshooting/build_surface_adhesion.html",
+        "https://help.prusa3d.com/article/first-layer-issues_1804",
+        "https://help.prusa3d.com/article/petg_2059",
+        "https://help.prusa3d.com/article/polycarbonate-pc_165812"
+      ]
+    },
+    {
+      "id": "superficie",
+      "categoria": "Superfície",
+      "nivel": "atenção",
+      "titulo": "Escolher superfície sem tapete ou com vidro",
+      "aliases": [
+        "sem tapete",
+        "vidro",
+        "fita kapton",
+        "fita crepe",
+        "fita isolante",
+        "papel",
+        "pei",
+        "chapa"
+      ],
+      "causas": [
+        "Superfície imprópria ou falta de separação",
+        "Diferenças de espessura",
+        "Temperatura e material incompatíveis"
+      ],
+      "checagens": [
+        "O vidro é próprio para impressão, íntegro e fixado?",
+        "Qual material exato e superfície?",
+        "Há resíduos de adesivo?"
+      ],
+      "correcoes": [
+        "Prefira superfície destinada a impressão e combinação validada",
+        "Papel só como calibrador removido antes de imprimir",
+        "Não improvise fita plástica comum, papel solto ou adesivo combustível",
+        "Recalibre Z após trocar superfície"
+      ],
+      "fontes": [
+        "https://help.prusa3d.com/filament-material-guide",
+        "https://help.prusa3d.com/article/first-layer-issues_1804",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/troubleshooting/build_surface_adhesion.html",
+        "https://help.prusa3d.com/article/pla_2062"
+      ]
+    },
+    {
+      "id": "purga",
+      "categoria": "Extrusão",
+      "nivel": "atenção",
+      "titulo": "Purga sai em bola ou volta para o bico",
+      "aliases": [
+        "purga",
+        "cuspe inicial",
+        "cuspindo",
+        "bola antes de imprimir",
+        "filamento volta",
+        "limpar bico",
+        "escorre antes"
+      ],
+      "causas": [
+        "Resíduo no bico",
+        "Oozing durante espera quente",
+        "Bico obstruído ou folga inicial"
+      ],
+      "checagens": [
+        "O material sai reto no ar ou curva na ponta?",
+        "A bola aparece antes ou depois de tocar a primeira linha?",
+        "Há marca de raspagem?"
+      ],
+      "correcoes": [
+        "Não deixar material acumular no bico",
+        "Antes de novo teste, inspecione bico frio e calibre folga",
+        "Use estratégia de purga prevista pelo perfil e fora da peça somente na zona segura",
+        "Não extruder contra a mesa"
+      ],
+      "fontes": [
+        "https://help.prusa3d.com/article/extruder-blob_2005",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/troubleshooting/extruder_skipping.html",
+        "https://help.prusa3d.com/article/first-layer-issues_1804"
+      ]
+    },
+    {
+      "id": "blob",
+      "categoria": "Extrusão",
+      "nivel": "crítico",
+      "titulo": "Grande massa de plástico acumulada no cabeçote",
+      "aliases": [
+        "massa grudada",
+        "bola no cabecote",
+        "blob",
+        "embolou",
+        "plástico enrolado cabeça",
+        "macarrao no bico"
+      ],
+      "causas": [
+        "Peça descolou e material aderiu ao bico",
+        "Vazamento do hotend",
+        "Extrusão irregular"
+      ],
+      "checagens": [
+        "A massa está ao redor da ponta ou sobre bloco aquecedor e fios?",
+        "A peça desapareceu da mesa?"
+      ],
+      "correcoes": [
+        "Pare a impressão",
+        "Não puxe plástico perto de fios e aquecedor, nem use espátula metálica perto de circuitos",
+        "Se massa envolve fiação, encaminhe manutenção",
+        "Restabeleça superfície, Z e alimentação antes de reimprimir"
+      ],
+      "fontes": [
+        "https://help.prusa3d.com/article/extruder-blob_2005",
+        "https://help.prusa3d.com/article/clogged-nozzle-hotend-mk3-5-s-mk3s-mk2-5s_2008",
+        "https://marlinfw.org/docs/settings/safety.html"
+      ]
+    },
+    {
+      "id": "fluxo-baixo",
+      "categoria": "Extrusão",
+      "nivel": "atenção",
+      "titulo": "Material falta, linhas finas ou espaços",
+      "aliases": [
+        "subextrusao",
+        "fluxo baixo",
+        "falta material",
+        "material pouco",
+        "linhas finas",
+        "buracos paredes",
+        "120% nao resolveu"
+      ],
+      "causas": [
+        "Diâmetro/perfil incorreto",
+        "Obstrução parcial",
+        "Alimentação resistiva",
+        "Vazão acima da capacidade"
+      ],
+      "checagens": [
+        "O problema aparece só na camada inicial ou em todas?",
+        "Há estalos ou pó nas engrenagens?",
+        "O teste lento a mesma temperatura ficou uniforme?"
+      ],
+      "correcoes": [
+        "Volte ao multiplicador de referência do material",
+        "Verifique caminho, bico e folga Z primeiro",
+        "Reduza velocidade/vazão para diagnóstico antes de calibrar multiplicador",
+        "Teste apenas uma variável"
+      ],
+      "fontes": [
+        "https://help.prusa3d.com/article/under-extrusion_2007",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/extrusion_multiplier.html",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/troubleshooting/extruder_skipping.html"
+      ]
+    },
+    {
+      "id": "fluxo-excesso",
+      "categoria": "Extrusão",
+      "nivel": "atenção",
+      "titulo": "Excesso de material, ridges ou rebarbas",
+      "aliases": [
+        "sobreextrusao",
+        "fluxo alto",
+        "sobra material",
+        "rebarba",
+        "material vaza pros lados",
+        "superficie arada",
+        "120%"
+      ],
+      "causas": [
+        "Multiplicador elevado",
+        "Folga Z baixa",
+        "Diâmetro ou passos do extrusor incorretos"
+      ],
+      "checagens": [
+        "O excesso também ocorre em superfícies superiores?",
+        "A primeira camada está esmagada?",
+        "O perfil tem multiplicadores no slicer e no firmware?"
+      ],
+      "correcoes": [
+        "Não use aumento global para compensar aderência",
+        "Corrija Z se só primeira camada",
+        "Calibre alimentação e multiplicador no perfil adequado"
+      ],
+      "fontes": [
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/extrusion_multiplier.html",
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/over-extrusion/",
+        "https://marlinfw.org/docs/gcode/M221.html"
+      ]
+    },
+    {
+      "id": "vazao",
+      "categoria": "Extrusão",
+      "nivel": "atenção",
+      "titulo": "Vazão volumétrica insuficiente em alta velocidade",
+      "aliases": [
+        "vazao volumetrica",
+        "mm3/s",
+        "fluxo volumetrico",
+        "velocidade extrusao",
+        "motor empurra pouco",
+        "acelerar filamento",
+        "infill rapido"
+      ],
+      "causas": [
+        "Demanda volumétrica acima do hotend",
+        "Temperatura inadequada",
+        "Perfil de bico incorreto"
+      ],
+      "checagens": [
+        "Verifique demanda largura x altura x velocidade em mm³/s",
+        "Compare falha lenta e rápida",
+        "O multiplicador é porcentagem, não velocidade independente?"
+      ],
+      "correcoes": [
+        "Reduza demanda de extrusão por velocidade, largura ou altura",
+        "Teste capacidade do conjunto com perfil suportado",
+        "Não use 120% como solução universal"
+      ],
+      "fontes": [
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/troubleshooting/extruder_skipping.html",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/extrusion_multiplier.html",
+        "https://marlinfw.org/docs/gcode/M221.html",
+        "https://marlinfw.org/docs/gcode/M200.html",
+        "https://github.com/OrcaSlicer/OrcaSlicer/wiki/material_volumetric_speed_limitation"
+      ]
+    },
+    {
+      "id": "extrusor-estala",
+      "categoria": "Alimentação",
+      "nivel": "atenção",
+      "titulo": "Motor do extrusor estala ou patina",
+      "aliases": [
+        "estala",
+        "clique extrusor",
+        "motor pulando",
+        "patina",
+        "rangido",
+        "filamento com po"
+      ],
+      "causas": [
+        "Obstrução",
+        "Tensão inadequada",
+        "Filamento preso ou vazão excessiva",
+        "Z muito baixo na primeira camada"
+      ],
+      "checagens": [
+        "Estala apenas na primeira camada ou também no ar?",
+        "Bobina gira livre?",
+        "Há marcas dentadas profundas?"
+      ],
+      "correcoes": [
+        "Pare se não houver fluxo",
+        "Inspecione caminho frio e bobina",
+        "Não aumentar força nem temperatura às cegas",
+        "Use procedimento de limpeza do hotend específico"
+      ],
+      "fontes": [
+        "https://help.prusa3d.com/article/extruder-noises_2013",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/troubleshooting/extruder_skipping.html"
+      ]
+    },
+    {
+      "id": "entupimento",
+      "categoria": "Hotend",
+      "nivel": "atenção",
+      "titulo": "Bico parcialmente ou totalmente entupido",
+      "aliases": [
+        "entupido",
+        "obstrucao",
+        "nozzle clog",
+        "nada sai",
+        "filamento nao sai",
+        "extrusao nenhuma"
+      ],
+      "causas": [
+        "Partículas",
+        "Material anterior",
+        "Heat creep",
+        "PTFE deformado",
+        "Folga demasiado baixa"
+      ],
+      "checagens": [
+        "A falha ocorre em todas as posições?",
+        "Extrusão diminuiu gradualmente?",
+        "Qual material e hotend?"
+      ],
+      "correcoes": [
+        "Interrompa se não extruda",
+        "Siga limpeza prescrita para hardware e material",
+        "Não introduza objetos improvisados nem force",
+        "Se persistir encaminhe técnico"
+      ],
+      "fontes": [
+        "https://help.prusa3d.com/article/clogged-nozzle-hotend-mk3-5-s-mk3s-mk2-5s_2008",
+        "https://help.prusa3d.com/article/under-extrusion_2007"
+      ]
+    },
+    {
+      "id": "heat-creep",
+      "categoria": "Hotend",
+      "nivel": "atenção",
+      "titulo": "Extrusão para depois de minutos, PLA em ambiente quente",
+      "aliases": [
+        "heat creep",
+        "para depois",
+        "comeca e para de extrudar",
+        "pla cabine fechada",
+        "entupiu apos minutos"
+      ],
+      "causas": [
+        "Calor sobe ao dissipador",
+        "Ventoinha do hotend insuficiente",
+        "Ambiente muito quente",
+        "Vazão baixa prolongada"
+      ],
+      "checagens": [
+        "Distinguir ventoinha do dissipador e resfriamento da peça",
+        "Falha só após aquecimento?",
+        "A temperatura ambiente mudou?"
+      ],
+      "correcoes": [
+        "Pare e aguarde esfriar",
+        "Verifique ventilação conforme máquina",
+        "Restabeleça perfil de material e caminho de filamento",
+        "Não eleve temperatura para resolver heat creep"
+      ],
+      "fontes": [
+        "https://help.prusa3d.com/article/extrusion-stopped-mid-print-heat-creep_1948",
+        "https://help.prusa3d.com/article/clogged-nozzle-hotend-mk3-5-s-mk3s-mk2-5s_2008"
+      ]
+    },
+    {
+      "id": "vazamento-hotend",
+      "categoria": "Hotend",
+      "nivel": "crítico",
+      "titulo": "Plástico escapa pela rosca do bico/bloco",
+      "aliases": [
+        "vazamento hotend",
+        "plastico por cima do bico",
+        "vaza rosca",
+        "plastico no bloco",
+        "aquecedor coberto"
+      ],
+      "causas": [
+        "Vedação mecânica inadequada",
+        "Bico/heatbreak incompatível",
+        "Montagem frouxa"
+      ],
+      "checagens": [
+        "A massa vem da região superior do bloco?",
+        "Fios do sensor ou aquecedor foram envolvidos?"
+      ],
+      "correcoes": [
+        "Pare",
+        "Não mexa em bloco quente nem fios energizados",
+        "Encaminhe a manutenção da vedação conforme fabricante",
+        "Não reaqueça sem avaliação"
+      ],
+      "fontes": [
+        "https://help.prusa3d.com/article/extruder-blob_2005",
+        "https://help.prusa3d.com/article/clogged-nozzle-hotend-mk3-5-s-mk3s-mk2-5s_2008"
+      ]
+    },
+    {
+      "id": "bobina",
+      "categoria": "Alimentação",
+      "nivel": "atenção",
+      "titulo": "Bobina enrosca ou filamento preso no caminho",
+      "aliases": [
+        "bobina travada",
+        "carretel enroscado",
+        "filamento preso",
+        "emaranhado"
+      ],
+      "causas": [
+        "Nó na bobina",
+        "Tubulação ou guia com atrito",
+        "Suporte de bobina inadequado"
+      ],
+      "checagens": [
+        "A bobina roda sem resistência?",
+        "O fio está cruzado ou tem dobra?",
+        "As engrenagens limpas?"
+      ],
+      "correcoes": [
+        "Pare e resolva a alimentação com sistema frio/seguro",
+        "Mantenha caminho livre e sem curvas severas",
+        "Reteste impressão curta"
+      ],
+      "fontes": [
+        "https://help.prusa3d.com/article/extruder-noises_2013",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/troubleshooting/extruder_skipping.html"
+      ]
+    },
+    {
+      "id": "umidade",
+      "categoria": "Filamento",
+      "nivel": "atenção",
+      "titulo": "Estalos, bolhas e superfície áspera por umidade",
+      "aliases": [
+        "filamento umido",
+        "estalos material",
+        "pipoca",
+        "bolhas",
+        "espuma",
+        "chiado",
+        "nylon molhado"
+      ],
+      "causas": [
+        "Filamento absorveu umidade",
+        "Temperatura incompatível",
+        "Degradação material"
+      ],
+      "checagens": [
+        "Bolhas saem do filamento e não do motor?",
+        "Material foi armazenado seco?",
+        "O mesmo perfil com bobina seca melhora?"
+      ],
+      "correcoes": [
+        "Seque em equipamento específico na condição indicada pela ficha do fabricante",
+        "Armazene fechado e com dessecante",
+        "Não usar forno doméstico ou temperatura genérica"
+      ],
+      "fontes": [
+        "https://help.prusa3d.com/filament-material-guide",
+        "https://help.prusa3d.com/article/polyamide-nylon_167188"
+      ]
+    },
+    {
+      "id": "filamento-quebra",
+      "categoria": "Filamento",
+      "nivel": "atenção",
+      "titulo": "Filamento quebra antes de entrar no extrusor",
+      "aliases": [
+        "filamento quebradico",
+        "quebrou dentro tubo",
+        "filamento parte",
+        "sem filamento"
+      ],
+      "causas": [
+        "Material envelhecido",
+        "Umidade",
+        "Curva severa",
+        "Falta de alimentação"
+      ],
+      "checagens": [
+        "Inspecione bobina, sensor e percurso com máquina parada",
+        "A quebra é mecânica ou fim da bobina?"
+      ],
+      "correcoes": [
+        "Remova trecho danificado pelo procedimento seguro",
+        "Teste bobina íntegra e conhecida",
+        "Não force a passagem"
+      ],
+      "fontes": [
+        "https://help.prusa3d.com/filament-material-guide",
+        "https://help.prusa3d.com/article/extruder-noises_2013"
+      ]
+    },
+    {
+      "id": "pla",
+      "categoria": "Materiais",
+      "nivel": "atenção",
+      "titulo": "PLA: problemas típicos e perfil",
+      "aliases": [
+        "pla",
+        "pla silk",
+        "pla fosco",
+        "pla multicolorido"
+      ],
+      "causas": [
+        "Temperatura e resfriamento inadequados",
+        "Calor na câmara",
+        "Aditivos que alteram comportamento"
+      ],
+      "checagens": [
+        "Qual fabricante e tipo de PLA?",
+        "Superfície e perfil são compatíveis?",
+        "O defeito é inicial ou em pontas pequenas?"
+      ],
+      "correcoes": [
+        "Comece pelo perfil específico da bobina",
+        "Mantenha ventilação do hotend",
+        "Ensaios de temperatura e resfriamento separados dentro de limites"
+      ],
+      "fontes": [
+        "https://help.prusa3d.com/article/pla_2062",
+        "https://help.prusa3d.com/filament-material-guide",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/cooling_and_layer_times.html"
+      ]
+    },
+    {
+      "id": "petg",
+      "categoria": "Materiais",
+      "nivel": "atenção",
+      "titulo": "PETG: aderência excessiva, fiapos, marca no bico",
+      "aliases": [
+        "petg",
+        "pet-g",
+        "petg gruda",
+        "petg vidro",
+        "petg pei"
+      ],
+      "causas": [
+        "stringing por umidade ou retração",
+        "Adesão muito forte em certas superfícies",
+        "Folga inicial inadequada"
+      ],
+      "checagens": [
+        "Qual superfície?",
+        "Linhas muito esmagadas?",
+        "Bobina seca?"
+      ],
+      "correcoes": [
+        "Use combinação de superfície e separação aprovada",
+        "Evite pressionar bico",
+        "Calibre retração e temperatura dentro do perfil"
+      ],
+      "fontes": [
+        "https://help.prusa3d.com/article/petg_2059",
+        "https://help.prusa3d.com/filament-material-guide",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/troubleshooting/build_surface_adhesion.html"
+      ]
+    },
+    {
+      "id": "abs-asa",
+      "categoria": "Materiais",
+      "nivel": "atenção",
+      "titulo": "ABS e ASA: empenamento, rachadura e vapores",
+      "aliases": [
+        "abs",
+        "asa",
+        "abs empena",
+        "asa racha",
+        "cheiro abs"
+      ],
+      "causas": [
+        "Contração térmica",
+        "Correntes de ar",
+        "Resfriamento irregular",
+        "Ventilação insuficiente"
+      ],
+      "checagens": [
+        "Material é de fato ABS/ASA?",
+        "Impressora suporta temperatura e gabinete?",
+        "Há ventilação adequada?"
+      ],
+      "correcoes": [
+        "Use equipamento e perfil suportados, com controle térmico apropriado e extração/ventilação indicada",
+        "Não improvisar gabinete inflamável",
+        "Teste brim ou orientação após calibrar"
+      ],
+      "fontes": [
+        "https://help.prusa3d.com/article/asa_1809",
+        "https://help.prusa3d.com/filament-material-guide",
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/warping/",
+        "https://www.cdc.gov/niosh/bulletin/2024/safe-3d-printing.html"
+      ]
+    },
+    {
+      "id": "flex",
+      "categoria": "Materiais",
+      "nivel": "atenção",
+      "titulo": "TPU/TPE flexível falha na alimentação",
+      "aliases": [
+        "tpu",
+        "tpe",
+        "flex",
+        "borracha",
+        "filamento flexivel",
+        "enrola extrusor"
+      ],
+      "causas": [
+        "Compressão/dobra no caminho",
+        "Retração e vazão excessivas",
+        "Adesão forte à superfície"
+      ],
+      "checagens": [
+        "Qual dureza e tipo de extrusor?",
+        "O material amassa na engrenagem?",
+        "Superfície compatível?"
+      ],
+      "correcoes": [
+        "Use perfil flexível específico e percurso suportado",
+        "Reduza demanda e retração conforme fabricante",
+        "Use separador aprovado se necessário"
+      ],
+      "fontes": [
+        "https://help.prusa3d.com/filament-material-guide",
+        "https://help.prusa3d.com/category/material-guide_220",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/troubleshooting/extruder_skipping.html"
+      ]
+    },
+    {
+      "id": "nylon",
+      "categoria": "Materiais",
+      "nivel": "atenção",
+      "titulo": "Nylon/PA: umidade, empenamento, aderência",
+      "aliases": [
+        "nylon",
+        "poliamida",
+        "pa6",
+        "pa12",
+        "pa-cf"
+      ],
+      "causas": [
+        "Higroscopicidade",
+        "Contração",
+        "Superfície incompatível",
+        "Hotend insuficiente"
+      ],
+      "checagens": [
+        "Bobina seca conforme fornecedor?",
+        "Hardware realmente suporta este material?",
+        "É PA puro ou composto?"
+      ],
+      "correcoes": [
+        "Seque e armazene conforme ficha",
+        "Use superfície específica e controle térmico suportado",
+        "Materiais fibrosos exigem bico apropriado"
+      ],
+      "fontes": [
+        "https://help.prusa3d.com/article/polyamide-nylon_167188",
+        "https://help.prusa3d.com/filament-material-guide"
+      ]
+    },
+    {
+      "id": "pc",
+      "categoria": "Materiais",
+      "nivel": "atenção",
+      "titulo": "PC/policarbonato: deformação e exigência térmica",
+      "aliases": [
+        "policarbonato",
+        "pc blend",
+        "pc puro",
+        "pc empena"
+      ],
+      "causas": [
+        "Grande expansão térmica",
+        "Perfil ou equipamento incompatível",
+        "Aderência forte"
+      ],
+      "checagens": [
+        "Qual blend?",
+        "Limites do hotend/mesa e superfície comportam o perfil?"
+      ],
+      "correcoes": [
+        "Não exceda especificações",
+        "Use material e superfície previstos",
+        "Evite impressão se equipamento não suporta o conjunto"
+      ],
+      "fontes": [
+        "https://help.prusa3d.com/article/polycarbonate-pc_165812",
+        "https://help.prusa3d.com/filament-material-guide"
+      ]
+    },
+    {
+      "id": "compositos",
+      "categoria": "Materiais",
+      "nivel": "atenção",
+      "titulo": "Filamento com fibra, glitter, madeira ou metal",
+      "aliases": [
+        "carbono",
+        "fibra vidro",
+        "woodfill",
+        "glitter",
+        "metal fill",
+        "abrasivo",
+        "composto"
+      ],
+      "causas": [
+        "Partículas obstruem bico",
+        "Abrasão altera diâmetro",
+        "Perfil incorreto"
+      ],
+      "checagens": [
+        "Diâmetro e material do bico compatíveis com a ficha?",
+        "Há desgaste comparado ao bico original?"
+      ],
+      "correcoes": [
+        "Use geometria e material de bico indicados",
+        "Calibre novo perfil com teste",
+        "Não aumentar força para atravessar obstrução"
+      ],
+      "fontes": [
+        "https://help.prusa3d.com/article/under-extrusion_2007",
+        "https://help.prusa3d.com/category/material-guide_220"
+      ]
+    },
+    {
+      "id": "suporte-solúvel",
+      "categoria": "Materiais",
+      "nivel": "atenção",
+      "titulo": "PVA, BVOH e HIPS para suporte",
+      "aliases": [
+        "pva",
+        "bvoh",
+        "hips",
+        "suporte soluvel",
+        "duplo material"
+      ],
+      "causas": [
+        "Umidade",
+        "Incompatibilidade térmica/aderência",
+        "Troca de material incompleta"
+      ],
+      "checagens": [
+        "Impressora suporta múltiplos materiais?",
+        "Os perfis e temperaturas são compatíveis?"
+      ],
+      "correcoes": [
+        "Use par de materiais validado e rotina específica de troca",
+        "Considere suporte mecânico quando não houver hardware",
+        "Não improvisar solventes"
+      ],
+      "fontes": [
+        "https://help.prusa3d.com/filament-material-guide",
+        "https://help.prusa3d.com/category/material-guide_220",
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/poor-surface-above-supports/"
+      ]
+    },
+    {
+      "id": "tempo-camada",
+      "categoria": "Temperatura e resfriamento",
+      "nivel": "atenção",
+      "titulo": "Peça muito pequena derrete ou fica mole nas pontas",
+      "aliases": [
+        "peca pequena",
+        "pecinha",
+        "camada curta",
+        "ponta derrete",
+        "derreteu pros lados",
+        "nao endurece",
+        "camadas fundidas"
+      ],
+      "causas": [
+        "Tempo insuficiente de solidificação",
+        "Calor excessivo",
+        "Fluxo e velocidade incompatíveis"
+      ],
+      "checagens": [
+        "A base fica boa, mas piora conforme seção diminui?",
+        "Tempo por camada no preview é curto?",
+        "Material conhecido?"
+      ],
+      "correcoes": [
+        "Ajuste tempo mínimo de camada e resfriamento compatível",
+        "Planeje torre ou segunda peça somente após adesão válida e espaço adequado",
+        "Não aumentar temperaturas antes de testar"
+      ],
+      "fontes": [
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/cooling_and_layer_times.html",
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/overheating/"
+      ]
+    },
+    {
+      "id": "temperatura-baixa",
+      "categoria": "Temperatura e resfriamento",
+      "nivel": "atenção",
+      "titulo": "Material frágil ou não consegue fundir continuamente",
+      "aliases": [
+        "temperatura baixa",
+        "nao derrete",
+        "pouca fusao",
+        "fraco entre camadas",
+        "filamento duro"
+      ],
+      "causas": [
+        "Temperatura fora da faixa do material",
+        "Vazão excessiva",
+        "Falha de leitura do sensor"
+      ],
+      "checagens": [
+        "Temperatura medida segue alvo sem oscilar?",
+        "A falha muda com velocidade menor?"
+      ],
+      "correcoes": [
+        "Consulte faixa da bobina e limite do hotend",
+        "Teste uma mudança pequena dentro de faixa",
+        "Se leitura incoerente pare e verifique sensor"
+      ],
+      "fontes": [
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/layer-separation-and-splitting/",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/troubleshooting/extruder_skipping.html",
+        "https://marlinfw.org/docs/settings/safety.html"
+      ]
+    },
+    {
+      "id": "temperatura-alta",
+      "categoria": "Temperatura e resfriamento",
+      "nivel": "atenção",
+      "titulo": "Bordas arredondadas, material fluindo demais",
+      "aliases": [
+        "temperatura alta",
+        "superaquece peca",
+        "derreteu",
+        "listras queimadas",
+        "fica mole"
+      ],
+      "causas": [
+        "Temperatura excessiva para material",
+        "Tempo de camada curto",
+        "Resfriamento insuficiente"
+      ],
+      "checagens": [
+        "Qual material?",
+        "Problema coincide com área pequena ou ocorre em toda peça?"
+      ],
+      "correcoes": [
+        "Teste perfil térmico aprovado e tempo de camada",
+        "Ajuste um parâmetro mantendo demais",
+        "Se houver cheiro de queimado ou fumaça, pare"
+      ],
+      "fontes": [
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/overheating/",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/cooling_and_layer_times.html",
+        "https://help.prusa3d.com/filament-material-guide"
+      ]
+    },
+    {
+      "id": "ventoinha",
+      "categoria": "Temperatura e resfriamento",
+      "nivel": "atenção",
+      "titulo": "Ventoinha na peça ou dissipador com defeito",
+      "aliases": [
+        "ventoinha",
+        "fan parado",
+        "cooler",
+        "resfriamento",
+        "ventilador",
+        "fan hotend"
+      ],
+      "causas": [
+        "Falha elétrica/mecânica",
+        "Perfil desativa vento na primeira camada",
+        "Dutos bloqueados"
+      ],
+      "checagens": [
+        "Qual ventoinha, peça ou dissipador?",
+        "Ela deveria estar ligada naquele estágio?",
+        "Há erro térmico?"
+      ],
+      "correcoes": [
+        "Pare se a do dissipador falhar durante aquecimento",
+        "Inspecione com equipamento seguro",
+        "Não confundir perfil que reduz vento inicial com defeito"
+      ],
+      "fontes": [
+        "https://help.prusa3d.com/article/extrusion-stopped-mid-print-heat-creep_1948",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/cooling_and_layer_times.html",
+        "https://marlinfw.org/docs/settings/safety.html"
+      ]
+    },
+    {
+      "id": "stringing",
+      "categoria": "Acabamento",
+      "nivel": "atenção",
+      "titulo": "Fios finos entre ilhas",
+      "aliases": [
+        "stringing",
+        "fiapos",
+        "teia",
+        "cabelos",
+        "fios entre pecas",
+        "babando"
+      ],
+      "causas": [
+        "Retração incompatível",
+        "Material úmido",
+        "Temperatura fora do perfil",
+        "Percurso longo"
+      ],
+      "checagens": [
+        "Fios aparecem apenas durante deslocamentos?",
+        "Há bolhas no material?",
+        "Qual extrusor e material?"
+      ],
+      "correcoes": [
+        "Teste uma retração suportada de cada vez",
+        "Verifique secagem e temperatura da bobina",
+        "Não confundir com material que gruda no bico na primeira camada"
+      ],
+      "fontes": [
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/stringing-or-oozing/",
+        "https://help.prusa3d.com/article/petg_2059"
+      ]
+    },
+    {
+      "id": "warping",
+      "categoria": "Geometria",
+      "nivel": "atenção",
+      "titulo": "Cantos levantam após aderir inicialmente",
+      "aliases": [
+        "warping",
+        "empenou",
+        "quinas sobem",
+        "cantos levantaram",
+        "encurvou",
+        "peça contrai"
+      ],
+      "causas": [
+        "Contração térmica",
+        "Correntes de ar",
+        "Adesão insuficiente para área"
+      ],
+      "checagens": [
+        "A primeira camada estava aderida e os cantos levantaram depois?",
+        "Material contrátil?",
+        "Ambiente estável?"
+      ],
+      "correcoes": [
+        "Calibre adesão/superfície",
+        "Teste brim, orientação ou controle térmico compatível",
+        "Evite resfriamento excessivo do material"
+      ],
+      "fontes": [
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/warping/",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/troubleshooting/build_surface_adhesion.html"
+      ]
+    },
+    {
+      "id": "delaminacao",
+      "categoria": "Geometria",
+      "nivel": "atenção",
+      "titulo": "Camadas se separam ou racham na horizontal",
+      "aliases": [
+        "delaminacao",
+        "racha em camadas",
+        "camadas separando",
+        "parte entre camadas"
+      ],
+      "causas": [
+        "Fusão insuficiente",
+        "Altura inadequada para o bico",
+        "Resfriamento/contração",
+        "Subextrusão"
+      ],
+      "checagens": [
+        "O defeito coincide com a direção Z?",
+        "Checagem de vazão e altura de camada já feita?"
+      ],
+      "correcoes": [
+        "Use perfil compatível e reduza demanda volumétrica se necessário",
+        "Teste temperatura dentro da faixa e depois resfriamento separadamente"
+      ],
+      "fontes": [
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/layer-separation-and-splitting/",
+        "https://help.prusa3d.com/article/under-extrusion_2007"
+      ]
+    },
+    {
+      "id": "pontes",
+      "categoria": "Suportes",
+      "nivel": "atenção",
+      "titulo": "Ponte cai ou balança sobre vão",
+      "aliases": [
+        "ponte",
+        "bridging",
+        "vao",
+        "fio pendurado",
+        "travessia",
+        "parte suspensa"
+      ],
+      "causas": [
+        "Ponte longa",
+        "Velocidade/fluxo específico inadequado",
+        "Resfriamento insuficiente"
+      ],
+      "checagens": [
+        "O trecho foi reconhecido como ponte na prévia?",
+        "Há suporte nos dois extremos?"
+      ],
+      "correcoes": [
+        "Ajuste parâmetros de ponte previstos no slicer",
+        "Se vão excede capacidade, reoriente ou adicione suporte",
+        "Teste espécime curto"
+      ],
+      "fontes": [
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/poor-bridging/",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/cooling_and_layer_times.html"
+      ]
+    },
+    {
+      "id": "overhang",
+      "categoria": "Suportes",
+      "nivel": "atenção",
+      "titulo": "Saliência lateral enrola ou cai",
+      "aliases": [
+        "overhang",
+        "saliência",
+        "parede inclinada",
+        "aba para fora",
+        "borda suspensa"
+      ],
+      "causas": [
+        "Ângulo sem apoio",
+        "Altura/temperatura/resfriamento incompatíveis",
+        "Geometria muito agressiva"
+      ],
+      "checagens": [
+        "Na prévia há linha apoiada na camada anterior?",
+        "Dano ocorre só no trecho inclinado?"
+      ],
+      "correcoes": [
+        "Reoriente a peça ou use suporte",
+        "Teste altura de camada e resfriamento compatíveis",
+        "Não aumentar fluxo global"
+      ],
+      "fontes": [
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/",
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/poor-surface-above-supports/",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/cooling_and_layer_times.html"
+      ]
+    },
+    {
+      "id": "suporte-rugoso",
+      "categoria": "Suportes",
+      "nivel": "atenção",
+      "titulo": "Superfície sob suporte áspera, suporte fundido",
+      "aliases": [
+        "suporte grudado",
+        "marca suporte",
+        "suporte nao sai",
+        "embaixo suporte",
+        "interface suporte"
+      ],
+      "causas": [
+        "Distância/interface inadequada",
+        "Material e perfil incompatíveis",
+        "Apoio insuficiente"
+      ],
+      "checagens": [
+        "O contato suporte é na peça ou mesa?",
+        "Prévias de interface e distâncias estão adequadas?"
+      ],
+      "correcoes": [
+        "Não force suporte se risco de quebrar peça",
+        "Ajuste uma distância/interface prevista",
+        "Reoriente ou use suporte removível adequado"
+      ],
+      "fontes": [
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/poor-surface-above-supports/",
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/poor-bridging/"
+      ]
+    },
+    {
+      "id": "tops",
+      "categoria": "Fatiamento",
+      "nivel": "atenção",
+      "titulo": "Topo com buracos ou teto afunda",
+      "aliases": [
+        "buracos topo",
+        "teto afunda",
+        "top solid",
+        "topo furado",
+        "pillowing"
+      ],
+      "causas": [
+        "Poucas camadas sólidas",
+        "Infill insuficiente",
+        "Subextrusão",
+        "Resfriamento inadequado"
+      ],
+      "checagens": [
+        "Topo sozinho ou todas paredes com espaços?",
+        "Prévia mostra apoio suficiente?"
+      ],
+      "correcoes": [
+        "Corrija alimentação se falha geral",
+        "Caso seja só topo, teste espessura de teto ou densidade separadamente"
+      ],
+      "fontes": [
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/gaps-in-top-layers/",
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/weak-infill/"
+      ]
+    },
+    {
+      "id": "infill",
+      "categoria": "Fatiamento",
+      "nivel": "atenção",
+      "titulo": "Preenchimento fraco, linhas quebradiças",
+      "aliases": [
+        "infill fraco",
+        "preenchimento falha",
+        "infill fios",
+        "estrutura oca",
+        "100 por cento"
+      ],
+      "causas": [
+        "Velocidade do infill acima da vazão",
+        "Padrão ou conexão inadequados",
+        "Perfil incorreto"
+      ],
+      "checagens": [
+        "Perímetros ficam bem e infill rápido quebra?",
+        "100% de preenchimento está mesmo na prévia?"
+      ],
+      "correcoes": [
+        "Reduza demanda do infill",
+        "Verifique perfil de densidade e paredes",
+        "100% é alvo de fatiamento, não garantia de ausência microscópica de poros"
+      ],
+      "fontes": [
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/weak-infill/",
+        "https://help.prusa3d.com/article/under-extrusion_2007"
+      ]
+    },
+    {
+      "id": "paredes-finas",
+      "categoria": "Fatiamento",
+      "nivel": "atenção",
+      "titulo": "Detalhes ou paredes finas somem",
+      "aliases": [
+        "parede fina",
+        "detalhe some",
+        "linha ausente",
+        "ranhura",
+        "furos finos",
+        "geometria minúscula"
+      ],
+      "causas": [
+        "Geometria menor que linha possível",
+        "Largura/nozzle incorretos",
+        "Malha aberta"
+      ],
+      "checagens": [
+        "O detalhe aparece no preview por camada?",
+        "Qual diâmetro do bico e largura?"
+      ],
+      "correcoes": [
+        "Use dimensão fabricável e perfil do bico correto",
+        "Repare ou ajuste o modelo",
+        "Não force fluxo para recuperar caminho inexistente"
+      ],
+      "fontes": [
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/gaps-in-thin-walls/",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/troubleshooting/perimeter_separation.html"
+      ]
+    },
+    {
+      "id": "dimensoes",
+      "categoria": "Geometria",
+      "nivel": "atenção",
+      "titulo": "Peça impressa maior ou menor; encaixe não serve",
+      "aliases": [
+        "medida errada",
+        "encolheu",
+        "encaixe apertado",
+        "dimensao errada",
+        "altura errada",
+        "furo menor"
+      ],
+      "causas": [
+        "Z inicial",
+        "Contração",
+        "Fluxo",
+        "Escala/unidade ou compensação XY"
+      ],
+      "checagens": [
+        "Meça longe da base e compare diferentes tamanhos",
+        "Erro proporcional ou fixo?"
+      ],
+      "correcoes": [
+        "Verifique unidade, escala e prévia",
+        "Calibre fluxo antes de compensar XY",
+        "Teste cupom dimensional e registro da medida"
+      ],
+      "fontes": [
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/dimensional-accuracy/",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/extrusion_multiplier.html"
+      ]
+    },
+    {
+      "id": "pe-de-elefante",
+      "categoria": "Geometria",
+      "nivel": "atenção",
+      "titulo": "Base alargada e esmagada",
+      "aliases": [
+        "pe de elefante",
+        "elephant foot",
+        "base larga",
+        "base esmagada",
+        "primeira camada grossa"
+      ],
+      "causas": [
+        "Distância inicial insuficiente",
+        "Temperatura da mesa fazendo base permanecer mole",
+        "Compensação excessiva ou ausente"
+      ],
+      "checagens": [
+        "Só parte inferior muda?",
+        "Há sulcos da ponta?"
+      ],
+      "correcoes": [
+        "Se raspa, pare",
+        "Calibre folga inicial",
+        "Teste compensação dimensional apenas após camada correta e temperatura compatível"
+      ],
+      "fontes": [
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/dimensional-accuracy/",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/troubleshooting/perimeter_separation.html",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/first_layer_squish.html"
+      ]
+    },
+    {
+      "id": "seam",
+      "categoria": "Acabamento",
+      "nivel": "atenção",
+      "titulo": "Costura ou bolinhas alinhadas em uma face",
+      "aliases": [
+        "costura",
+        "seam",
+        "bolinha alinhada",
+        "z-seam",
+        "inicio camada",
+        "emenda"
+      ],
+      "causas": [
+        "Ponto de início/fim",
+        "Pressão residual",
+        "Retração incompatível"
+      ],
+      "checagens": [
+        "As marcas coincidem com início de perímetro no preview?",
+        "Distribuídas ou em linha?"
+      ],
+      "correcoes": [
+        "Posicione costura conforme modelo",
+        "Calibre alimentação/pressão suportada",
+        "Ajuste retração com teste separado"
+      ],
+      "fontes": [
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/pressure_linear_advance/introduction.html"
+      ]
+    },
+    {
+      "id": "linhas",
+      "categoria": "Acabamento",
+      "nivel": "atenção",
+      "titulo": "Faixas horizontais recorrentes ou superfície ondulada",
+      "aliases": [
+        "z banding",
+        "faixas horizontais",
+        "linha lateral",
+        "ondas laterais",
+        "anéis"
+      ],
+      "causas": [
+        "Extrusão irregular",
+        "Variação térmica",
+        "Folga Z ou mesa",
+        "Fuso irregular"
+      ],
+      "checagens": [
+        "Periodicidade coincide com rotação/altura?",
+        "Temperaturas estão estáveis?",
+        "Bobina íntegra?"
+      ],
+      "correcoes": [
+        "Inspecione mecanismo frio sem forçar e confirme alimentação",
+        "Reduza variáveis e repita teste curto"
+      ],
+      "fontes": [
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/lines-on-the-side-of-print/",
+        "https://help.prusa3d.com/article/under-extrusion_2007"
+      ]
+    },
+    {
+      "id": "ringing",
+      "categoria": "Movimento",
+      "nivel": "atenção",
+      "titulo": "Eco de cantos, vibração e fantasmas",
+      "aliases": [
+        "ringing",
+        "ghosting",
+        "fantasma",
+        "eco cantos",
+        "vibracao",
+        "ripple"
+      ],
+      "causas": [
+        "Inércia",
+        "Aceleração excessiva",
+        "Folga correias ou estrutura"
+      ],
+      "checagens": [
+        "Ondas começam após quina?",
+        "O teste lento muda?"
+      ],
+      "correcoes": [
+        "Verifique fixação e correias segundo manual",
+        "Reduza aceleração/velocidade no perfil",
+        "Compensação de ressonância apenas se firmware suporta"
+      ],
+      "fontes": [
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/vibrations-and-ringing/",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/pressure_linear_advance/introduction.html"
+      ]
+    },
+    {
+      "id": "layer-shift",
+      "categoria": "Movimento",
+      "nivel": "atenção",
+      "titulo": "Camadas deslocam lateralmente",
+      "aliases": [
+        "layer shift",
+        "deslocamento",
+        "degrau lateral",
+        "camadas pulam",
+        "perde passo"
+      ],
+      "causas": [
+        "Colisão com peça",
+        "Correia/polia",
+        "Movimento acima do limite",
+        "Falha de motor"
+      ],
+      "checagens": [
+        "O erro começa abruptamente numa altura?",
+        "A peça levantou ou bateu?"
+      ],
+      "correcoes": [
+        "Pare se bate",
+        "Verifique caminho, correias, polias e perfil com máquina parada",
+        "Reduza demanda e reteste pequeno"
+      ],
+      "fontes": [
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/layer-shifting/",
+        "https://marlinfw.org/docs/features/homing.html"
+      ]
+    },
+    {
+      "id": "colisao",
+      "categoria": "Movimento",
+      "nivel": "crítico",
+      "titulo": "Cabeçote bate, eixo faz força ou peça é arrancada",
+      "aliases": [
+        "colisao",
+        "bateu",
+        "travou eixo",
+        "motor faz força",
+        "raspa infill",
+        "bate na peça",
+        "cabeça bate"
+      ],
+      "causas": [
+        "Peça empenada",
+        "Coordenada/limite errada",
+        "Homing perdido",
+        "Percurso colide"
+      ],
+      "checagens": [
+        "Inspecione visualmente com máquina parada",
+        "Deslocou de repente ou bateu em ponto fixo?"
+      ],
+      "correcoes": [
+        "Pare imediatamente",
+        "Não forçar motores, não repetir homing ou trajetória suspeita",
+        "Revise mapa, posição, suporte e limites antes de testar"
+      ],
+      "fontes": [
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/layer-shifting/",
+        "https://marlinfw.org/docs/features/homing.html",
+        "https://marlinfw.org/docs/gcode/M112.html"
+      ]
+    },
+    {
+      "id": "homing",
+      "categoria": "Movimento",
+      "nivel": "crítico",
+      "titulo": "Homing falha ou eixo procura fim de curso errado",
+      "aliases": [
+        "homing",
+        "fim de curso",
+        "endstop",
+        "probe nao detecta",
+        "homing fail",
+        "z mergulha"
+      ],
+      "causas": [
+        "Sensor não aciona",
+        "Offset/componente errado",
+        "Coordenadas perdidas"
+      ],
+      "checagens": [
+        "Qual eixo?",
+        "Houve troca de sensor/superfície?",
+        "Posição realmente conhecida?"
+      ],
+      "correcoes": [
+        "Interrompa tentativa",
+        "Não mande mover ou contornar limites",
+        "Diagnóstico de sensor e calibração conforme documentação por técnico"
+      ],
+      "fontes": [
+        "https://marlinfw.org/docs/features/homing.html",
+        "https://marlinfw.org/docs/gcode/G028.html",
+        "https://marlinfw.org/docs/gcode/M119.html",
+        "https://marlinfw.org/docs/gcode/M851.html"
+      ]
+    },
+    {
+      "id": "pausa-termica",
+      "categoria": "Comunicação",
+      "nivel": "informação",
+      "titulo": "Impressora parece parada aguardando temperatura",
+      "aliases": [
+        "pausa dramatica",
+        "esperando aquecer",
+        "nao se mexe",
+        "parada inicial",
+        "m109",
+        "m190",
+        "espera temperatura"
+      ],
+      "causas": [
+        "Espera normal pelo alvo do bico ou mesa",
+        "Aquecimento não alcança alvo",
+        "Falha serial"
+      ],
+      "checagens": [
+        "Temperatura sobe em direção ao alvo?",
+        "O log mostra comando de espera ou erro?",
+        "A máquina está segura?"
+      ],
+      "correcoes": [
+        "Se aquecendo normalmente, aguarde supervisionado",
+        "Se temperatura anormal, erro ou não responde, interrompa e inspecione",
+        "Não aumentar timeout para mascarar falha"
+      ],
+      "fontes": [
+        "https://marlinfw.org/docs/gcode/M109.html",
+        "https://marlinfw.org/docs/gcode/M190.html",
+        "https://marlinfw.org/docs/features/thermal_protection.html"
+      ]
+    },
+    {
+      "id": "serial",
+      "categoria": "Comunicação",
+      "nivel": "atenção",
+      "titulo": "COM3 desconecta, timeout, erro de linha ou resend",
+      "aliases": [
+        "com3",
+        "serial",
+        "octoprint",
+        "ressend",
+        "resend",
+        "timeout",
+        "line number",
+        "offline",
+        "comunicacao"
+      ],
+      "causas": [
+        "Cabo/porta",
+        "Reset do controlador",
+        "Configuração serial",
+        "Numeração de linhas"
+      ],
+      "checagens": [
+        "Log exato e horário?",
+        "Impressora está parada ou ainda aquecendo após desconexão?",
+        "Houve reset?"
+      ],
+      "correcoes": [
+        "Não reenviar o job às cegas",
+        "Confirme parada e estado térmico no controle local",
+        "Verifique ligação e logs e use rotina de reconexão do host"
+      ],
+      "fontes": [
+        "https://docs.octoprint.org/en/1.11.8/configuration/config_yaml.html",
+        "https://marlinfw.org/docs/gcode/M110.html",
+        "https://docs.octoprint.org/en/main/features/gcode_scripts.html"
+      ]
+    },
+    {
+      "id": "firmware",
+      "categoria": "Comunicação",
+      "nivel": "atenção",
+      "titulo": "Firmware não identificado ou perfil incorreto",
+      "aliases": [
+        "firmware",
+        "marlin",
+        "repetier",
+        "robin",
+        "perfil errado",
+        "baud rate",
+        "comando desconhecido"
+      ],
+      "causas": [
+        "Firmware, placa ou protocolo não correspondem ao perfil",
+        "Recursos não habilitados"
+      ],
+      "checagens": [
+        "Qual versão e modelo de placa comprovados?",
+        "Log de identificação ou erro?"
+      ],
+      "correcoes": [
+        "Não instalar firmware genérico nem enviar comandos não verificados",
+        "Selecione perfil coerente",
+        "Valide arquivo e fabricante da placa"
+      ],
+      "fontes": [
+        "https://marlinfw.org/docs/settings/safety.html",
+        "https://docs.octoprint.org/en/1.11.8/configuration/config_yaml.html"
+      ]
+    },
+    {
+      "id": "gcode-modo",
+      "categoria": "G-code e arquivo",
+      "nivel": "atenção",
+      "titulo": "G-code move ou extruda quantidade inesperada",
+      "aliases": [
+        "gcode",
+        "g90",
+        "g91",
+        "m82",
+        "m83",
+        "extrusao absoluta",
+        "extrusao relativa",
+        "g92",
+        "modo errado"
+      ],
+      "causas": [
+        "Modos absoluto/relativo misturados",
+        "Origem ou unidade inadequada",
+        "Estado residual de job anterior"
+      ],
+      "checagens": [
+        "Compare interpretação no preview e cabeçalho",
+        "Firmware e fatiador concordam?",
+        "O fim do job altera estado?"
+      ],
+      "correcoes": [
+        "Não execute arquivo suspeito",
+        "Valide modos, limites e extrusão em análise offline",
+        "Refatie pelo perfil correto"
+      ],
+      "fontes": [
+        "https://marlinfw.org/docs/gcode/M082.html",
+        "https://marlinfw.org/docs/gcode/M083.html",
+        "https://marlinfw.org/docs/gcode/G091.html",
+        "https://marlinfw.org/docs/gcode/G092.html"
+      ]
+    },
+    {
+      "id": "gcode-volume",
+      "categoria": "G-code e arquivo",
+      "nivel": "atenção",
+      "titulo": "Extrusão em milímetros versus mm³ incompatível",
+      "aliases": [
+        "m200",
+        "mm3",
+        "extrusao volumetrica",
+        "diametro filamento",
+        "volume gcode"
+      ],
+      "causas": [
+        "Firmware espera volume e slicer comprimento, ou vice-versa",
+        "Diâmetro inadequado"
+      ],
+      "checagens": [
+        "Confira modo de E e configuração de diâmetro no arquivo/firmware",
+        "O fluxo está multiplicado duas vezes?"
+      ],
+      "correcoes": [
+        "Validar perfil e unidade offline",
+        "Não alterar fluxo para mascarar modo incorreto",
+        "Refatie e confira prévia"
+      ],
+      "fontes": [
+        "https://marlinfw.org/docs/gcode/M200.html",
+        "https://marlinfw.org/docs/gcode/M221.html"
+      ]
+    },
+    {
+      "id": "gcode-limites",
+      "categoria": "G-code e arquivo",
+      "nivel": "crítico",
+      "titulo": "Arquivo excede área, altura ou comandos não reconhecidos",
+      "aliases": [
+        "fora da mesa",
+        "fora area",
+        "gcode malicioso",
+        "comando suspeito",
+        "limite z",
+        "velocidade absurda",
+        "arquivo desconhecido"
+      ],
+      "causas": [
+        "Perfil de volume errado",
+        "Origem ou escala errada",
+        "Script externo não confiável"
+      ],
+      "checagens": [
+        "Inspecione limites XYZ e prévia de movimentos",
+        "Origem e dimensões corretas?",
+        "Qual a procedência?"
+      ],
+      "correcoes": [
+        "Não envie arquivo desconhecido sem validação",
+        "Use pré-flight offline e perfil correto",
+        "Não desative limites, sensores ou proteções"
+      ],
+      "fontes": [
+        "https://marlinfw.org/docs/settings/safety.html",
+        "https://marlinfw.org/docs/features/homing.html",
+        "https://docs.octoprint.org/en/main/features/gcode_scripts.html"
+      ]
+    },
+    {
+      "id": "malha",
+      "categoria": "G-code e arquivo",
+      "nivel": "atenção",
+      "titulo": "STL/OBJ/3MF com malha aberta ou fatiamento errado",
+      "aliases": [
+        "stl",
+        "obj",
+        "3mf",
+        "malha aberta",
+        "non manifold",
+        "modelo corrompido",
+        "buraco na malha",
+        "faces invertidas"
+      ],
+      "causas": [
+        "Malha não fechada",
+        "Geometria duplicada",
+        "Unidade/escala",
+        "Arquivo incompleto"
+      ],
+      "checagens": [
+        "O preview mostra a peça integral?",
+        "Dimensões correspondem à medida?",
+        "Há componentes separados?"
+      ],
+      "correcoes": [
+        "Use reparo de malha e verifique volume/orientação",
+        "Não imprimir prévia inválida",
+        "Separe elementos sem modificar necessário"
+      ],
+      "fontes": [
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/gaps-in-thin-walls/",
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/dimensional-accuracy/"
+      ]
+    },
+    {
+      "id": "orientacao",
+      "categoria": "G-code e arquivo",
+      "nivel": "atenção",
+      "titulo": "Peça minúscula, escala ou orientação inadequada",
+      "aliases": [
+        "escala",
+        "redimensionar",
+        "milimetro",
+        "centimetro",
+        "orientacao",
+        "peca fora",
+        "altura 3mm"
+      ],
+      "causas": [
+        "Unidades erradas",
+        "Rotação que reduz base",
+        "Bico/altura incapazes de produzir detalhe"
+      ],
+      "checagens": [
+        "Compare dimensões X/Y/Z e apoio no preview",
+        "A dimensão física foi medida?"
+      ],
+      "correcoes": [
+        "Escalone proporcionalmente pela dimensão conhecida",
+        "Verifique segunda medida e orientação",
+        "Fatie teste com detalhes e limites adequados"
+      ],
+      "fontes": [
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/dimensional-accuracy/",
+        "https://www.simplify3d.com/resources/print-quality-troubleshooting/gaps-in-thin-walls/"
+      ]
+    },
+    {
+      "id": "energia",
+      "categoria": "Segurança",
+      "nivel": "crítico",
+      "titulo": "Queda de energia/reinício durante impressão",
+      "aliases": [
+        "acabou energia",
+        "queda energia",
+        "reiniciou sozinho",
+        "apagou",
+        "fonte queimou"
+      ],
+      "causas": [
+        "Perda de coordenada",
+        "Reset do controlador",
+        "Defeito da alimentação"
+      ],
+      "checagens": [
+        "A impressão foi realmente interrompida?",
+        "Há sinal de aquecimento anormal ou cheiro?"
+      ],
+      "correcoes": [
+        "Confirme estado seguro local e aguarde resfriar",
+        "Não retomar pelo ponto presumido",
+        "Use recuperação apenas quando suportada, verificada e segura"
+      ],
+      "fontes": [
+        "https://marlinfw.org/docs/features/homing.html",
+        "https://marlinfw.org/docs/settings/safety.html"
+      ]
+    },
+    {
+      "id": "thermal-runaway",
+      "categoria": "Segurança",
+      "nivel": "crítico",
+      "titulo": "Thermal runaway, MINTEMP, MAXTEMP ou erro de aquecedor",
+      "aliases": [
+        "thermal runaway",
+        "aquecimento descontrolado",
+        "mintemp",
+        "maxtemp",
+        "heater error",
+        "heating failed",
+        "falha termica",
+        "termistor"
+      ],
+      "causas": [
+        "Sensor solto/defeituoso",
+        "Aquecedor ou cabos",
+        "Controle térmico instável"
+      ],
+      "checagens": [
+        "Erro exato e temperatura observada?",
+        "Há cabos danificados ou temperatura subindo indevidamente?"
+      ],
+      "correcoes": [
+        "Interrompa e desligue a alimentação se for seguro, sem tocar em partes quentes",
+        "Não reinicie para testar, nem altere/desative proteção térmica",
+        "Procure manutenção qualificada"
+      ],
+      "fontes": [
+        "https://marlinfw.org/docs/features/thermal_protection.html",
+        "https://marlinfw.org/docs/settings/safety.html",
+        "https://marlinfw.org/docs/gcode/M112.html"
+      ]
+    },
+    {
+      "id": "fumaça",
+      "categoria": "Segurança",
+      "nivel": "crítico",
+      "titulo": "Fumaça, faísca, cheiro de queimado ou fogo",
+      "aliases": [
+        "fumaca",
+        "fogo",
+        "chama",
+        "faisca",
+        "queimado",
+        "derreteu fio",
+        "placa queimando",
+        "cheiro eletrico",
+        "choque"
+      ],
+      "causas": [
+        "Risco elétrico ou sobreaquecimento",
+        "Falha térmica",
+        "Cabos/componentes danificados"
+      ],
+      "checagens": [
+        "A prioridade é segurança, não diagnóstico em operação"
+      ],
+      "correcoes": [
+        "Pare e corte energia apenas se seguro",
+        "Afaste-se se houver fogo/fumaça e acione emergência se necessário",
+        "Não toque, não reaqueça e não retome até inspeção profissional"
+      ],
+      "fontes": [
+        "https://marlinfw.org/docs/settings/safety.html",
+        "https://marlinfw.org/docs/features/thermal_protection.html",
+        "https://marlinfw.org/docs/gcode/M112.html",
+        "https://www.cdc.gov/niosh/bulletin/2024/safe-3d-printing.html"
+      ]
+    },
+    {
+      "id": "parada",
+      "categoria": "Segurança",
+      "nivel": "crítico",
+      "titulo": "Parada de emergência ou comando de cancelar não responde",
+      "aliases": [
+        "parar impressao",
+        "emergencia",
+        "cancelar nao funciona",
+        "não para",
+        "botao parar",
+        "parada travada"
+      ],
+      "causas": [
+        "Host bloqueado por fila/espera",
+        "Conexão perdida",
+        "Controlador não executou parada"
+      ],
+      "checagens": [
+        "Não confiar somente na interface",
+        "Confirme condição real se for seguro observar"
+      ],
+      "correcoes": [
+        "Use controle físico apropriado/corte de energia se houver perigo e for seguro",
+        "Não confie em promessa de parada remota",
+        "M112 é controle de firmware, não parada certificada",
+        "Não enviar comandos manualmente pelo chat"
+      ],
+      "fontes": [
+        "https://marlinfw.org/docs/gcode/M112.html",
+        "https://marlinfw.org/docs/gcode/M109.html",
+        "https://marlinfw.org/docs/gcode/M190.html"
+      ]
+    },
+    {
+      "id": "fim-impressao",
+      "categoria": "G-code e arquivo",
+      "nivel": "atenção",
+      "titulo": "Bico fica parado na peça e forma bolinha ao terminar",
+      "aliases": [
+        "fim impressao",
+        "bolinha final",
+        "parado no topo",
+        "subir bico",
+        "levantar cabeca",
+        "cinco centimetros"
+      ],
+      "causas": [
+        "Rotina final incompleta",
+        "Oozing",
+        "Retração ou estacionamento incorretos"
+      ],
+      "checagens": [
+        "O aquecedor foi desligado?",
+        "Preview final inclui afastamento dentro dos limites?"
+      ],
+      "correcoes": [
+        "Revise rotina final do fatiador offline com retirada segura prevista",
+        "Não definir elevação fixa sem respeitar curso real",
+        "Verifique estado térmico e posição após fim"
+      ],
+      "fontes": [
+        "https://docs.octoprint.org/en/main/features/gcode_scripts.html",
+        "https://marlinfw.org/docs/features/homing.html",
+        "https://marlinfw.org/docs/settings/safety.html"
+      ]
+    },
+    {
+      "id": "registrar",
+      "categoria": "Método",
+      "nivel": "informação",
+      "titulo": "Como testar hipóteses de melhoria sem piorar",
+      "aliases": [
+        "calibrar",
+        "teste",
+        "metodo",
+        "ajustar parametros",
+        "comparar",
+        "experiencia",
+        "configuracao"
+      ],
+      "causas": [
+        "Mudança de várias variáveis impede diagnóstico",
+        "Perfil material desconhecido"
+      ],
+      "checagens": [
+        "Defina material, diâmetro, perfil, estágio, sintoma, condição e referência"
+      ],
+      "correcoes": [
+        "Parta de perfil compatível e registre estado anterior",
+        "Teste um parâmetro por vez com peça pequena segura",
+        "Avalie resultado e fonte antes de consolidar experiência"
+      ],
+      "fontes": [
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/extrusion_multiplier.html",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/first_layer_squish.html",
+        "https://ellis3dp.com/Print-Tuning-Guide/articles/cooling_and_layer_times.html",
+        "https://github.com/OrcaSlicer/OrcaSlicer/wiki/calibration_guide"
+      ]
+    }
+  ],
+  "fontes": {
+    "https://ellis3dp.com/Print-Tuning-Guide/articles/first_layer_squish.html": {
+      "tipo": "guia comunitário",
+      "consulta": "2026-12-30"
+    },
+    "https://help.prusa3d.com/article/first-layer-issues_1804": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://help.prusa3d.com/article/extruder-blob_2005": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://marlinfw.org/docs/features/homing.html": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://ellis3dp.com/Print-Tuning-Guide/articles/troubleshooting/first_layer_squish_consistency_issues/z_offset_inconsistency.html": {
+      "tipo": "guia comunitário",
+      "consulta": "2026-12-30"
+    },
+    "https://marlinfw.org/docs/gcode/G028.html": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://ellis3dp.com/Print-Tuning-Guide/articles/troubleshooting/build_surface_adhesion.html": {
+      "tipo": "guia comunitário",
+      "consulta": "2026-12-30"
+    },
+    "https://3dprinting.stackexchange.com/questions/24486/first-layer-adhesion-and-curling-issues-flsun-super-racer-esun-pla-1-75-mm/24520": {
+      "tipo": "relato comunitário",
+      "consulta": "2026-12-30"
+    },
+    "https://help.prusa3d.com/article/petg_2059": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://help.prusa3d.com/article/polycarbonate-pc_165812": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://help.prusa3d.com/filament-material-guide": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://help.prusa3d.com/article/pla_2062": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://ellis3dp.com/Print-Tuning-Guide/articles/troubleshooting/extruder_skipping.html": {
+      "tipo": "guia comunitário",
+      "consulta": "2026-12-30"
+    },
+    "https://help.prusa3d.com/article/clogged-nozzle-hotend-mk3-5-s-mk3s-mk2-5s_2008": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://marlinfw.org/docs/settings/safety.html": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://help.prusa3d.com/article/under-extrusion_2007": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://ellis3dp.com/Print-Tuning-Guide/articles/extrusion_multiplier.html": {
+      "tipo": "guia comunitário",
+      "consulta": "2026-12-30"
+    },
+    "https://www.simplify3d.com/resources/print-quality-troubleshooting/over-extrusion/": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://marlinfw.org/docs/gcode/M221.html": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://marlinfw.org/docs/gcode/M200.html": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://github.com/OrcaSlicer/OrcaSlicer/wiki/material_volumetric_speed_limitation": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://help.prusa3d.com/article/extruder-noises_2013": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://help.prusa3d.com/article/extrusion-stopped-mid-print-heat-creep_1948": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://help.prusa3d.com/article/polyamide-nylon_167188": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://ellis3dp.com/Print-Tuning-Guide/articles/cooling_and_layer_times.html": {
+      "tipo": "guia comunitário",
+      "consulta": "2026-12-30"
+    },
+    "https://help.prusa3d.com/article/asa_1809": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://www.simplify3d.com/resources/print-quality-troubleshooting/warping/": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://www.cdc.gov/niosh/bulletin/2024/safe-3d-printing.html": {
+      "tipo": "saúde pública",
+      "consulta": "2026-12-30"
+    },
+    "https://help.prusa3d.com/category/material-guide_220": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://www.simplify3d.com/resources/print-quality-troubleshooting/poor-surface-above-supports/": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://www.simplify3d.com/resources/print-quality-troubleshooting/overheating/": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://www.simplify3d.com/resources/print-quality-troubleshooting/layer-separation-and-splitting/": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://www.simplify3d.com/resources/print-quality-troubleshooting/stringing-or-oozing/": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://www.simplify3d.com/resources/print-quality-troubleshooting/poor-bridging/": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://www.simplify3d.com/resources/print-quality-troubleshooting/": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://www.simplify3d.com/resources/print-quality-troubleshooting/gaps-in-top-layers/": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://www.simplify3d.com/resources/print-quality-troubleshooting/weak-infill/": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://www.simplify3d.com/resources/print-quality-troubleshooting/gaps-in-thin-walls/": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://ellis3dp.com/Print-Tuning-Guide/articles/troubleshooting/perimeter_separation.html": {
+      "tipo": "guia comunitário",
+      "consulta": "2026-12-30"
+    },
+    "https://www.simplify3d.com/resources/print-quality-troubleshooting/dimensional-accuracy/": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://ellis3dp.com/Print-Tuning-Guide/articles/pressure_linear_advance/introduction.html": {
+      "tipo": "guia comunitário",
+      "consulta": "2026-12-30"
+    },
+    "https://www.simplify3d.com/resources/print-quality-troubleshooting/lines-on-the-side-of-print/": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://www.simplify3d.com/resources/print-quality-troubleshooting/vibrations-and-ringing/": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://www.simplify3d.com/resources/print-quality-troubleshooting/layer-shifting/": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://marlinfw.org/docs/gcode/M112.html": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://marlinfw.org/docs/gcode/M119.html": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://marlinfw.org/docs/gcode/M851.html": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://marlinfw.org/docs/gcode/M109.html": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://marlinfw.org/docs/gcode/M190.html": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://marlinfw.org/docs/features/thermal_protection.html": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://docs.octoprint.org/en/1.11.8/configuration/config_yaml.html": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://marlinfw.org/docs/gcode/M110.html": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://docs.octoprint.org/en/main/features/gcode_scripts.html": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://marlinfw.org/docs/gcode/M082.html": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://marlinfw.org/docs/gcode/M083.html": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://marlinfw.org/docs/gcode/G091.html": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://marlinfw.org/docs/gcode/G092.html": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    },
+    "https://github.com/OrcaSlicer/OrcaSlicer/wiki/calibration_guide": {
+      "tipo": "documentação técnica",
+      "consulta": "2026-12-30"
+    }
+  }
+}
