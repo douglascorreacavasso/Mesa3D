@@ -231,8 +231,9 @@ class Owner:
         from printer_setup import reported_xyz
         import serial_win as SW
         if not self.selected or not self.con.porta or self.con.estado.get('imprimindo') or self.con._native_active:raise ValueError('Conecte USB direto ociosa.')
-        if not all(d.get(k) is True for k in ('confirmado','calibre_conhecido','bico_frio','superficie_integra')):raise ValueError('Confirme calibre conhecido, bico frio e superfície íntegra.')
-        profile=d.get('perfil','');thick=d.get('espessura')
+        if not all(d.get(k) is True for k in ('confirmado','calibre_conhecido','bico_frio','superficie_integra','homing_confirmado')):raise ValueError('Confirme calibre conhecido, bico frio, superfície íntegra e homing/zero lógico nesta superfície.')
+        profile=d.get('perfil','');thick=d.get('espessura');surface=d.get('superficie')
+        if surface not in ('vidro','pei','superficie_propria'):raise ValueError('Identifique a superfície íntegra atual.')
         if not isinstance(profile,str) or not 1<=len(profile)<=100 or re.search(r'[\x00-\x1f]',profile) or type(thick) not in (int,float) or not math.isfinite(thick) or not .02<=thick<=1:raise ValueError('Perfil ou espessura inválidos.')
         pin=self.con.porta;rows=self.con.comando('M105',3,expected_port=pin)
         ts=[temp(l) for l in rows if _RX_ACK.match(l) and temp(l)]
@@ -241,7 +242,7 @@ class Owner:
         if not SW.valid_ack(rows):raise ValueError('M114 não confirmado.')
         xyz=reported_xyz(rows);ref=round(xyz[2]-thick,4)
         if not all(math.isfinite(x) and 0<=x<=1000 for x in xyz) or xyz[2]>10 or abs(ref)>3:raise ValueError('Leitura lógica fora da faixa; revise nivelamento.')
-        rec={'perfil':profile,'reported_xyz_mm':xyz,'espessura_mm':thick,'referencia_logica_mm':ref,'at':time.time(),'scope':'Posição lógica M114, calibre informado. Não é sensor absoluto; não altera firmware.'}
+        rec={'perfil':profile,'reported_xyz_mm':xyz,'espessura_mm':thick,'superficie':surface,'homing_confirmado_operador':True,'referencia_logica_mm':ref,'at':time.time(),'scope':'Posição lógica M114 após homing confirmado pelo operador nesta superfície, com calibre informado. Não é sensor absoluto; não altera firmware.'}
         self.data['calibration'][profile]=rec;self.save();return rec
     def feedback(self,d):
         s=self.con.situacao()
