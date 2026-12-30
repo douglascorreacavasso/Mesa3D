@@ -5,6 +5,7 @@ on:
     paths:
       - PROGRAMA/windows_slicer_lab.py
       - PROGRAMA/test_windows_slicer_lab.py
+      - PROGRAMA/staged_slicer_lab.py
       - .github/workflows/lab-slicers-windows.yml
   workflow_dispatch:
 
@@ -25,7 +26,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Instalar dependencias de calculo apenas no runner
-        run: python -m pip install shapely==2.1.2 numpy==2.3.5
+        run: python -m pip install shapely==2.1.2 numpy==2.3.5 pefile==2024.8.26
       - name: Validar fixture e guardas
         working-directory: PROGRAMA
         run: python -m unittest test_windows_slicer_lab test_cura_lab
@@ -50,9 +51,27 @@ jobs:
         env:
           ENGINE: ${{ matrix.engine }}
         run: python PROGRAMA/windows_slicer_lab.py --archives archives --report "report-${env:ENGINE}.json" --engine "$env:ENGINE" --compare-internal
+      - name: Obter fontes oficiais e testar componente com perfis locais
+        shell: pwsh
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          New-Item -ItemType Directory -Force upstream-source | Out-Null
+          if ($env:ENGINE -eq "OrcaSlicer") {
+            curl.exe -fL --retry 3 "https://codeload.github.com/OrcaSlicer/OrcaSlicer/zip/3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a" -o upstream-source/OrcaSlicer-3c88cf761ea11187b6b7fb48b2e0dd85ddf8a49a-source.zip
+            if ($LASTEXITCODE -ne 0) { throw 'Download source failed' }
+          } else {
+            curl.exe -fL --retry 3 "https://codeload.github.com/Ultimaker/CuraEngine/zip/189a22b361aebdd9b9ff0925546e910814eb3ce4" -o upstream-source/CuraEngine-189a22b361aebdd9b9ff0925546e910814eb3ce4-source.zip
+            if ($LASTEXITCODE -ne 0) { throw 'Download source failed' }
+            curl.exe -fL --retry 3 "https://codeload.github.com/Ultimaker/Cura/zip/961c1c244f9f67790bdb3fe9b72ec5328a5d7e42" -o upstream-source/Cura-961c1c244f9f67790bdb3fe9b72ec5328a5d7e42-source.zip
+            if ($LASTEXITCODE -ne 0) { throw 'Download source failed' }
+          }
+          python PROGRAMA/staged_slicer_lab.py --engine "$env:ENGINE" --archives archives --source-dir upstream-source --target "component-${env:ENGINE}" --report "report-staged-${env:ENGINE}.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: evidencia-${{ matrix.engine }}
-          path: report-${{ matrix.engine }}.json
+          path: |
+            report-${{ matrix.engine }}.json
+            report-staged-${{ matrix.engine }}.json
           if-no-files-found: warn

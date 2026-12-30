@@ -154,9 +154,9 @@ def evaluate(name,text,provenance):
         r["candidato_estatico"]=False;r["erro"]="Número de camadas diferente da moldura nominal"
     return r
 
-def run_orca(root,work,fixture):
+def run_orca(root,work,fixture,profiles=None):
     exe=unique(root,"orca-slicer.exe")
-    profiles=fetch_orca_profiles(work)
+    profiles= profiles if profiles is not None else fetch_orca_profiles(work)
     attempts=[]
     for emit in (True,False):
         dest=work/("initial" if emit else "corrected");dest.mkdir()
