@@ -1809,6 +1809,7 @@ async function painelImpressora(preferredPort = '') {
 // ================================================================= biblioteca interna de instalação, sem navegação externa
 function abrirPosFlash(){return openPostFlash({janela,api,preview:!!window.MESA_PREVIEW,openFrame:()=>{fecharJanela();window.MesaFirstLayerOpen?.();}});}
 window.MesaPostFlashOpen=abrirPosFlash;
+window.MesaPrinterReview=()=>painelImpressora();
 function abrirInstalacao(){
   return openFirmwareLibrary({janela,closeWindow:fecharJanela,api,reviewConnection:()=>painelImpressora(),
     preview:!!window.MESA_PREVIEW,profile:String(S.sel?.impressora||''),openCatalog:()=>openFirmwareCatalog({janela,api,preview:!!window.MESA_PREVIEW,returnToLibrary:abrirInstalacao})});

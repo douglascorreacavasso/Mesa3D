@@ -32,3 +32,5 @@ A candidata não substitui homologação física. Testes de tela usam Chromium c
 - PR30 f34af9e: Prusa embutido, metadados de estimativas e teste de renderização aplicados; estimativa do motor distinguida da visualização.
 - PR32 a487141f: trajeto conservador SCAN3D opt-in, default preservado; prova local no fixture 10.900 arestas depositadas idênticas (XY/E/Z/feed), viagens -41,3%, retrações -40,1%; resultado físico não demonstrado.
 - O instalador Windows **candidato** embute a opção de materialização dos dois motores durante o setup antes do swap; build estável padrão conserva bytes e não ativa a opção. Falha antes/depois do swap deve preservar/restaurar a instalação anterior; perfis ficam em diretório separado. A versão-base exibida continua 3.3B, identificação exata é SHA/artefato da candidata.
+
+Arranque do candidato confirmado: G28 frio, Z5 antes da primeira viagem XY, deslocar-se ao ponto confirmado sem extrusão, então aquecer/aguardar, descer para Z0,20 e depositar. Sem prime line em região não medida. O assistente de fluxo continua acessível por botão de revisão, sem execução automática.

@@ -64,6 +64,30 @@ def _generate_frame(data, material, mesa, bico, diam, temp, bed, speed):
     layers=[dict(z=z,caminhos=[("parede_ext" if i<2 else "parede",path) for i,path in enumerate(paths)]) for z in expected_z]
     body,est=motor._gcode(layers,ajustes)
     if center is not None:
+        # Candidate begins cold. The embedded motor's nominal startup may lower Z before first XY.
+        # Keep the actual deposition path unchanged; move to its first point with verified 5 mm clearance first.
+        rows=body.splitlines()
+        command=lambda line:line.split(';',1)[0].strip()
+        homes=[i for i,line in enumerate(rows) if command(line)=="G28"]
+        if len(homes)!=1:raise ValueError("Arranque da moldura não contém homing único verificável.")
+        home=homes[0]
+        xy_indices=[i for i,line in enumerate(rows) if i>home and re.match(r"^G[01] ",command(line)) and re.search(r"[XY][-+0-9.]",command(line))]
+        if not xy_indices:raise ValueError("Primeira viagem XY ausente.")
+        travel=xy_indices[0];xy=command(rows[travel])
+        if re.search(r"E[-+0-9.]",xy):raise ValueError("Primeira viagem não pode extrudar.")
+        prefix=[line for line in rows[:home] if not re.match(r"^(?:M104|M140|M109|M190)\s",command(line))]
+        if any(re.match(r"^G[01] ",command(line)) or re.match(r"^(?:G91|G92|M82)\b",command(line)) for line in prefix):
+            raise ValueError("Arranque inesperado antes do homing.")
+        middle=rows[home+1:travel]
+        if any(re.match(r"^G[01] ",command(line)) and re.search(r"[XYE][-+0-9.]",command(line)) for line in middle):
+            raise ValueError("Movimento inesperado antes da viagem segura.")
+        tail=rows[travel+1:]
+        first_motion=next((command(line) for line in tail if re.match(r"^G[01] ",command(line))),"")
+        if not re.match(r"^G1 Z0\.20*(?:\s|$)",first_motion):
+            raise ValueError("Descida para primeira camada não verificada no centro observado.")
+        layer_comments=[line for line in middle if line.startswith(";LAYER:")]
+        body="\n".join(prefix+[rows[home],"G1 Z5 F600 ; folga segura antes de XY",rows[travel],
+             "M140 S%d"%bed,"M104 S%d"%temp,"M190 S%d"%bed,"M109 S%d"%temp]+layer_comments+tail)+"\n"
         # The nominal end park (X5/Y85% of a guessed bed) is not part of the measured region.
         body="\n".join(line for line in body.splitlines() if "; apresenta a peça" not in line)+"\n"
         area=data.get("area_confirmada_mm")

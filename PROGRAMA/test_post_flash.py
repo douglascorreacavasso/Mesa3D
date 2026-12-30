@@ -1,4 +1,4 @@
-import unittest,tempfile,json
+import unittest,tempfile,json,re
 from pathlib import Path
 from post_flash import PostFlashSurvey,scale_check,READS
 from primeira_camada import generate
@@ -83,4 +83,13 @@ class TestPostFlash(unittest.TestCase):
             self.assertAlmostEqual((min(xs)+max(xs))/2,100);self.assertAlmostEqual((min(ys)+max(ys))/2,95)
             self.assertTrue(result["preflight"]["aprovado_estatico"])
             self.assertNotIn("; apresenta a peça",result["texto_gcode"])
+            rows=[s.split(";",1)[0].strip() for s in result["texto_gcode"].splitlines()]
+            home=rows.index("G28");firstxy=next(i for i,r in enumerate(rows) if re.match(r"^G[01] ",r) and re.search(r"[XY][-+0-9.]",r))
+            self.assertGreater(firstxy,home)
+            self.assertIn("G1 Z5 F600",rows[home+1:firstxy])
+            self.assertFalse(any(re.match(r"^(M104|M140|M109|M190) ",r) for r in rows[:firstxy]))
+            self.assertFalse(any(re.match(r"^G[01] ",r) and re.search(r"E[-+0-9.]",r) for r in rows[:firstxy+1]))
+            first_deposit=next(i for i,r in enumerate(rows) if re.match(r"^G[01] ",r) and re.search(r"[XY][-+0-9.]",r) and re.search(r"E[+0-9.]",r))
+            self.assertIn("M109 S200",rows[firstxy+1:first_deposit])
+            self.assertTrue(any(re.match(r"^G1 Z0\.20* ",r) for r in rows[firstxy+1:first_deposit]))
 if __name__=="__main__":unittest.main()

@@ -14,7 +14,7 @@
       <label>Temperatura da mesa (°C) <input id="flBed" type="number" min="0" max="90" required></label>
       <label>Velocidade primeira camada (mm/s) <input id="flSpeed" type="number" required min="5" max="25" value="15"></label>
       <label>Mesa confirmada X <input id="flX" type="number" min="40" max="1000" required> Y <input id="flY" type="number" min="40" max="1000" required> Z <input id="flZ" type="number" min="40" max="1000" required></label>
-      <p id="flCalibration" role="status">Verificando diagnóstico e centro físico...</p><button type="button" id="flCalibrate">Abrir perfil pós-flash / medir centro</button>
+      <p id="flCalibration" role="status">Verificando diagnóstico e centro físico...</p><button type="button" id="flCalibrate">Abrir perfil pós-flash / medir centro</button> <button type="button" id="flFlowReview">Revisar alimentação de filamento no assistente</button>
       <label><input id="flConfirm" type="checkbox" required> Conferi origem e nivelamento/Z, bico, material e temperaturas; confirmei alimentação física do filamento no painel. Não é teste de impressão.</label>
       <div class="botoes"><button class="principal" type="submit" id="flGenerate">Revalidar leitura e fatiar candidato</button></div>
       <progress id="flProgress" hidden></progress></form>
@@ -38,6 +38,7 @@
   dialog.addEventListener('cancel',e=>{e.preventDefault();dialog.close();});
   dialog.addEventListener('close',()=>{invalidate();document.getElementById('btUniversal')?.focus();});
   q('flCalibrate').onclick=()=>{dialog.close();window.MesaPostFlashOpen?.();};
+  q('flFlowReview').onclick=()=>{dialog.close();window.MesaPrinterReview?.();};
   const onOpen=()=>{
     if(dialog.open)return;
     calibration=null;invalidate();
