@@ -27,6 +27,10 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(WEB))) as s
                 page.add_init_script("try{localStorage.setItem('imp3d_tour_visto','1')}catch{}")
                 page.goto(url,wait_until='domcontentloaded')
                 page.wait_for_function('window.IMP3D && window.IMP3D.S.perfis',timeout=25000)
+                # Simple mode intentionally compacts advanced tools. Follow the real UI, not a hidden control.
+                expect(page.locator('#btUniversal')).to_be_hidden()
+                page.locator('#practiceMore').click()
+                expect(page.locator('#btUniversal')).to_be_visible()
                 page.locator('#btUniversal').click()
                 cards=page.locator('#testGallery .test-gallery-card')
                 assert len(MODELS)==5

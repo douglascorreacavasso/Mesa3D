@@ -10,7 +10,7 @@ OUT=Path(__file__).resolve().parents[1]/'docs'/'browser-results'/'integrated-ux'
 OUT.mkdir(parents=True,exist_ok=True)
 def run():
  with sync_playwright() as pw:
-  browser=pw.chromium.launch(headless=True,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+  browser=pw.chromium.launch(executable_path=os.environ.get('MESA3D_CHROMIUM_PATH') or None,headless=True,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
   try:
    for w,h in [(1180,666),(1920,1046)]:
     page=browser.new_page(viewport={'width':w,'height':h}); errors=[];calls=[]
@@ -60,6 +60,9 @@ def run():
      page.keyboard.press('Escape');page.locator('#sessionMenu').wait_for(state='hidden')
      toggle=page.locator('#btPainel');toggle.click();assert toggle.inner_text()=='→' and not page.locator('#lateral').is_visible()
      toggle.click();assert toggle.inner_text()=='←' and page.locator('#lateral').is_visible()
+     assert not page.locator('#btManual').is_visible() # approved compact mode
+     page.locator('#practiceMore').click()
+     page.locator('#btManual').wait_for(state='visible')
      page.locator('#btManual').click();page.locator('#mesaInternalDialog').wait_for(state='visible')
      page.frame_locator('#mesaInternalFrame').locator('a[data-mesa-return]').wait_for(state='visible')
      page.locator('#mesaInternalClose').click();page.locator('#mesaInternalDialog').wait_for(state='hidden')
