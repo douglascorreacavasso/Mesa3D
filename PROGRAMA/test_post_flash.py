@@ -23,8 +23,9 @@ class TestPostFlash(unittest.TestCase):
         self.op("diagnosticar",confirmado=True)
         self.c.temp=25.0
         for pos in [(10,15,10),(190,15,10),(190,175,10),(10,175,10),(100,95,10)]:
-            self.c.pos=pos;self.op("registrar",visual_confirmado=True)
-        return self.op("validar",medidas_confirmadas=True,medido_x=x,medido_y=y,altura_util=280)
+            self.c.pos=pos;self.op("registrar",visual_confirmado=True,**({"folga_fisica_mm":10} if pos==(100,95,10) else {}))
+        self.c.pos=(100,95,20);self.op("registrar_altura_z",visual_confirmado=True,folga_fisica_mm=20)
+        return self.op("validar",medidas_confirmadas=True,plano_z_confirmado=True,medido_x=x,medido_y=y,altura_util=280)
     def data(self):
         s=self.s.public();return {"calibracao_id":s["id"],"calibracao_rev":s["rev"],"revalidar_leitura":True,"mesa":[235,235,280]}
     def test_report_real_format_and_cold_targets_hot_no_motion(self):
@@ -49,6 +50,19 @@ class TestPostFlash(unittest.TestCase):
             saved=json.loads((Path(d)/r["arquivo_observacao"]).read_text(encoding="utf8"))
             self.assertFalse(saved["perfil_alterado"]);self.assertEqual(saved["centro_logico_mm"],[100.,95.])
             self.assertEqual(PostFlashSurvey(d).public()["estado"],"sem_sessao")
+    def test_z_origin_and_scale_divergence_block(self):
+        self.survey()
+        # New reading with deliberate logical origin error, separate from XY.
+        self.op("diagnosticar",confirmado=True);self.c.temp=25
+        for pos in [(10,15,10),(190,15,10),(190,175,10),(10,175,10),(100,95,10)]:
+            self.c.pos=pos;self.op("registrar",visual_confirmado=True,**({"folga_fisica_mm":8} if pos==(100,95,10) else {}))
+        self.c.pos=(100,95,20);self.op("registrar_altura_z",visual_confirmado=True,folga_fisica_mm=18)
+        r=self.op("validar",medidas_confirmadas=True,plano_z_confirmado=True,medido_x=180,medido_y=160,altura_util=280)
+        self.assertEqual(r["estado"],"divergente");self.assertEqual(r["eixos"]["Z"]["origem_logica_estimada_plano_mm"],2)
+        with self.assertRaises(ValueError):self.s.generation_center(self.c,self.data())
+    def test_missing_plane_confirmation_blocks(self):
+        self.survey()
+        with self.assertRaises(ValueError):self.op("validar",medidas_confirmadas=True,plano_z_confirmado=False,medido_x=180,medido_y=160,altura_util=280)
     def test_port_or_settings_change_invalidates(self):
         self.survey();self.c.step=80
         with self.assertRaises(ValueError):self.s.generation_center(self.c,self.data())

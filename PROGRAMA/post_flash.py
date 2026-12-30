@@ -112,10 +112,25 @@ class PostFlashSurvey:
             if xyz[2]<5:raise ValueError("Confirme a posição com bico elevado pelo menos 5 mm; use apenas o painel físico.")
             if any(abs(v)>5000 for v in xyz):raise ValueError("Coordenadas reportadas inválidas.")
             if any(math.dist(xyz[:2],p["logico_mm"][:2])<2 for p in s["pontos"]):raise ValueError("Ponto repetido; confira visualmente.")
-            s["pontos"].append({"nome":POINTS[i],"logico_mm":xyz,"observacao_operador":True})
+            point={"nome":POINTS[i],"logico_mm":xyz,"observacao_operador":True}
+            if i==4:point["folga_fisica_mm"]=number(data.get("folga_fisica_mm"),5,100,"folga física do bico ao plano da mesa, medida com régua")
+            s["pontos"].append(point)
+            s["rev"]+=1;return self.public()
+        if op=="registrar_altura_z":
+            if s["estado"]!="medicao" or len(s["pontos"])!=5 or data.get("visual_confirmado") is not True:
+                raise ValueError("Registre primeiro o centro e a primeira folga física.")
+            t=temperature(self.read(conn,"M105"));s["temperatura"]=t
+            if t["alvo_bico"]!=0 or t["alvo_mesa"]!=0 or t["bico"]>45 or t["mesa"]>45:raise ValueError("Aguarde resfriamento antes da segunda medida.")
+            xyz=list(reported_xyz(self.read(conn,"M114")));center=s["pontos"][4]
+            if math.dist(xyz[:2],center["logico_mm"][:2])>.2 or xyz[2]<5:raise ValueError("Mantenha o centro XY e observe folga física segura.")
+            gap=number(data.get("folga_fisica_mm"),5,100,"segunda folga física medida com régua")
+            dz=xyz[2]-center["logico_mm"][2];dg=gap-center["folga_fisica_mm"]
+            if abs(dz)<5 or abs(dg)<2 or dz*dg<=0:raise ValueError("Duas alturas distintas com sentido Z coerente são necessárias; jamais procure o batente.")
+            s["segunda_altura_z"]={"logico_mm":xyz,"folga_fisica_mm":gap,"observacao_operador":True}
             s["rev"]+=1;return self.public()
         if op=="validar":
-            if len(s["pontos"])!=5 or data.get("medidas_confirmadas") is not True:raise ValueError("Registre quatro cantos internos e centro físico, depois confirme as medidas de régua.")
+            if s["estado"] not in ("medicao","divergente"):raise ValueError("Inicie novo diagnóstico para revisar uma validação já concluída.")
+            if len(s["pontos"])!=5 or not s.get("segunda_altura_z") or data.get("medidas_confirmadas") is not True or data.get("plano_z_confirmado") is not True:raise ValueError("Registre quatro cantos, centro e duas folgas físicas Z; confirme plano/nivelamento com verificação independente do operador.")
             p=[x["logico_mm"] for x in s["pontos"]]; fl,fr,br,bl,c=p
             # Reported corners of the measured safe rectangle; reject crossing or skew.
             if min(fr[0]-fl[0],br[0]-bl[0],bl[1]-fl[1],br[1]-fr[1])<20:raise ValueError("Ordem ou orientação dos cantos não confirmada.")
@@ -124,6 +139,16 @@ class PostFlashSurvey:
             dx=(fr[0]-fl[0]+br[0]-bl[0])/2;dy=(bl[1]-fl[1]+br[1]-fr[1])/2
             axes={k:scale_check(data.get("medido_"+k.lower()),v,s["configuracao"]["passos"][k]) for k,v in (("X",dx),("Y",dy))}
             measured_z=number(data.get("altura_util"),40,1000,"altura física útil Z; use documentação/equipamento")
+            first=s["pontos"][4];second=s["segunda_altura_z"]
+            dz=second["logico_mm"][2]-first["logico_mm"][2];dg=second["folga_fisica_mm"]-first["folga_fisica_mm"]
+            axes["Z"]=scale_check(abs(dg),abs(dz),s["configuracao"]["passos"]["Z"])
+            ratio=axes["Z"]["razao"]
+            origin=first["logico_mm"][2]-first["folga_fisica_mm"]/ratio
+            axes["Z"]["origem_logica_estimada_plano_mm"]=round(origin,4)
+            axes["Z"]["referencia_coerente"]=abs(origin)<=.25
+            axes["Z"]["plano_nivelamento_confirmado_operador"]=True
+            # Ruler measurements are not submillimetric certification. Independent operator verification required.
+            axes["Z"]["coerente"]=axes["Z"]["coerente"] and axes["Z"]["referencia_coerente"]
             # Center is physically observed separately, not nominal half of 235.
             cx,cy=c[:2];tol=max(2,min(dx,dy)*.03)
             center_ok=abs(cx-(xmin+xmax)/2)<=tol and abs(cy-(ymin+ymax)/2)<=tol and xmin+12<=cx<=xmax-12 and ymin+12<=cy<=ymax-12
