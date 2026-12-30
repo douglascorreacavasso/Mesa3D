@@ -5,7 +5,7 @@
 <title>Mesa 3D · Engenharia de impressão</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="mesa3d.svg">
-<link rel="stylesheet" href="estilo.css"><link rel="stylesheet" href="printer-discovery.css"><link rel="stylesheet" href="cain-mesa.css">
+<link rel="stylesheet" href="estilo.css"><link rel="stylesheet" href="firmware-library.css"><link rel="stylesheet" href="printer-discovery.css"><link rel="stylesheet" href="cain-mesa.css">
 <!-- Impressora 3D v2.0 (Claude, 07/12/2026). Tela no jeito do PrusaSlicer 2.9.5 (mesmas abas, barras, painéis, nomes em português
      da tradução oficial e cores da visualização), especializada na impressora do doug. Ícones: PrusaSlicer (AGPL-3.0), ver icones/LEIA-ME_ORIGEM.txt.
      O fatiador é o nosso (E:\PROJETOS\SCAN3D\PROGRAMA\scan3d\fatiador.py); o PrusaSlicer de verdade só entra no extra "Comparar". -->
@@ -27,7 +27,7 @@
   </div>
   <div id="topoDir">
     <button class="bt-topo" id="saveSession" title="Salvar geometria e posições no computador">Salvar sessão</button><button class="bt-topo" id="restoreSession">Recuperar</button><button class="bt-topo" id="previousSession">Anterior</button><a class="bt-topo" id="managerLink" href="/gerencia.html">Motores</a><a class="bt-topo" href="conhecimento.html" id="knowledgeLink">Conhecimento</a> <a class="bt-topo" href="ferramentas-gcode.html" id="gcodeToolsLink">Ferramentas de G-code</a>
-    <button class="bt-topo" id="autoSession" title="Salvamento automático da geometria">Auto: iniciar</button><button class="bt-topo" id="autoRecover">Recuperar auto</button><button class="bt-topo" id="autoPrevious">Auto anterior</button><button class="bt-topo" id="installLocal" onclick="location.href='/distribuicao/'">↓ Instalação</button>
+    <button class="bt-topo" id="autoSession" title="Salvamento automático da geometria">Auto: iniciar</button><button class="bt-topo" id="autoRecover">Recuperar auto</button><button class="bt-topo" id="autoPrevious">Auto anterior</button><button type="button" class="bt-topo" id="installLocal" title="Biblioteca interna de instalação do aplicativo, firmware e cópias de configuração">Instalação</button>
     <button class="bt-topo" onclick="location.href='central.html'">Central universal</button>
     <button id="btPainel" class="bt-topo" aria-expanded="true">Painel</button>
     <button class="bt-topo" id="btUniversal">Testes universais</button><button class="bt-topo" id="btFirstLayer">Primeira camada</button><button id="btDiagnostico" class="bt-topo" title="Verificar ambiente local, versão e portas sem conectar">Diagnóstico do ambiente</button>
@@ -248,7 +248,7 @@
 <script src="tour.js"></script>
 <script src="first-layer.js" defer></script>
 <script src="continuidade.js" defer></script>
-<script>if(window.MESA_PREVIEW)document.getElementById("installLocal").onclick=()=>{if(window.parent!==window)window.parent.document.getElementById("download").click();else location.href="../../index.html"};</script><script id="aviso-so-no-computador">/* programa local: fora do proprio PC, manda para o aviso */
+<script id="aviso-so-no-computador">/* programa local: fora do proprio PC, manda para o aviso */
 (function(){
   try{
     var h = location.hostname;

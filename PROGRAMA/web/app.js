@@ -22,6 +22,7 @@ import {validAssembly,classifyLink,assemblyReport,assemblyManual,assemblyStepSta
 
 import {mountDetection, requestInventory} from './printer-discovery.mjs';
 import {openBedCalibration} from './bed-calibration.mjs';
+import {openFirmwareLibrary} from './firmware-library-ui.mjs';
 
 const SIM_MARK = "; MESA3D_SIMULACAO_NAO_IMPRIMIR";
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1764,6 +1765,15 @@ async function painelImpressora(preferredPort = '') {
   if(closed)return;
   atualizar(); clearInterval(vigiaImp); vigiaImp = setInterval(()=>{if(!closed){atualizar();portas(false).catch(()=>{});}}, 2000);
 }
+
+// ================================================================= biblioteca interna de instalação, sem navegação externa
+function abrirInstalacao(){
+  return openFirmwareLibrary({janela,closeWindow:fecharJanela,api,reviewConnection:()=>painelImpressora(),
+    preview:!!window.MESA_PREVIEW,profile:String(S.sel?.impressora||'')});
+}
+$('#installLocal').onclick=abrirInstalacao;
+// Links locais antigos agora voltam à bancada e abrem o mesmo modal.
+if(!window.MESA_PREVIEW&&new URLSearchParams(location.search).get('instalacao')==='1')setTimeout(abrirInstalacao,0);
 
 // ================================================================= manual e passo a passo
 $('#btManual').onclick = () => { location.href='manual.html'; };
