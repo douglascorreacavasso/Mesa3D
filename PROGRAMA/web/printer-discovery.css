@@ -1,17 +1,22 @@
-/* Faixa de atendimento independente da bancada e da barra superior rolável. */
-#detectorImpressora{flex:0 0 auto;box-sizing:border-box;min-width:0;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:7px 12px;background:linear-gradient(90deg,#102638,#0d1a2a);border-bottom:1px solid #2b6071;z-index:19;color:#e0f5ff;font-size:12.5px}
+/* Detecção integrada à barra de comandos, sem linha ou faixa exclusiva. */
+#topoDir>#detectorImpressora{position:relative;display:flex;flex:0 0 auto;align-items:center;margin:0;padding:0;min-width:0;min-height:0;overflow:visible}
 #detectorImpressora [hidden]{display:none!important}
-#detectorImpressora button{min-height:32px;border:1px solid #3b7889;background:#153c4b;color:#e0f5ff;border-radius:7px;padding:4px 10px;font-weight:600}
+#detectorImpressora button{min-height:30px;border:1px solid #3b7889;background:#153c4b;color:#e0f5ff;border-radius:7px;padding:4px 9px;font-weight:600}
 #detectorImpressora button:disabled{opacity:.65;cursor:wait}
-#detectorImpressora #mdDetectScan{color:#06272c;background:#58e6bc;border-color:#58e6bc;font-weight:800}
+#detectorImpressora #mdDetectScan{display:flex;align-items:center;gap:6px;color:#06272c;background:#58e6bc;border-color:#58e6bc;font-weight:800;white-space:nowrap}
 #detectorImpressora #mdDetectScan.md-detect-attention{animation:mdDetectPulse 2.4s ease-in-out 4}
 @keyframes mdDetectPulse{50%{box-shadow:0 0 0 3px rgba(88,230,188,.26),0 0 12px rgba(88,230,188,.16)}}
 @media(prefers-reduced-motion:reduce){#detectorImpressora #mdDetectScan{animation:none!important}}
-#mdDetectState{flex:1 1 270px;overflow-wrap:anywhere;font-weight:600}
-#mdDetectPhase{color:#a3cbd8}
-#mdDetectProgress{width:120px;max-width:100%;accent-color:#58e6bc}
+#mdDetectBadge{font-size:11px;border-radius:4px;padding:1px 4px;background:#0c41424d;color:#06272c;max-width:72px;overflow:hidden;text-overflow:ellipsis}
+#mdDetectPopover{position:absolute;top:calc(100% + 6px);left:0;z-index:65;width:min(440px,calc(100vw - 24px));max-height:min(56vh,400px);overflow-y:auto;display:flex;flex-direction:column;align-items:stretch;gap:7px;color:#e0f5ff;padding:12px;background:linear-gradient(135deg,#102638,#0d1a2a);border:1px solid #2b6071;border-radius:10px;box-shadow:0 12px 28px #0009;white-space:normal;font-size:12.5px}
+#mdDetectHeading{display:flex;justify-content:space-between;gap:8px;align-items:center}
+#detectorImpressora #mdDetectDismiss{padding:0 8px;font-size:18px;min-height:26px}
+#mdDetectState{overflow-wrap:anywhere;font-weight:600}
+#mdDetectPhase{color:#a3cbd8;overflow-wrap:anywhere}
+#mdDetectProgress{width:100%;max-width:100%;accent-color:#58e6bc}
 #mdDetectActions{display:flex;gap:5px;align-items:center;flex-wrap:wrap;min-width:0}
-#mdDetectPort{max-width:240px;min-width:0}
-#mdDetectDetail{color:#a3cbd8;flex-basis:100%;overflow-wrap:anywhere}
-#detectorImpressora[data-state="error"]{border-color:#df9c67}
-#detectorImpressora[data-state="connected"]{border-color:#58e6bc}
+#mdDetectPort{max-width:100%;min-width:0}
+#mdDetectDetail{color:#a3cbd8;overflow-wrap:anywhere}
+#detectorImpressora[data-state="error"] #mdDetectPopover{border-color:#df9c67}
+#detectorImpressora[data-state="connected"] #mdDetectPopover{border-color:#58e6bc}
+@media(max-width:650px){#detectorImpressora #mdDetectScan{min-height:27px;font-size:12px;padding:3px 6px}}

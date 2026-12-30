@@ -53,8 +53,18 @@ export function mountDetection({root, request, openPanel, preview=false, interva
   const scan = el('mdDetectScan'), text = el('mdDetectState'), phase = el('mdDetectPhase'),
     progress = el('mdDetectProgress'), actions = el('mdDetectActions'),
     port = el('mdDetectPort'), review = el('mdDetectReview'), decline = el('mdDetectDecline'),
-    deep = el('mdDetectDeep'), detail = el('mdDetectDetail');
+    deep = el('mdDetectDeep'), detail = el('mdDetectDetail'),
+    popover = el('mdDetectPopover'), dismiss = el('mdDetectDismiss'), badge = el('mdDetectBadge');
   let busy=false, previous='', result=null, muted=false;
+  function openDetails(open) {
+    if(!popover) return;
+    popover.hidden=!open;
+    scan.setAttribute('aria-expanded', String(open));
+  }
+  function showBadge(label) {
+    if(badge){badge.textContent=label;badge.hidden=!label;}
+    scan.title=text.textContent;
+  }
   function paintProgress(done,total,label) {
     phase.textContent=label+' ('+Math.round(done/total*100)+'% das etapas)'; progress.max=total; progress.value=done;
     progress.hidden=false;
@@ -80,14 +90,17 @@ export function mountDetection({root, request, openPanel, preview=false, interva
     scan.classList.toggle('md-detect-attention',r.state!=='connected' && !muted);
     if(r.state==='connected') {
       text.textContent=r.connected==='VIRTUAL'?'Simulação virtual ativa; não é impressora física.':'Conexão ativa: '+r.connected+'.';
+      showBadge(r.connected);
       detail.textContent='Abra o painel de impressora para consultar o estado.';
       review.hidden=false; review.textContent='Abrir painel de impressora'; actions.hidden=false;
     } else if(candidate) {
       text.textContent=r.ports.length+' porta(s) COM detectada(s). Possível impressora; firmware ainda não confirmado.';
+      showBadge(String(r.ports.length)+' COM');
       detail.textContent=muted?'Conexão adiada. Você pode detectar novamente.':'É a sua impressora? Selecione a porta e revise a conexão.';
       review.textContent='Sim, revisar conexão';
     } else {
       text.textContent='Nenhuma porta COM disponível no momento.';
+      showBadge('0 COM');
       detail.textContent=muted?'Busca adiada. Nenhuma porta foi aberta.':'A impressora está ligada e conectada ao USB?';
     }
     if(r.deep && !muted){
@@ -110,6 +123,7 @@ export function mountDetection({root, request, openPanel, preview=false, interva
       }else{
         root.dataset.state='scanning'; scan.classList.remove('md-detect-attention');
         text.textContent=deepScan?'Busca profunda passiva em andamento…':'Detectando possíveis impressoras…';
+        showBadge('⋯');
         detail.textContent='Nenhuma porta serial será aberta durante a busca.';
         actions.hidden=true;
         const next=await (deepScan?scanDeep:scanPassive)(request,paintProgress);
@@ -118,22 +132,25 @@ export function mountDetection({root, request, openPanel, preview=false, interva
     }catch(error){
       if(!silent || root.dataset.state!=='error'){
         root.dataset.state='error'; text.textContent='Não foi possível concluir a detecção.';
+        showBadge('Erro');
         phase.textContent='Falhou: '+String(error?.message||error); progress.hidden=true;
         detail.textContent='O resultado é desconhecido. Clique em Detectar impressora para tentar novamente.';
         actions.hidden=true; scan.classList.add('md-detect-attention'); previous=''; result=null;
       }
     }finally{busy=false; scan.disabled=false; deep.disabled=false; review.disabled=false;}
   }
-  scan.addEventListener('click',()=>run());
+  scan.addEventListener('click',()=>{openDetails(true);return run();});
+  dismiss?.addEventListener('click',()=>{openDetails(false);scan.focus?.();});
+  popover?.addEventListener('keydown',e=>{if(e.key==='Escape'){openDetails(false);scan.focus?.();}});
   deep.addEventListener('click',()=>run({deepScan:true}));
   review.addEventListener('click',()=>{
     if(busy || !result) return;
     const target=result.connected||port.value;
-    if(target)openPanel(target); // Selection/review only. No POST or COM open here.
+    if(target){openDetails(false);openPanel(target);} // Selection/review only. No POST or COM open here.
   });
-  decline.addEventListener('click',()=>{if(result&&!busy){muted=true;render(result);}});
+  decline.addEventListener('click',()=>{if(result&&!busy){muted=true;render(result);openDetails(false);}});
   if(preview){
-    root.dataset.state='preview'; text.textContent='Demonstração: detecção física indisponível.';
+    root.dataset.state='preview'; text.textContent='Demonstração: detecção física indisponível.';showBadge('Demo');
     actions.hidden=true; detail.textContent='Use o programa instalado no Windows.'; scan.disabled=true;
     return {dispose(){}};
   }

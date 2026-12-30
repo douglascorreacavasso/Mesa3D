@@ -1,0 +1,21 @@
+name: BLU3 firmware catalog and physical evidence
+on:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  synthetic:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: PROGRAMA
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest -v test_firmware_catalog test_robin_family_xy
+      - run: node --check web/firmware-catalog-ui.mjs
+      - run: node --check web/app.js
