@@ -105,6 +105,9 @@ class PostFlashSurvey:
         if data.get("id")!=s["id"] or data.get("rev")!=s["rev"]:raise ValueError("Dados desatualizados, reabra o assistente.")
         if op=="registrar":
             if s["estado"]!="medicao" or len(s["pontos"])>=5 or data.get("visual_confirmado") is not True:raise ValueError("Posicione manualmente o ponto indicado, parado e com folga, então confirme.")
+            t=temperature(self.read(conn,"M105"));s["temperatura"]=t
+            if t["alvo_bico"]!=0 or t["alvo_mesa"]!=0 or t["bico"]>45 or t["mesa"]>45:
+                raise ValueError("Aguarde bico e mesa esfriarem até 45 °C, alvos zerados, antes de medir com régua. Nenhum comando térmico foi enviado.")
             xyz=list(reported_xyz(self.read(conn,"M114")));i=len(s["pontos"])
             if xyz[2]<5:raise ValueError("Confirme a posição com bico elevado pelo menos 5 mm; use apenas o painel físico.")
             if any(abs(v)>5000 for v in xyz):raise ValueError("Coordenadas reportadas inválidas.")

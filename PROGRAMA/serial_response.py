@@ -31,6 +31,7 @@ def parse_soft_endstops(lines):
                 raise ValueError("M211 status contraditório.")
             flags.append(value)
         elif box:
+            if not flags:raise ValueError('M211 limites antes do estado; possível resposta fora de ordem.')
             bounds.append(tuple(map(float,box.groups())))
     if not flags or not bounds:raise ValueError("M211 resposta incompleta.")
     if any(x!=flags[0] for x in flags) or any(x!=bounds[0] for x in bounds):

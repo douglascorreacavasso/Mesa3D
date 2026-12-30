@@ -15,7 +15,7 @@
       <label>Velocidade primeira camada (mm/s) <input id="flSpeed" type="number" required min="5" max="25" value="15"></label>
       <label>Mesa confirmada X <input id="flX" type="number" min="40" max="1000" required> Y <input id="flY" type="number" min="40" max="1000" required> Z <input id="flZ" type="number" min="40" max="1000" required></label>
       <p id="flCalibration" role="status">Verificando diagnóstico e centro físico...</p><button type="button" id="flCalibrate">Abrir perfil pós-flash / medir centro</button>
-      <label><input id="flConfirm" type="checkbox" required> Conferi medidas, origem cartesiana, bico, material e temperaturas no equipamento ou perfil do fabricante.</label>
+      <label><input id="flConfirm" type="checkbox" required> Conferi origem e nivelamento/Z, bico, material e temperaturas; confirmei alimentação física do filamento no painel. Não é teste de impressão.</label>
       <div class="botoes"><button class="principal" type="submit" id="flGenerate">Revalidar leitura e fatiar candidato</button></div>
       <progress id="flProgress" hidden></progress></form>
       <svg id="flPreview" viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="Vista superior da trajetória real" hidden style="max-width:100%;background:#102f45;border:1px solid #286478"><polyline id="flLine" fill="none" stroke="#26e5b5" stroke-width="4"/></svg>

@@ -31,7 +31,7 @@ class TestCorrelation(unittest.TestCase):
         self.assertEqual(parse_soft_endstops(result),{"enabled":True,"min":[0.,-5.,0.],"max":[235.,235.,280.]})
         self.assertNotIn(TEMP,result)
     def test_m211_needs_both_parts_and_rejects_conflicts(self):
-        for lines in (["M211 S1 ; ON","ok"],["Min: X0 Y-5 Z0 Max: X235 Y235 Z280","ok"],["M211 S0 ; ON","Min: X0 Y-5 Z0 Max: X235 Y235 Z280","ok"]):
+        for lines in (["M211 S1 ; ON","ok"],["Min: X0 Y-5 Z0 Max: X235 Y235 Z280","ok"],["Min: X0 Y-5 Z0 Max: X235 Y235 Z280","M211 S1 ; ON","ok"],["M211 S1 ; ON",XYZ,"ok"],["M211 S0 ; ON","Min: X0 Y-5 Z0 Max: X235 Y235 Z280","ok"]):
             r=Response("M211")
             for l in lines:r.feed(l)
             self.assertFalse(r.done)

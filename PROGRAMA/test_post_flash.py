@@ -4,7 +4,7 @@ from post_flash import PostFlashSurvey,scale_check,READS
 from primeira_camada import generate
 class Fake:
     def __init__(self):
-        self.porta=object();self.info={"porta":"COM3","baud":250000};self.pos=(0,-5,10);self.sent=[];self.step=160;self.target=0
+        self.porta=object();self.info={"porta":"COM3","baud":250000};self.pos=(0,-5,10);self.sent=[];self.step=160;self.target=0;self.temp=162.63
     def situacao(self):return {"conectado":True,"imprimindo":False,"info":self.info}
     def comando(self,c,timeout,expected_port):
         assert expected_port is self.porta and c in READS
@@ -14,13 +14,14 @@ class Fake:
           "M211":["M211 S1 ; ON","Min: X0 Y-5 Z0 Max: X235 Y235 Z280","ok"],
           "M114":["X:%s Y:%s Z:%s E:0 Count X:0 Y:0 Z:0"%self.pos,"ok"],
           "M119":["x_min: triggered","y_min: triggered","z_min: open","ok"],
-          "M105":[f"ok T:162.63 /{self.target} B:25 /0"]}[c]
+          "M105":[f"ok T:{self.temp} /{self.target} B:25 /0"]}[c]
 class TestPostFlash(unittest.TestCase):
     def setUp(self):self.c=Fake();self.s=PostFlashSurvey()
     def op(self,op,**d):
         s=self.s.public();return self.s.action(self.c,{"acao":op,"id":s.get("id"),"rev":s.get("rev"),**d})
     def survey(self,x=180,y=160):
         self.op("diagnosticar",confirmado=True)
+        self.c.temp=25.0
         for pos in [(10,15,10),(190,15,10),(190,175,10),(10,175,10),(100,95,10)]:
             self.c.pos=pos;self.op("registrar",visual_confirmado=True)
         return self.op("validar",medidas_confirmadas=True,medido_x=x,medido_y=y,altura_util=280)
@@ -52,6 +53,10 @@ class TestPostFlash(unittest.TestCase):
         self.survey();self.c.step=80
         with self.assertRaises(ValueError):self.s.generation_center(self.c,self.data())
         self.assertEqual(self.s.public()["estado"],"divergente")
+    def test_hot_measurement_blocked_without_motion(self):
+        self.op("diagnosticar",confirmado=True);before=list(self.c.sent)
+        with self.assertRaisesRegex(ValueError,"esfriarem"):self.op("registrar",visual_confirmado=True)
+        self.assertEqual(self.c.sent[len(before):],["M105"])
     def test_heat_target_blocks_without_command(self):
         self.survey();self.c.target=200
         with self.assertRaises(ValueError):self.s.generation_center(self.c,self.data())
