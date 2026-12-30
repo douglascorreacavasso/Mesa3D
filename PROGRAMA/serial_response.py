@@ -5,7 +5,7 @@ from serial_win import is_ack, is_failure
 QUERY = frozenset(("M115","M105","M114","M119","M503"))
 NUM = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)"
 XYZ = re.compile(r"^(?:ok\s+)?X:\s*"+NUM+r"\s+Y:\s*"+NUM+r"\s+Z:\s*"+NUM+r"(?:\s|$)",re.I)
-TEMP = re.compile(r"^(?:ok\s+)?T(?:\d+)?:\s*"+NUM+r"\s*/\s*"+NUM+r".*\bB:\s*"+NUM+r"\s*/\s*"+NUM,re.I)
+TEMP = re.compile(r"^(?:ok\s+)?T(?:\d+)?:\s*"+NUM+r"\s*/\s*"+NUM+r"(?:\s|$)",re.I)
 IDENTITY = re.compile(r"^(?:ok\s+)?(?:FIRMWARE_NAME|Firmware)\s*:\s*\S",re.I)
 ENDSTOP = re.compile(r"^(?:[xyz]\d?_(?:min|max)|z_probe|filament)\s*:\s*(?:open|TRIGGERED)\s*$",re.I)
 SETTINGS = re.compile(r"^(?:echo:\s*)?(?:G21|G20|M(?:92|200|201|203|204|205|206|301|304|420|851))(?=\s|$)",re.I)
