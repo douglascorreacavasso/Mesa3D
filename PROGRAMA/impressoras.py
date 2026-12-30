@@ -367,6 +367,7 @@ class Conexao:
         self.desconectar()
         self._stream_uncertain = False
         self.estado.pop('erro_stream_serial', None)
+        self.estado.pop('diagnostico_m115', None)
         try:
             if porta == "VIRTUAL":
                 self.porta, self.info = Virtual(mesa), dict(porta="VIRTUAL", firmware="Marlin (virtual)", modelo="Impressora Virtual")
@@ -376,9 +377,14 @@ class Conexao:
             self._log("conectado em %s" % porta)
             r = self.comando("M115", 4)
             if porta!="VIRTUAL" and not SW.valid_ack(r):
-                raise RuntimeError("Porta abriu, mas o firmware não confirmou M115. Confira cabo, velocidade e modelo.")
+                raise RuntimeError("Porta abriu, mas M115 retornou falha ou ACK inválido. Confira cabo, velocidade e modelo.")
             identity = ler_m115(r)
             self.info.update({k: v for k, v in identity.items() if v or k.startswith("firmware_") or k == "m115_ack"})
+        except OSError as exc:
+            self.desconectar()
+            if getattr(exc,"winerror",None)==5 or "erro 5" in str(exc).lower() or "error 5" in str(exc).lower():
+                raise RuntimeError("Não foi possível obter a COM exclusiva: acesso negado (Windows erro 5). Pode estar ocupada por OctoPrint ou outro programa, ou não acessível. Verifique o host e a porta; nenhuma disputa/reconexão automática foi feita.") from exc
+            raise
         except Exception:
             self.desconectar()
             raise
@@ -443,6 +449,13 @@ class Conexao:
                 time.sleep(0.01)
             self._stream_uncertain = True
             self.estado["erro_stream_serial"] = "Resposta sem correlação para " + linha.split()[0] + "; reconexão segura necessária."
+            if linha.upper()=="M115":
+                diag=resposta.diagnostic()
+                self.estado["diagnostico_m115"]=diag
+                if not diag["linhas_recebidas"]:motivo="nenhuma linha recebida (cabo, baud ou boot sem resposta)"
+                elif diag["payload_correlato"]:motivo="identidade recebida, mas faltou ACK correlato"
+                else:motivo="dados recebidos, mas sem declaração de identidade M115 correlata"
+                self.estado["erro_stream_serial"] += " M115: "+motivo+". ACK isolado e temperatura não confirmam firmware; confira baud e se outro host está conectado."
             raise RuntimeError(self.estado["erro_stream_serial"])
 
     def _temp(self, l):
