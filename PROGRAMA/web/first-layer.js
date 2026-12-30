@@ -118,10 +118,18 @@
     }catch(e){if(thisGeneration===generation)q('flResult').textContent='Erro: '+e.message;}
     finally{if(thisGeneration===generation){q('flProgress').hidden=true;q('flGenerate').disabled=false;}}
   };
-  q('flExport').onclick=()=>{
+  q('flExport').onclick=async()=>{
     if(!result||!result.preflight.aprovado_estatico)return;
-    const url=URL.createObjectURL(new Blob([result.texto_gcode],{type:'text/plain'}));
-    const a=document.createElement('a');a.href=url;a.download=result.nome;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const current=result, button=q('flExport');
+    button.disabled=true;
+    try{
+      const {saveGcode}=await import('./gcode-export.mjs');
+      const saved=await saveGcode(current.texto_gcode,current.nome);
+      if(result===current)q('flResult').textContent=saved.confirmed ?
+        'G-code gravado e verificado: '+saved.path+' ('+saved.bytes+' bytes).' :
+        'Download solicitado ao navegador; arquivo ainda não confirmado.';
+    }catch(e){if(result===current)q('flResult').textContent='Exportação não confirmada: '+e.message;}
+    finally{if(result===current)button.disabled=false;}
   };
   window.MesaFirstLayerOpen=onOpen;
 })();
