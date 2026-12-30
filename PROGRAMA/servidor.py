@@ -692,6 +692,7 @@ GET["/api/prusa/status"] = lambda d: prusa_local.engine_info()
 GET["/api/pesquisa/fatiadores"] = lambda d: pesquisa_fatiadores.fontes()
 POST["/api/pesquisa/avaliar_gcodes"] = pesquisa_fatiadores.compare
 POST["/api/exportar-gcode"] = export_gcode.export_gcode
+POST["/api/exportar-stl-universal"] = lambda d: export_gcode.export_catalog_stl(d, os.path.join(WEB, "testes-universais"))
 def pesquisa_bancada(d):
     if CON.situacao().get("imprimindo"):
         raise ValueError("Aguarde o término da impressão para experimentar motores.")
