@@ -40,10 +40,22 @@ class Octo:
         self.dados=dados
         self.opener=opener or build_opener(ProxyHandler({}),NoRedirect())
         self.key_loader=key_loader or load_key
-    def _req(self,key,data=None):
-        q=Request("http://127.0.0.1:5000/api/job",data=data,headers={"X-Api-Key":key,"Content-Type":"application/json","Accept":"application/json"},method="POST" if data is not None else "GET")
+    def _req(self,key,data=None,path="job"):
+        if path not in ("job","printer") or (path=="printer" and data is not None): raise ValueError("Rota invalida")
+        q=Request("http://127.0.0.1:5000/api/"+path,data=data,headers={"X-Api-Key":key,"Content-Type":"application/json","Accept":"application/json"},method="POST" if data is not None else "GET")
         with self.opener.open(q,timeout=3) as r:
             return r.status,r.read(65537)
+    def _thermal(self,key):
+        # Target zero is evidence of shutoff command, not of physically cool heater.
+        try:
+            code,body=self._req(key,path="printer")
+            if code!=200 or len(body)>65536:return "unknown"
+            temps=json.loads(body).get("temperature")
+            if not isinstance(temps,dict) or "tool0" not in temps:return "unknown"
+            heaters=[v for k,v in temps.items() if k.startswith("tool") or k in ("bed","chamber")]
+            if not heaters or any(not isinstance(v,dict) or type(v.get("target")) not in (int,float) or not 0<=v["target"]<=500 for v in heaters):return "unknown"
+            return "targets_zero" if all(v["target"]==0 for v in heaters) else "targets_active"
+        except Exception:return "unknown"
     def state(self):
         try: key=self.key_loader(self.dados)
         except Exception: return {"state":"unknown","detail":"Credencial OctoPrint nao pode ser aberta."}
@@ -56,9 +68,9 @@ class Octo:
             if state in ("printing","paused","pausing","starting","resuming"):
                 return {"state":"active","detail":"Trabalho OctoPrint ativo."}
             if state in ("cancelling","canceling","finishing"):
-                return {"state":"stopping","phase":state,"detail":"OctoPrint em transicao; aguarde."}
+                return {"state":"stopping","phase":state,"thermal":self._thermal(key),"detail":"Cancelamento em andamento. Aquecimento pode continuar; confira a impressora."}
             if state in ("operational","ready","offline","closed","disconnected"):
-                return {"state":"idle","phase":state,"detail":"OctoPrint sem trabalho ativo."}
+                return {"state":"idle","phase":state,"thermal":self._thermal(key) if state in ("operational","ready") else "unknown","detail":"OctoPrint sem trabalho ativo."}
             return {"state":"unknown","detail":"Estado do OctoPrint nao reconhecido."}
         except Exception:
             return {"state":"unknown","detail":"OctoPrint sem resposta confiavel."}
@@ -86,11 +98,13 @@ class Stop:
         if direct=="unknown" or (direct=="active" and o in ("active","stopping","unknown")):
             state,target,msg="ambiguous",None,"Conexoes ambiguas; nenhum cancelamento enviado."
         elif o=="active": state,target,msg="active","octoprint","Impressao ativa no OctoPrint."
-        elif o=="stopping": state,target,msg="stopping","octoprint","OctoPrint em transicao."
+        elif o=="stopping": state,target,msg="stopping","octoprint",octo["detail"]
         elif direct=="active": state,target,msg="active","usb","Impressao ativa via USB."
         elif o=="unknown": state,target,msg="unknown",None,octo["detail"]
-        else: state,target,msg="idle",None,"Nenhum trabalho ativo identificado."
-        return dict(state=state,target=target,message=msg,octoprint=o,usb=direct)
+        else:
+            state,target,msg="idle",None,"Nenhum trabalho ativo identificado."
+            if octo.get("thermal")=="targets_active":msg+=" Aquecedores ainda com alvo ativo; confira a impressora."
+        return dict(state=state,target=target,message=msg,octoprint=o,usb=direct,thermal=octo.get("thermal","unknown"))
     def status(self,_d=None):
         with self.lock:return self._status()
     def cancel(self,d=None):
@@ -105,8 +119,11 @@ class Stop:
                     return dict(s,ok=False,confirmed=False,message="OctoPrint nao confirmou HTTP 204; consulte o estado. Sem repeticao automatica.")
                 for i in range(4):
                     report=self.octo.state(); now=report["state"]
-                    if report.get("phase") in ("cancelling","canceling","operational"):
-                        return dict(s,ok=True,confirmed=True,state=now,message="Cancelamento aceito pelo OctoPrint; "+("em transicao." if now=="stopping" else "sem trabalho ativo." ))
+                    if report.get("phase")=="operational" and report.get("thermal")=="targets_zero":
+                        return dict(s,ok=True,confirmed=True,state="idle",thermal="targets_zero",message="Cancelamento aceito; sem trabalho ativo e alvos termicos zerados. Bico ainda pode estar quente.")
+                    if report.get("phase") in ("cancelling","canceling","operational") and i==3:
+                        detail=("Aquecedores ainda com alvo ativo." if report.get("thermal")=="targets_active" else "Desligamento termico nao confirmado.")
+                        return dict(s,ok=True,confirmed=False,state=now,thermal=report.get("thermal","unknown"),message="Cancelamento aceito, nao concluido. "+detail+" Se continuar aquecendo, desligue pelo interruptor.")
                     if i!=3:self.sleep(.3)
                 return dict(s,ok=True,confirmed=False,state="unknown",message="HTTP 204 recebido, mas estado final nao confirmado; verifique OctoPrint.")
             try:
