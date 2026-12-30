@@ -10,7 +10,7 @@ import * as GC from './gcode.js';
 import {recoveryContours,contourLandmarks,assessRecoveryAlignment,recoveryHeight,reconstructRecovery,previewRecoveryEnvelope,recoveryVirtualPose,recoveryDigest,recoveryIdentity,compareRecoveryContinuation} from './printer-setup.mjs';
 import * as CF from './config.js';
 import * as RI from './regioes-ui.js';
-import {fitFactor,nextIndex,zoomDistance,referenceFactor,scaleAssembly} from './manip-core.mjs';
+import {fitFactor,nextIndex,zoomDistance,referenceFactor,scaleAssembly,parseDecimal,measurementFactor} from './manip-core.mjs';
 import {openRepair} from './mesh-repair-ui.mjs';
 import {generateConnectors,connectExistingParts,connectorSectionOutline,matchConnectorFaces} from './connectors-core.mjs';
 import {assemblyMotionPose} from './connector-motion.mjs';
@@ -230,7 +230,7 @@ function removerObjeto(o) {
 
 // ---------------------------------------------------------------- manipulação de objetos
 const grausDe = r => (r * 180) / Math.PI;
-function desenharManip() {
+function desenharManip(force = false) {
   const m = S.sel3d;
   $('#blocoManip').hidden = !m || S.aba === 'visualizar';
   if (!m) return;
@@ -239,26 +239,35 @@ function desenharManip() {
   const tl = new THREE.Vector3(); g.boundingBox.getSize(tl);
   const v = { px: m.position.x, py: m.position.y, pz: m.position.z, rx: grausDe(m.rotation.x), ry: grausDe(m.rotation.y), rz: grausDe(m.rotation.z),
     ex: m.scale.x * 100, ey: m.scale.y * 100, ez: m.scale.z * 100, tx: tl.x * Math.abs(m.scale.x), ty: tl.y * Math.abs(m.scale.y), tz: tl.z * Math.abs(m.scale.z) };
-  for (const inp of $$('#blocoManip input[data-m]')) if (document.activeElement !== inp) inp.value = fmt(v[inp.dataset.m], 2);
+  for (const inp of $$('#blocoManip input[data-m]')) if (force || document.activeElement !== inp) inp.value = fmt(v[inp.dataset.m], 2);
 }
 for (const inp of $$('#blocoManip input[data-m]')) {
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') inp.blur(); });
   inp.addEventListener('change', () => {
     const m = S.sel3d; if (!m) return;
-    const val = parseFloat(inp.value.replace(/\./g, '').replace(',', '.'));
-    if (isNaN(val)) return desenharManip();
-    guardar();
-    const k = inp.dataset.m, eixo = k[1], uni = $('#escalaUniforme').checked;
-    if (k[0] === 'p') { m.position[eixo] = val; }
-    else if (k[0] === 'r') { m.rotation[eixo] = (val * Math.PI) / 180; }
-    else if (k[0] === 'e' || k[0] === 't') {
-      let f;
-      if (k[0] === 'e') f = val / 100 / Math.abs(m.scale[eixo]);
-      else { const g = m.userData.obj.geo; g.computeBoundingBox(); const t = new THREE.Vector3(); g.boundingBox.getSize(t); f = val / (t[eixo] * Math.abs(m.scale[eixo])); }
-      if (!(f > 0)) return desenharManip();
-      if (uni) m.scale.multiplyScalar(f); else m.scale[eixo] *= f;
+    const val = parseDecimal(inp.value), k = inp.dataset.m, eixo = k[1], uni = $('#escalaUniforme').checked;
+    if (val === null || Math.abs(val)>1e6) { aviso('Informe um número válido dentro da faixa de edição (vírgula ou ponto decimal).',true);return desenharManip(true); }
+    let scaleNext=null;
+    if (k[0] === 'e' || k[0] === 't') {
+      let current;
+      if (k[0] === 'e') current=100*Math.abs(m.scale[eixo]);
+      else { const g=m.userData.obj.geo;g.computeBoundingBox();current=g.boundingBox.getSize(new THREE.Vector3())[eixo]*Math.abs(m.scale[eixo]); }
+      const f=val/current;
+      scaleNext=m.scale.clone();
+      if(uni)scaleNext.multiplyScalar(f);else scaleNext[eixo]*=f;
+      if(!(current>1e-8&&f>=1e-6&&f<=1e6&&Number.isFinite(f))||!scaleNext.toArray().every(x=>Number.isFinite(x)&&Math.abs(x)>1e-8)){
+        aviso('Escala inválida; a peça foi preservada.',true);return desenharManip(true);
+      }
     }
-    assentar(m); mudouCena();
+    guardar();
+    if (k[0] === 'p') {
+      m.position[eixo]=val;m.updateMatrixWorld(true);
+      // O campo Z e os movimentos XY não são um comando de assentar.
+      // Preserva elevação intencional; limita somente a penetração da mesa.
+      if(eixo==='z'){const b=caixaMundo(m);if(b.min.z<0){m.position.z-=b.min.z;m.updateMatrixWorld(true);aviso('Z limitado ao plano da mesa.');}}
+    } else if (k[0] === 'r') {m.rotation[eixo]=(val*Math.PI)/180;assentar(m);}
+    else if(scaleNext){m.scale.copy(scaleNext);assentar(m);}
+    mudouCena();desenharManip(true);
   });
 }
 $('#btDeitar').onclick = () => { const m = S.sel3d; if (!m) return; guardar(); m.rotation.set(0, 0, 0); assentar(m); mudouCena(); };
@@ -338,7 +347,7 @@ const ACOES = {
     m.position.set(MESA[0] / 2, MESA[1] / 2, 0); assentar(m); S.objetos.push(obj); arranjar(false); selecionar(m);
   },
   instMais: () => { const m = S.sel3d; if (!m) return aviso('Escolha um objeto.'); guardar(); const o = m.userData.obj, n = novoMesh(o); n.quaternion.copy(m.quaternion); n.scale.copy(m.scale); n.position.copy(m.position); o.inst.push(n); arranjar(false); selecionar(n); },
-  instMenos: () => { const m = S.sel3d; if (!m) return aviso('Escolha um objeto.'); const o = m.userData.obj; if (o.inst.length < 2) return aviso('Só tem uma instância.'); guardar(); const ult = o.inst.pop(); grupoObjetos.remove(ult); if (S.sel3d === ult) S.sel3d = o.inst[0]; mudouCena(); },
+  instMenos: () => { const m = S.sel3d; if (!m) return aviso('Escolha um objeto.'); const o = m.userData.obj; if (o.inst.length < 2) return aviso('Só tem uma instância.'); guardar(); const index=o.inst.indexOf(m);o.inst.splice(index,1);grupoObjetos.remove(m);S.sel3d=o.inst[Math.min(index,o.inst.length-1)];mudouCena(); },
   dividirObjetos: () => {
     const m = S.sel3d; if (!m) return aviso('Escolha um objeto.');
     const o=m.userData.obj;if(o.assembly)return aviso('Peça vinculada à montagem. Use Cortar para manter o mapa; divisão de componentes não está homologada.',true);const partes=MA.separar(o.geo);
@@ -412,7 +421,7 @@ function apontar(e) { const r = canvas.getBoundingClientRect(); mouse.set(((e.cl
 function noPlano(plano) { const p = new THREE.Vector3(); return ray.ray.intersectPlane(plano, p) ? p : null; }
 let arraste = null;
 canvas.addEventListener('pointerdown', e => {
-  if (S.aba !== 'preparar' || e.button !== 0) return;
+  if (S.aba !== 'preparar' || e.button !== 0 || arraste) return;
   apontar(e);
   // 1) alça da ferramenta (mover/escala/rotacionar)
   const alca = ray.intersectObjects(grupoGizmo.children, true).find(h => h.object.userData.alca);
@@ -424,27 +433,30 @@ canvas.addEventListener('pointerdown', e => {
   selecionar(hit.object);
   // 2) arrastar a peça no plano da mesa (como no PrusaSlicer)
   const plano = new THREE.Plane(new THREE.Vector3(0, 0, 1), -hit.point.z);
-  arraste = { tipo: 'peca', m: hit.object, plano, ini: hit.point.clone(), pos0: hit.object.position.clone(), guardado: false };
+  arraste = { tipo: 'peca', m: hit.object, plano, ini: hit.point.clone(), pos0: hit.object.position.clone(), guardado: false, pointerId:e.pointerId };
   controles.enabled = false; canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove', e => {
+  if(arraste && arraste.pointerId!==e.pointerId)return;
   apontar(e);
   if (!arraste) { if (S.gizmo === 'face' || S.gizmo === 'medir') passarMouse(); return; }
   if (arraste.tipo === 'peca') {
     const p = noPlano(arraste.plano); if (!p) return;
-    if (!arraste.guardado) { guardar(); arraste.guardado = true; }
+    if (!arraste.guardado) {if(p.distanceToSquared(arraste.ini)<1e-10)return;guardar(); arraste.guardado = true; }
     arraste.m.position.set(arraste.pos0.x + p.x - arraste.ini.x, arraste.pos0.y + p.y - arraste.ini.y, arraste.pos0.z);
     arraste.m.material.color.set(fora(arraste.m) ? COR.fora : COR.sel);
     posicionarGizmo(); desenharManip(); pedir();
-  } else moverAlca();
+  } else moverAlca(e);
 });
-canvas.addEventListener('pointerup', e => {
-  if (!arraste) return;
-  const mexeu = arraste.guardado;
-  arraste = null; controles.enabled = true;
-  try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
-  if (mexeu) { for (const m of todosMeshes()) assentar(m); mudouCena(); }
-});
+function encerrarArraste(e){
+  if(!arraste||arraste.pointerId!==e.pointerId)return;
+  const mexeu=arraste.guardado;
+  arraste=null;alcaAtiva=null;controles.enabled=true;
+  try{if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);}catch(_){}
+  // Mantém a transformação válida que o usuário viu; não assenta outras peças.
+  if(mexeu)mudouCena();else pedir();
+}
+for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,encerrarArraste);
 
 // ---------------------------------------------------------------- ferramentas da esquerda (gizmos)
 const PAINEIS = {
@@ -466,7 +478,9 @@ const PAINEIS = {
 };
 function escolherGizmo(g) {
   if (S.aba !== 'preparar') trocarAba('preparar');
-  S.gizmo = S.gizmo === g ? null : g;
+  const anterior=S.gizmo;S.gizmo = S.gizmo === g ? null : g;
+  if(anterior==='medir'&&S.gizmo!=='medir'){grupoMedida.clear();medida.pts=[];medida.obj=null;medida.secondObj=null;medida.dist=0;}
+  if(anterior==='face'&&S.gizmo!=='face'&&marcaFace){grupoMedida.remove(marcaFace);marcaFace=null;}
   $$('#barraGizmos [data-gizmo]').forEach(b => b.classList.toggle('ativo', b.dataset.gizmo === S.gizmo));
   const p = $('#painelGizmo');
   if (!S.gizmo) { p.hidden = true; grupoMedida.clear(); medida.pts = []; posicionarGizmo(); return; }
@@ -548,14 +562,14 @@ function iniciarAlca(a, e) {
     plano = new THREE.Plane().setFromNormalAndCoplanarPoint(n.lengthSq() > 1e-6 ? n : new THREE.Vector3(0, 0, 1), c);
   }
   const p0 = noPlano(plano); if (!p0) return;
-  guardar();
-  arraste = { tipo: 'alca' };
+  arraste = { tipo: 'alca', guardado:false, pointerId:e.pointerId };
   alcaAtiva = { a, m, c, eixo, plano, p0, pos0: m.position.clone(), esc0: m.scale.clone(), q0: m.quaternion.clone() };
   controles.enabled = false; canvas.setPointerCapture(e.pointerId);
 }
-function moverAlca() {
+function moverAlca(e) {
   const A = alcaAtiva; if (!A) return;
   const p = noPlano(A.plano); if (!p) return;
+  if(!arraste.guardado){if(p.distanceToSquared(A.p0)<1e-10)return;guardar();arraste.guardado=true;}
   const m = A.m;
   if (A.a.tipo === 'mover') {
     const d = p.clone().sub(A.p0).dot(A.eixo);
@@ -567,7 +581,7 @@ function moverAlca() {
   } else if (A.a.tipo === 'rotacionar') {
     const v0 = A.p0.clone().sub(A.c), v1 = p.clone().sub(A.c);
     let ang = Math.atan2(v0.clone().cross(v1).dot(A.eixo), v0.dot(v1));
-    if (window.event?.shiftKey) ang = Math.round(ang / (Math.PI / 12)) * (Math.PI / 12);
+    if (e.shiftKey) ang = Math.round(ang / (Math.PI / 12)) * (Math.PI / 12);
     m.quaternion.copy(A.q0).premultiply(new THREE.Quaternion().setFromAxisAngle(A.eixo, ang));
   }
   if (A.a.tipo !== 'mover' || A.a.eixo !== 'z') assentar(m);
@@ -575,7 +589,7 @@ function moverAlca() {
   m.material.color.set(fora(m) ? COR.fora : COR.sel);
   desenharManip(); pedir();
 }
-canvas.addEventListener('pointerup', () => { if (alcaAtiva) { alcaAtiva = null; mudouCena(); } });
+
 
 // colocar em uma face
 let marcaFace = null;
@@ -968,13 +982,14 @@ function cortar(conector=null) {
 }
 
 // medir e régua
-const medida = { pts: [], obj: null, dist: 0 };
+const medida = { pts: [], obj: null, secondObj:null, dist: 0 };
 function cliqueMedir(hit) {
   let p = hit ? hit.point.clone() : noPlano(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0));
   if (!p) return;
-  if (medida.pts.length >= 2) { medida.pts = []; grupoMedida.clear(); }
+  if (medida.pts.length >= 2) { medida.pts = []; medida.obj=null;medida.secondObj=null;medida.dist=0;grupoMedida.clear(); }
   medida.pts.push(p);
-  if (medida.pts.length === 1) medida.obj = hit ? hit.object : null;
+  if (medida.pts.length === 1){medida.obj=hit?hit.object:null;medida.secondObj=null;medida.dist=0;}
+  else medida.secondObj=hit?hit.object:null;
   const bola = new THREE.Mesh(new THREE.SphereGeometry(0.9, 16, 12), new THREE.MeshBasicMaterial({ color: 0xe8d9a8, depthTest: false }));
   bola.position.copy(p); bola.renderOrder = 12; grupoMedida.add(bola);
   if (medida.pts.length === 2) {
@@ -989,19 +1004,20 @@ function cliqueMedir(hit) {
     const tg = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(tiques), new THREE.LineBasicMaterial({ color: 0xbfb28a, depthTest: false }));
     tg.renderOrder = 12; grupoMedida.add(tg);
     medida.dist = L;
-    $('#gzMedida').innerHTML = `<p><b style="font-size:15px">${fmt(L, 2)} mm</b> &nbsp; X ${fmt(Math.abs(d.x), 2)} · Y ${fmt(Math.abs(d.y), 2)} · Z ${fmt(Math.abs(d.z), 2)}</p>${medida.obj ? `<p>Na peça: ${medida.obj.userData.obj.nome}</p>` : '<p>(o primeiro ponto foi na mesa)</p>'}`;
+    const out=$('#gzMedida');out.innerHTML=`<p><b style="font-size:15px">${fmt(L,2)} mm</b> &nbsp; X ${fmt(Math.abs(d.x),2)} · Y ${fmt(Math.abs(d.y),2)} · Z ${fmt(Math.abs(d.z),2)}</p>`;
+    const note=document.createElement('p');note.textContent=medida.obj&&medida.secondObj===medida.obj?'Na peça: '+medida.obj.userData.obj.nome:'Medida geral: pontos em objetos diferentes ou na mesa; não aplica escala.';out.append(note);
   } else $('#gzMedida').innerHTML = '<p>Agora clique no segundo ponto.</p>';
   pedir();
 }
 function aplicarMedidaReal() {
-  const real = parseFloat(String($('#gzReal').value).replace(',', '.'));
-  if (medida.pts.length < 2 || !medida.obj) return aviso('Meça primeiro dois pontos em cima da peça.', true);
-  if (!(real > 0)) return aviso('Escreva a medida real em mm.', true);
-  const f = real / medida.dist, m = medida.obj;
+  const real=parseDecimal($('#gzReal').value),m=medida.obj;
+  if(medida.pts.length<2||!m||medida.secondObj!==m||!todosMeshes().includes(m))return aviso('Meça dois pontos distintos na mesma peça da bancada.',true);
+  let f;try{f=measurementFactor(medida.dist,real);}catch(e){return aviso(e.message,true);}
+  if(!m.scale.toArray().every(x=>Number.isFinite(x*f)&&Math.abs(x*f)>1e-8))return aviso('Escala inválida; peça preservada.',true);
   guardar();
   const c = new THREE.Vector3(); caixaMundo(m).getCenter(c);
   m.scale.multiplyScalar(f); m.position.x = c.x; m.position.y = c.y; assentar(m);
-  medida.pts = []; grupoMedida.clear(); selecionar(m); mudouCena();
+  medida.pts = [];medida.obj=null;medida.secondObj=null;grupoMedida.clear(); selecionar(m); mudouCena();
   $('#gzMedida').innerHTML = `<p>Pronto: a peça ficou ${fmt(f * 100, 2)}% do tamanho de antes. Meça de novo para conferir.</p>`;
   api('/api/aprender', { tipo: 'regua', texto: `régua: ${fmt(medida.dist)} mm virou ${fmt(real)} mm (fator ${fmt(f, 4)})` }).catch(() => {});
 }

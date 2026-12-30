@@ -15,3 +15,28 @@ export function scaleAssembly(items,anchor,f){
  if(!Array.isArray(items)||!items.length||!Array.isArray(anchor)||anchor.length!==3||!anchor.every(Number.isFinite)||!Number.isFinite(f)||f<=0)throw Error('Conjunto inválido');
  return items.map(t=>{if(!Array.isArray(t.p)||!Array.isArray(t.s)||t.p.length!==3||t.s.length!==3||![...t.p,...t.s].every(Number.isFinite))throw Error('Transformação inválida');const p=t.p.map((x,i)=>anchor[i]+(x-anchor[i])*f),s=t.s.map(x=>x*f);if(![...p,...s].every(Number.isFinite))throw Error('Transformação excede limites');return {p,s};});
 }
+
+/** Locale-friendly strict decimal: accepts 12,34 or 12.34, and valid grouped values. */
+export function parseDecimal(input){
+ const s=String(input??'').trim();
+ if(!s)return null;
+ let normalized=s;
+ if(s.includes(',')&&s.includes('.')){
+  const decimal=s.lastIndexOf(',')>s.lastIndexOf('.')?',':'.';
+  const group=decimal===','?'.':',';
+  const escaped=group==='.'?'\\.':',';
+  const dec=decimal==='.'?'\\.':',';
+  if(!new RegExp('^[+-]?\\d{1,3}(?:'+escaped+'\\d{3})+'+dec+'\\d+$').test(s))return null;
+  normalized=s.split(group).join('').replace(decimal,'.');
+ }else{
+  if(!/^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(s))return null;
+  normalized=s.replace(',','.');
+ }
+ const n=Number(normalized);return Number.isFinite(n)?n:null;
+}
+export function measurementFactor(distance,real){
+ if(!Number.isFinite(distance)||distance<=1e-6)throw Error('Os dois pontos devem ser distintos.');
+ if(!Number.isFinite(real)||real<=0)throw Error('Informe a medida positiva em milímetros.');
+ const f=real/distance;if(!Number.isFinite(f)||f<1e-6||f>1e6)throw Error('Fator de escala fora da faixa segura.');
+ return f;
+}
