@@ -10,7 +10,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import webview
-from export_gcode import export_gcode
+from export_gcode import export_gcode, export_catalog_stl
 
 TEXT = "; synthetic WebView2 export\r\nG90\r\n"
 EXPECTED = hashlib.sha256(TEXT.encode()).hexdigest()
@@ -22,12 +22,12 @@ def main():
         out = pathlib.Path(temp)
         module = (ROOT / "PROGRAMA/web/gcode-export.mjs").read_bytes()
         html = ("""<!doctype html><meta charset="utf-8"><script type="module">
-import {saveGcode} from './gcode-export.mjs';
+import {saveGcode,saveCatalogStl} from './gcode-export.mjs';
 window.MESA_LOCAL_SERVER=true;
 window.result=null;
 (async()=>{
  try {const r=await saveGcode(%s,'webview-test.gcode');
- window.result={ok:true,confirmed:r.confirmed,sha256:r.sha256,bytes:r.bytes};}
+ const stl=await saveCatalogStl('labirinto');window.result={ok:true,confirmed:r.confirmed,sha256:r.sha256,bytes:r.bytes,stl:stl.confirmed,stlHash:stl.sha256};}
  catch(e){window.result={ok:false,error:String(e)};}
 })();
 </script>""" % json.dumps(TEXT)).encode()
@@ -46,11 +46,11 @@ window.result=null;
                 else:
                     self.reply(404, b"", "text/plain")
             def do_POST(self):
-                if self.path != "/api/exportar-gcode":
+                if self.path not in ("/api/exportar-gcode", "/api/exportar-stl-universal"):
                     return self.reply(404, b"", "text/plain")
                 request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 try:
-                    result = export_gcode(request, out)
+                    result = (export_gcode(request, out) if self.path == "/api/exportar-gcode" else export_catalog_stl(request, ROOT / "PROGRAMA/web/testes-universais", out))
                     self.reply(200, json.dumps(result).encode(), "application/json")
                 except Exception as exc:
                     self.reply(400, json.dumps({"erro": str(exc)}).encode(), "application/json")
@@ -80,7 +80,10 @@ window.result=null;
         assert outcome and outcome[0].get("ok") and outcome[0].get("confirmed"), outcome
         assert outcome[0]["sha256"] == EXPECTED and outcome[0]["bytes"] == len(TEXT.encode()), outcome
         assert (out / "webview-test.gcode").read_bytes() == TEXT.encode()
-        print("WebView2 actual HTTP export: verified file and SHA256")
+        original = (ROOT / "PROGRAMA/web/testes-universais/labirinto.stl").read_bytes()
+        assert outcome[0]["stl"] and outcome[0]["stlHash"] == hashlib.sha256(original).hexdigest()
+        assert (out / "labirinto.stl").read_bytes() == original
+        print("WebView2 actual HTTP G-code + STL export: verified files and hashes")
 
 
 if __name__ == "__main__":
