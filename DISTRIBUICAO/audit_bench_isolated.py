@@ -51,6 +51,7 @@ with sync_playwright() as pw:
  def field(k,v):
   f=p.locator('[data-m="'+k+'"]');f.fill(str(v));f.press('Enter')
  def reset():
+  if p.locator('#infillDesigner').is_visible():p.locator('#designerClose').click()
   if p.locator('#modal').is_visible():p.locator('#modal .fechar').click()
   if p.evaluate("IMP3D.S.aba!=='preparar'"):p.locator('[data-aba="preparar"]').click()
   if p.evaluate("!!IMP3D.S.gizmo"):
@@ -167,8 +168,17 @@ with sync_playwright() as pw:
   fresh('cube','sphere');tool('deleteParts');p.locator('#partsList input').first.check();p.locator('#partsDelete').click();verify(n()==1 and state()[0]['nome'].startswith('Esfera'))
  case('selecionar/excluir partes',delparts)
  def pattern():
-  fresh('cube');tool('patterns');verify(p.locator('#motorFatiar').input_value()=='avancado');verify(p.locator('#modal').is_visible())
- case('desenhar padrões/regiões: abre editor',pattern)
+  fresh('cube');tool('patterns');verify(p.locator('#motorFatiar').input_value()=='avancado');verify(p.locator('#infillDesigner').is_visible())
+  tile=p.locator('#tileCanvas');tile.scroll_into_view_if_needed();bb=tile.bounding_box();x=bb['x']+bb['width']*.25;y=bb['y']+bb['height']*.25
+  p.mouse.move(x,y);p.mouse.down();p.mouse.move(x+bb['width']*.4,y+bb['height']*.4,steps=5);p.mouse.up()
+  p.locator('#tileName').fill('QA synthetic line');p.locator('#tilePitch').fill('10');p.locator('#tileSave').click()
+  verify('QA synthetic line' in p.locator('#tileList').inner_text())
+  for k,v in [('rx0','0'),('ry0','0'),('rz0','0'),('rx1','20'),('ry1','20'),('rz1','10')]:p.locator('#'+k).fill(v)
+  p.locator('#regionSave').click();verify('1.' in p.locator('#regionList').inner_text())
+  p.locator('#regionList button').last.click();verify(p.locator('#regionList').inner_text().strip()=='')
+  p.locator('#tileDelete').click();verify('QA synthetic line' not in p.locator('#tileList').inner_text())
+  p.locator('#designerClose').click()
+ case('desenhar padrão, salvar região e excluir (isolado)',pattern)
  def connect():
   fresh('cube','cube');tool('connectParts');verify(p.locator('#epA').is_visible() and p.locator('#epB').is_visible());p.locator('#epGo').click();verify(p.locator('#modal').is_visible())
  case('conectar duas peças: configuração',connect)
@@ -177,7 +187,7 @@ with sync_playwright() as pw:
  case('mapa montagem: pré-requisito sem par',assembly_empty)
  def cain():
   fresh('cube');tool('cainAssembly');p.wait_for_function('document.querySelector("#cainMesaHost") && !document.querySelector("#cainMesaHost").textContent.includes("Carregando")',timeout=10000)
-  verify(p.locator('#cainMesaHost').is_visible());return p.locator('#cainMesaHost').inner_text()[:150]
+  verify(p.locator('#cainMesaHost').is_visible());p.locator('#cmRun').click();p.wait_for_function('document.querySelectorAll("#cmResults .cm-card").length>0',timeout=12000);return p.locator('#cmStatus').inner_text()
  case('CAIN montagem: inicializa laboratório',cain)
  def scale_gizmo():
   fresh('cube');giz('escala');p.locator('#gzEscala').fill('130');p.locator('#gzEscalaOk').click();verify(all(approx(x,1.3) for x in sel()['s']))
@@ -207,6 +217,22 @@ with sync_playwright() as pw:
   fresh('cube');view('topo');view('frame');giz('medir');x,y,z=sel()['p'];a=proj([x,y,z+10]);p.mouse.click(a['x'],a['y']);p.mouse.click(a['x'],a['y']);p.locator('#gzReal').fill('20');p.locator('#gzAplicaReal').click()
   verify(all(v is not None and math.isfinite(v) and v==1 for v in sel()['s']),'escala inválida após medida zero: '+str(sel()['s']))
  case('medir ponto repetido deve bloquear escala inválida',measure_zero)
+ reload()
+
+ def pointer_cancel():
+  fresh('cube');view('topo');view('frame');x,y,z=sel()['p'];a=proj([x,y,z+10]);q=proj([x+3,y,z+10]);p.mouse.move(a['x'],a['y']);p.mouse.down();p.mouse.move(q['x'],q['y'],steps=5)
+  verify(p.evaluate('!IMP3D.controles.enabled'),'arraste não desativou OrbitControls')
+  p.locator('#tela3d').dispatch_event('pointercancel',{'pointerId':1,'pointerType':'mouse','bubbles':True})
+  ok=p.evaluate('IMP3D.controles.enabled');p.mouse.up();verify(ok,'pointercancel deixou OrbitControls travado')
+ case('pointercancel libera arraste',pointer_cancel)
+ def measure_cross():
+  fresh('cube','cube');view('topo');objs=state();a=objs[0]['inst'][0]['p'];z=objs[1]['inst'][0]['p'];pt1=proj([a[0],a[1],a[2]+10]);pt2=proj([z[0],z[1],z[2]+10]);giz('medir');p.mouse.click(pt1['x'],pt1['y']);p.mouse.click(pt2['x'],pt2['y'])
+  p.locator('#gzReal').fill('40');p.locator('#gzAplicaReal').click();verify(all(all(v==1 for v in m['s']) for o in state() for m in o['inst']),'medida entre peças escalou uma peça indevidamente')
+ case('medida entre peças não deve alterar escala',measure_cross)
+ def elevated_xy():
+  fresh('cube');field('pz','28,00');field('px','60,00');verify(approx(sel()['p'][2],28),'mover XY perdeu elevação')
+ case('mover XY mantém elevação Z',elevated_xy)
+
  # destructive synthetic invalid state isolated page is discarded before later cases.
  reload()
  def camera_axis(name,axis,sign):
