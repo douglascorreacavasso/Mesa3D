@@ -44,6 +44,7 @@ import recovery_lab
 import recovery_archive
 import virtual_planner
 import parada_local
+import octoprint_integrado
 from gerencia import Manager
 from continuidade_local import Continuity
 from conhecimento import Knowledge
@@ -77,6 +78,7 @@ CON = IMP.Conexao()
 PARADA = parada_local.Stop(CON, parada_local.Octo(DADOS))
 CON.journal = printer_setup.PrintJournal(os.path.join(DADOS, "print_recovery.sqlite"))
 MACHINE_LOCK = threading.RLock()
+OCTO_R8 = octoprint_integrado.Controller(DADOS, CON.situacao)
 BED_CALIBRATION = bed_calibration.BedCalibration(os.path.join(DADOS, 'calibracao_mesa'))
 POST_FLASH = post_flash.PostFlashSurvey(os.path.join(DADOS, 'perfil_pos_flash'))
 FRAME_USB = frame_usb.FrameUSB(POST_FLASH)
@@ -313,6 +315,8 @@ def _arquivo_permitido(cam):
 def fatiar(d):
     if post_flash.is_calibration_frame_request(d):
         raise ValueError("Modelo de calibração: use Testes universais > Moldura e o perfil pós-flash. Prusa/Orca/Cura ficam disponíveis para comparação offline sem exportação física desta moldura.")
+    if (d.get("ajustes") or {}).get("fluxo_por_camada") and d.get("motor") not in (None, "auto", "scan3d"):
+        raise ValueError("Fluxo por camada disponível somente no fatiador SCAN3D.")
     if d.get("motor") not in (None, "auto", "scan3d", "prusa", "local", "avancado"):
         raise ValueError("Motor de fatiamento desconhecido.")
     if d.get("motor") == "prusa":
@@ -347,7 +351,7 @@ def fatiar(d):
 def _fatiar_guardando(d):
     r = fatiar(d)
     ULTIMO.clear()
-    ULTIMO.update(pecas=d.get("pecas") or [], ajustes=r["ajustes"], gcode=r.get("gcode"), nome=d.get("nome") or "peca", resumo=r["resumo"])
+    ULTIMO.update(pecas=d.get("pecas") or [], ajustes=r["ajustes"], gcode=r.get("gcode"), nome=d.get("nome") or "peca", resumo=r["resumo"], motor=r.get("motor"), experimental=r.get("experimental", False))
     return r
 
 
@@ -617,7 +621,30 @@ POST = {"/api/procurar": procurar, "/api/conectar": conectar, "/api/desconectar"
 
 
 GET["/api/parada/estado"] = PARADA.status
-POST["/api/parada/cancelar"] = PARADA.cancel
+POST["/api/parada/cancelar"] = lambda d: OCTO_R8.legacy_stop(d, PARADA)
+def octo_preparar(d):
+    with MACHINE_LOCK:
+        f=ULTIMO.get("gcode")
+        if not f or d.get("arquivo") != f or ULTIMO.get("motor") != "SCAN3D integrado" or ULTIMO.get("experimental"):
+            raise ValueError("Fatie a cena atual com SCAN3D antes de preparar o gate.")
+        path=os.path.realpath(f)
+        if not path.startswith(os.path.realpath(SAIDA)+os.sep) or not path.lower().endswith(".gcode"):
+            raise ValueError("Arquivo fora da saída local.")
+        with open(path,"rb") as g: raw=g.read(20_000_001)
+        if len(raw)>20_000_000: raise ValueError("Arquivo acima do limite.")
+        text=raw.decode("utf-8")
+        return OCTO_R8.prepare(text, ULTIMO["ajustes"]["mesa"], {**d,"nome":ULTIMO.get("nome")})
+def octo_modo(d):
+    with MACHINE_LOCK: return OCTO_R8.configure(d)
+def octo_acao(d):
+    with MACHINE_LOCK: return OCTO_R8.action(d)
+def octo_z(d):
+    with MACHINE_LOCK: return OCTO_R8.calibration(d)
+GET["/api/octoprint/status"] = lambda d: OCTO_R8.status()
+POST.update({"/api/octoprint/modo":octo_modo,"/api/octoprint/preparar":octo_preparar,
+             "/api/octoprint/acao":octo_acao,"/api/octoprint/calibracao-z":octo_z})
+# Nenhum comando USB em paralelo ao dono OctoPrint. Rotas de dados/fatiamento continuam independentes.
+R8_SERIAL_ROUTES={"/api/procurar","/api/conectar","/api/desconectar","/api/comando","/api/imprimir","/api/pausar","/api/cancelar","/api/emergencia","/api/qualificacao/robin","/api/qualificacao/robin/frio","/api/assistente/acao","/api/calibracao/acao","/api/pos-flash/acao","/api/teste/primeira-camada/enviar","/api/teste/primeira-camada/parar","/api/teste/primeira-camada","/api/teste/iniciar","/api/teste/diagnosticar","/api/nivelamento"}
 GET["/api/deteccao/pnp"] = printer_discovery.deep_inventory
 def robin_status(d):
     with MACHINE_LOCK:
@@ -668,6 +695,7 @@ GET.update({"/api/conhecimento":KNOW.summary,"/api/conhecimento/catalogo":KNOW.c
 POST.update({"/api/conhecimento/diagnostico":KNOW.diagnose,"/api/conhecimento/caso":KNOW.record,"/api/conhecimento/exportar":KNOW.export,"/api/conhecimento/sugestoes":KNOW.suggestions,"/api/conhecimento/exportar-mnemos":KNOW.export_mnemos})
 
 def encerrar(_d):
+    if OCTO_R8.run: raise ValueError("Aguarde o fim do trabalho OctoPrint supervisionado antes de fechar.")
     if CON.situacao().get("imprimindo") or CON.situacao().get("conectado"):
         raise ValueError("Desconecte a impressora e conclua qualquer trabalho antes de fechar.")
     threading.Timer(0.5, SERVIDOR.shutdown).start()
@@ -862,6 +890,11 @@ class H(BaseHTTPRequestHandler):
             d = json.loads(self.rfile.read(n) or b"{}")
             if u.path not in POST:
                 return self._resp(404, {"erro": "rota desconhecida"})
+            if u.path in R8_SERIAL_ROUTES:
+                with MACHINE_LOCK:
+                    if OCTO_R8.block_usb(): raise ValueError("OctoPrint é o dono da conexão; ação USB bloqueada. Use o painel OctoPrint.")
+                    result=POST[u.path](d)
+                return self._resp(200,result)
             self._resp(200, POST[u.path](d))
         except Exception as e:
             traceback.print_exc()

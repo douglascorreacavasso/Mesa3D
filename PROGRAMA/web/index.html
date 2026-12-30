@@ -9,11 +9,11 @@
 <!-- Impressora 3D v2.0 (Claude, 07/12/2026). Tela no jeito do PrusaSlicer 2.9.5 (mesmas abas, barras, painéis, nomes em português
      da tradução oficial e cores da visualização), especializada na impressora do doug. Ícones: PrusaSlicer (AGPL-3.0), ver icones/LEIA-ME_ORIGEM.txt.
      O fatiador é o nosso (E:\PROJETOS\SCAN3D\PROGRAMA\scan3d\fatiador.py); o PrusaSlicer de verdade só entra no extra "Comparar". -->
-<link rel="stylesheet" href="parada-local.css"><link rel="stylesheet" href="print-practice.css"><script src="preview.js"></script></head>
+<link rel="stylesheet" href="octoprint-r8.css"><link rel="stylesheet" href="parada-local.css"><link rel="stylesheet" href="print-practice.css"><script src="preview.js"></script></head>
 <body>
 <header id="topo">
   <img class="logo" title="Mesa 3D" src="mesa3d.svg" alt="">
-  <div id="mesaStopGroup"><button type="button" id="mesaStop" disabled>PARAR</button><span id="mesaStopState" role="status" aria-live="polite">Consultando impressão...</span></div>
+  <button type="button" id="btOctoMonitor" title="Painel de impressão via OctoPrint">Impressão</button><div id="mesaStopGroup"><button type="button" id="mesaStop" disabled>PARAR</button><span id="mesaStopState" role="status" aria-live="polite">Consultando impressão...</span></div>
   <nav id="abas">
     <button data-aba="preparar" class="ativa"><img src="icones/plater.svg" alt="">Preparar</button>
     <button data-aba="visualizar"><img src="icones/preview.svg" alt="">Visualização</button>
@@ -284,6 +284,24 @@
  <section><details><summary>Fontes e relatos práticos</summary><ul id="mpSources"></ul></details></section><p class="nota">Guia consultivo. Não substitui homologação física nem autoriza envio.</p>
  </dialog>
 <script type="module" src="print-practice-ui.mjs"></script>
-<script src="parada-local.js"></script>
+<dialog id="octoR8" aria-labelledby="octoR8Title">
+ <header><h2 id="octoR8Title">Impressão • OctoPrint</h2><button id="ocClose" type="button" aria-label="Fechar painel">×</button></header>
+ <div class="ocBody">
+ <div class="ocCard"><div class="ocSplit"><b>Conexão e trabalho</b><button id="ocMode" type="button">Habilitar OctoPrint</button></div><p id="ocStatus" role="status" aria-live="polite">Consultando…</p>
+ <div class="ocGrid"><div><small>Estado</small><strong id="ocState">—</strong></div><div><small>Conexão</small><strong id="ocConn">—</strong></div><div><small>Bico °C (real / alvo)</small><strong id="ocNozzle">—</strong></div><div><small>Mesa °C (real / alvo)</small><strong id="ocBed">—</strong></div><div><small>Camada estimada (posição no arquivo)</small><strong id="ocLayer">—</strong></div><div><small>Tempo decorrido / restante</small><strong id="ocTime">—</strong></div></div>
+ <label>Arquivo selecionado <span id="ocFile">—</span><progress id="ocProgress" max="100" value="0"></progress><span id="ocPercent">Sem leitura</span></label>
+ <div class="ocRow"><label>Porta <select id="ocPort"><option value="">Selecionar</option></select></label><label>Baud <select id="ocBaud"><option value="">Selecionar</option></select></label><button id="ocConnect" type="button">Conectar</button><button id="ocDisconnect" type="button">Desconectar</button></div>
+ <small>OctoPrint permanece controlador exclusivo. Sem USB concorrente. Aguardando pausas térmicas ou telemetria não comprova extrusão física.</small></div>
+ <div class="ocCard"><div class="ocSplit"><b>Fila assistida (nunca inicia sozinha)</b><button id="ocPrepare" type="button">Preparar fatiamento atual</button></div><p>O gate local exclusivo OctoPrint é preparado separadamente. Envio, seleção e início exigem ações distintas.</p>
+ <select id="ocQueue" aria-label="Item de fila"><option value="">Nenhum item</option></select><p id="ocItem">—</p>
+ <div class="ocRow"><button id="ocUpload" type="button">Enviar sem iniciar</button><button id="ocSelect" type="button">Selecionar</button><button id="ocStart" type="button">Iniciar</button><button id="ocPause" type="button">Pausar</button><button id="ocResume" type="button">Retomar</button><button id="ocCancel" class="ocDanger" type="button">Cancelar</button><button id="ocRemove" type="button">Retirar da fila</button></div>
+ <div class="ocChecks"><label><input id="ocArea" type="checkbox"> Área livre e superfície íntegra</label><label><input id="ocProfile" type="checkbox"> Perfil, material, limites térmicos e scripts de pausa revisados</label><label><input id="ocSupervise" type="checkbox"> Supervisão presencial; mantenha programa aberto e parada física acessível</label></div>
+ <small>O gate aguarda três leituras estáveis, no máximo seis minutos. Se comunicação ou identidade não forem confirmadas, pare e confira a impressora.</small>
+ <div class="ocRow"><label>Avaliação física <select id="ocFeedback"><option value="">Escolha depois da tentativa</option><option value="aprovada">Aprovada</option><option value="reprovada">Reprovada</option><option value="inconclusiva">Inconclusiva</option></select></label><label>Observação <input id="ocNote" maxlength="500" placeholder="Ex.: descolou da mesa"></label><button id="ocFeedbackSave" type="button">Registrar</button></div><p id="ocHistory">Sem avaliações físicas registradas.</p></div>
+ <div class="ocCard"><b>Fluxo por camada • SCAN3D</b><p>Faixas inclusivas (camada 1 = primeira). Percentual de extrusão substitui o fluxo geral naquela faixa sem mudar velocidade, purga/retrações. Aplica só ao próximo fatiamento.</p>
+ <div class="ocRow"><label>De <input id="ocFlowFrom" type="number" min="1" max="4000" value="1"></label><label>Até <input id="ocFlowTo" type="number" min="1" max="4000" value="1"></label><label>Fluxo (%) <input id="ocFlowValue" type="number" min="50" max="150" value="100" step="1"></label><button id="ocFlowAdd" type="button">Adicionar faixa</button><button id="ocFlowClear" type="button">Limpar faixas</button><button id="ocFlowApply" type="button">Aplicar e refatiar depois</button></div><p id="ocFlowList">Nenhuma faixa.</p></div>
+ <div class="ocCard"><b>Referência Z guiada • por perfil</b><p>Use a impressora ociosa, fria e superfície íntegra. Posicione pelo painel físico; com calibre de espessura conhecida, anote a resposta X/Y/Z do M114 no terminal OctoPrint. Cole uma leitura atual; não é sensor absoluto.</p>
+ <div class="ocRow"><label>Resposta M114 <input id="ocM114" maxlength="1000" placeholder="X:... Y:... Z:..."></label><label>Espessura mm <input id="ocThickness" type="number" step=".01" min=".02" max="1" value=".10"></label></div><div class="ocChecks"><label><input id="ocGauge" type="checkbox"> Calibre conhecido, leitura atual, bico frio, superfície íntegra</label></div><div class="ocRow"><button id="ocZSave" type="button">Guardar referência do perfil</button><button id="ocZApply" type="button">Aplicar ao próximo fatiamento</button></div><p id="ocZReport">Nenhuma referência neste perfil.</p><small>Não comanda movimento, aquecimento, EEPROM nem alteração automática do perfil. Revise o teste de primeira camada.</small></div>
+ </div></dialog><script src="octoprint-r8.js"></script><script src="parada-local.js"></script>
 </body>
 </html>

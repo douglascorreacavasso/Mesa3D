@@ -2,7 +2,7 @@
 Os únicos modelos utilizados são três primitivas e dois tetraedros sintéticos.
 Uma falha de expectativa não interrompe os casos seguintes.
 """
-import json,threading,base64,math,time,traceback
+import json,threading,base64,math,time,traceback,os
 from functools import partial
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from pathlib import Path
@@ -28,7 +28,7 @@ def stl():
  return ('\n'.join(lines+['endsolid synthetic'])).encode()
 
 with sync_playwright() as pw:
- b=pw.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+ b=pw.chromium.launch(executable_path=os.environ.get('MESA3D_CHROMIUM_PATH') or None,args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
  p=b.new_page(viewport={'width':1440,'height':900},accept_downloads=True)
  errs=[];posts=[];p.on('pageerror',lambda e:errs.append(str(e)));p.on('request',lambda r:posts.append(r.url) if r.method=='POST' else None)
  p.add_init_script("try{localStorage.setItem('imp3d_tour_visto','1')}catch{}")
@@ -37,6 +37,11 @@ with sync_playwright() as pw:
   p.goto(url,wait_until='domcontentloaded')
   p.wait_for_function("window.IMP3D && IMP3D.S.perfis && IMP3D.S.aj.altura_camada!==undefined",timeout=20000)
   p.wait_for_function("window.MESA3D_READY && window.MESA_PREVIEW",timeout=10000)
+  # R4 approved simple mode hides advanced commands; expand through the control users see.
+  if p.evaluate("document.body.classList.contains('practice-compact')"):
+   expect(p.locator('#practiceMore')).to_be_visible()
+   p.locator('#practiceMore').click()
+   p.wait_for_function("!document.body.classList.contains('practice-compact')")
  def state():
   return p.evaluate("""()=>IMP3D.S.objetos.map(o=>({id:o.id,nome:o.nome,faces:o.geo.index.count/3,inst:o.inst.map(m=>({p:m.position.toArray(),q:m.quaternion.toArray(),s:m.scale.toArray(),sel:m===IMP3D.S.sel3d,wire:m.material.wireframe,id:m.uuid}))}))""")
  def sel():
@@ -161,7 +166,7 @@ with sync_playwright() as pw:
    fresh('cube');tool('rot'+axis);verify(approx(abs(sel()['q'][k]),math.sqrt(.5)))
   case('girar 90 '+ax,rot)
  def ref():
-  fresh('cube','sphere');tool('referenceScale');p.locator('#refAxis').select_option('x');p.locator('#refCm').fill('1');p.locator('#refApply').click()
+  fresh('cube','sphere');tool('referenceScale');p.locator('#refAxis').select_option('x');p.locator('#refCm').fill('1');p.locator('#refUnit').select_option('cm');p.locator('#refScope').select_option('all');p.locator('#refApply').click()
   verify(all(all(approx(v,.5) for v in m['s']) for o in state() for m in o['inst']))
  case('redimensionar todas por referência',ref)
  def delparts():

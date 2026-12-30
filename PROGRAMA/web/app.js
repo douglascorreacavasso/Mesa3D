@@ -1465,7 +1465,10 @@ $('#btCartao').onclick = async () => {
     aviso('Gravado em ' + r.arquivo + '. Pode tirar o cartão e pôr na impressora.');
   } catch (e) { aviso(e.message, true); }
 };
-$('#btEnviar').onclick = () => painelImpressora();
+window.MESA_OCTO_PROJECT=()=>({arquivo:S.fatiado?.arquivo||null,perfil:document.querySelector('#selImpressora')?.value||'',fluxo:S.aj?.fluxo_por_camada||[]});
+window.MESA_OCTO_FLOW=(ranges)=>{S.aj.fluxo_por_camada=ranges;depoisDeMudarAjuste();aviso('Fluxo por camada alterado. Fatie novamente; nenhuma impressão em andamento mudou.');};
+window.MESA_OCTO_Z=(perfil,z)=>{if(window.MESA_OCTO_PROJECT().perfil!==perfil||!Number.isFinite(z)||Math.abs(z)>3)throw Error('Perfil ou Z inválido');S.aj.ajuste_z=z;depoisDeMudarAjuste();aviso('Referência Z aplicada ao próximo fatiamento; confira a primeira camada.');};
+$('#btEnviar').onclick = () => window.MESA_OCTO_MODE?.() ? window.MESA_OCTO_OPEN?.() : painelImpressora();
 
 // ================================================================= EXTRAS da BLU-3
 $('#btExtras').onclick = e => { e.stopPropagation(); atualizarFerramentasExtras(); $('#menuExtras').hidden = !$('#menuExtras').hidden; };
