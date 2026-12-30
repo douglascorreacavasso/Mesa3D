@@ -1,0 +1,29 @@
+name: Mesa3D post-flash survey and M211
+on:
+  pull_request:
+    paths:
+      - 'PROGRAMA/post_flash.py'
+      - 'PROGRAMA/serial_response.py'
+      - 'PROGRAMA/robin_family_xy.py'
+      - 'PROGRAMA/servidor.py'
+      - 'PROGRAMA/primeira_camada.py'
+      - 'PROGRAMA/test_post_flash.py'
+      - 'PROGRAMA/test_serial_response.py'
+      - 'PROGRAMA/web/post-flash.mjs'
+      - 'PROGRAMA/web/first-layer.js'
+      - '.github/workflows/post-flash.yml'
+  workflow_dispatch:
+jobs:
+  synthetic:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy shapely
+      - run: python -m unittest test_post_flash test_serial_response test_robin_family_xy test_primeira_camada test_bed_calibration
+        working-directory: PROGRAMA

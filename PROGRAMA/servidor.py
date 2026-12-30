@@ -37,6 +37,7 @@ import robin_family_xy
 import firmware_library
 import firmware_catalog
 import bed_calibration
+import post_flash
 import recovery_lab
 import recovery_archive
 import virtual_planner
@@ -73,6 +74,7 @@ CON = IMP.Conexao()
 CON.journal = printer_setup.PrintJournal(os.path.join(DADOS, "print_recovery.sqlite"))
 MACHINE_LOCK = threading.RLock()
 BED_CALIBRATION = bed_calibration.BedCalibration(os.path.join(DADOS, 'calibracao_mesa'))
+POST_FLASH = post_flash.PostFlashSurvey()
 ROBIN_QUALIFICATION = robin_qualification.Qualification(IMP.ler_m115)
 ROBIN_FAMILY_XY = robin_family_xy.RobinFamilyXY(IMP.ler_m115)
 FIRMWARE_LIBRARY = firmware_library.FirmwareLibrary(SAIDA, IMP.ler_m115, SW.valid_ack, VERSAO)
@@ -657,7 +659,11 @@ def encerrar(_d):
     threading.Timer(0.5, SERVIDOR.shutdown).start()
     return {"ok": True}
 POST["/api/encerrar"] = encerrar
-POST.update({"/api/teste/primeira-camada":primeira_camada.generate})
+def primeira_camada_confirmada(d):
+    with MACHINE_LOCK:
+        center=POST_FLASH.generation_center(CON,d)
+        return primeira_camada.generate({**d,"centro_confirmado_mm":center,"area_confirmada_mm":POST_FLASH.public()["area_logica_mm"]})
+POST.update({"/api/teste/primeira-camada":primeira_camada_confirmada})
 POST.update({"/api/teste/labirinto-gcode":lambda d:calibracao_labirinto.generate(d.get("ajustes") or {},SAIDA),"/api/gcode/preflight":lambda d: gcode_preflight.audit(d.get("gcode", ""), tuple(map(float,d.get("mesa",[235,235,280])))),"/api/teste/iniciar":teste_iniciar,"/api/teste/diagnosticar":teste_diagnosticar})
 GET["/api/prusa/status"] = lambda d: prusa_local.engine_info()
 def assistente_acao(d):
@@ -678,6 +684,11 @@ def calibracao_mesa_acao(d):
         return BED_CALIBRATION.action(CON,d)
 
 POST['/api/calibracao/acao']=calibracao_mesa_acao
+def pos_flash_acao(d):
+    with MACHINE_LOCK:
+        return POST_FLASH.action(CON,d)
+GET['/api/pos-flash/status']=lambda d:pos_flash_acao({"acao":"status"})
+POST['/api/pos-flash/acao']=pos_flash_acao
 def recuperacao_identidade(report):
     checkpoint=report.get('checkpoint')
     current=dict(CON.info)

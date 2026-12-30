@@ -21,16 +21,23 @@ def _number(data, key, lo, hi):
 def _generate_frame(data, material, mesa, bico, diam, temp, bed, speed):
     """Moldura procedural: caminhos exatos, emitidos pelo motor SCAN3D integrado."""
     mode=data["modo"]
-    size=20
-    count=data.get("camadas",25)
+    size=data.get('lado_mm',DEFAULT_SIZE) if mode=='mini' else 20
+    count=data.get('camadas',3 if mode=='mini' else 25)
+    if mode=='mini' and (type(size) is not int or not 5<=size<=10 or count not in (2,3)):raise ValueError('Mini teste: lado 5–10 mm e 2 ou 3 camadas.')
     if type(count) is not int or count not in (2,3,25,50):
         raise ValueError("Escolha 2, 3, 25 ou 50 camadas (0,40 / 0,60 / 5 / 10 mm).")
     height=round(count*LAYER,2)
     width=round(bico*1.125,4)
-    cx,cy=mesa[0]/2,mesa[1]/2
+    center=data.get("centro_confirmado_mm")
+    if center is None:cx,cy=mesa[0]/2,mesa[1]/2 # isolated legacy procedural tests only
+    else:
+        if not isinstance(center,list) or len(center)!=2 or any(type(v) not in (int,float) or not math.isfinite(v) for v in center):
+            raise ValueError("Centro lógico confirmado inválido.")
+        cx,cy=center
+        if min(cx,cy)<size/2+2 or cx+size/2+2>mesa[0] or cy+size/2+2>mesa[1]:raise ValueError("Contorno fora da área lógica permitida.")
     # A linha de centro é deslocada meia largura, preservando a dimensão externa e o vão.
     def point(x,y): return [round(cx+x,3),round(cy+y,3)]
-    out=10-width/2
+    out=size/2-width/2
     inn=5+width/2
     outer=[point(-out,-out),point(out,-out),point(out,out),point(-out,out),point(-out,-out)]
     paths=[outer]
@@ -42,7 +49,7 @@ def _generate_frame(data, material, mesa, bico, diam, temp, bed, speed):
         paths.extend([inner,*links])
     expected_z=[round((i+1)*LAYER,3) for i in range(count)]
     length=sum(math.dist(p,q) for path in paths for p,q in zip(path,path[1:]))
-    expected_length=(4*(20-width)+4*(10+width)+4*(5-width)) if mode=="moldura20" else 4*(20-width)
+    expected_length=(4*(20-width)+4*(10+width)+4*(5-width)) if mode=="moldura20" else 4*(size-width)
     if abs(length-expected_length)>.03:
         raise ValueError("Geometria procedural divergente.")
     motor=embedded_scan.slicer()
@@ -56,7 +63,21 @@ def _generate_frame(data, material, mesa, bico, diam, temp, bed, speed):
     # A mesma trajetória em todas as alturas: linhas empilhadas, sem preenchimento nem pontes suspensas.
     layers=[dict(z=z,caminhos=[("parede_ext" if i<2 else "parede",path) for i,path in enumerate(paths)]) for z in expected_z]
     body,est=motor._gcode(layers,ajustes)
-    gcode=f"; Mesa3D - {mode} 20 x 20 x {height:.2f} mm; {count} camadas; material {material}\n"+body
+    if center is not None:
+        # The nominal end park (X5/Y85% of a guessed bed) is not part of the measured region.
+        body="\n".join(line for line in body.splitlines() if "; apresenta a peça" not in line)+"\n"
+        area=data.get("area_confirmada_mm")
+        if area is not None:
+            if not isinstance(area,list) or len(area)!=4 or any(type(v) not in (int,float) or not math.isfinite(v) for v in area):
+                raise ValueError("Área lógica registrada inválida.")
+            xmin,xmax,ymin,ymax=area
+            for line in body.splitlines():
+                cmd=line.split(';',1)[0].strip()
+                if not re.match(r"^G[01] ",cmd):continue
+                xy={k:float(v) for k,v in re.findall(r"([XY])([-+0-9.]+)",cmd)}
+                if ("X" in xy and not xmin<=xy["X"]<=xmax) or ("Y" in xy and not ymin<=xy["Y"]<=ymax):
+                    raise ValueError("Comando XY ultrapassa a região observada.")
+    gcode=f"; Mesa3D - {mode} {size} x {size} x {height:.2f} mm; {count} camadas; material {material}\n"+body
     audit=gcode_preflight.audit(gcode,mesa)
     segments=[(p,q) for path in paths for p,q in zip(path,path[1:])]
     if not audit["aprovado_estatico"] or audit["depositos"]!=count*len(segments):
@@ -81,8 +102,8 @@ def _generate_frame(data, material, mesa, bico, diam, temp, bed, speed):
     return {"texto_gcode":gcode,"preflight":audit,"resumo":summary,"contorno_xy_mm":outer,"trajetorias_xy_mm":paths,
             "alturas_deposicao_mm":expected_z,"comprimento_contorno_mm":round(length,3),"comprimento_total_mm":round(length*count,3),
             "material":material,"perfil":ajustes,"modo":mode,"lado_mm":size,"largura_linha_mm":width,
-            "banda_mm":5 if mode=="moldura20" else width,"abertura_mm":10 if mode=="moldura20" else round(20-2*width,3),
-            "nervuras":4 if mode=="moldura20" else 0,"nome":f"{mode}-20mm-{count}camadas-{material.lower()}.gcode",
+            "banda_mm":5 if mode=="moldura20" else width,"abertura_mm":10 if mode=="moldura20" else round(size-2*width,3),
+            "nervuras":4 if mode=="moldura20" else 0,"nome":f"{mode}-{size}mm-{count}camadas-{material.lower()}.gcode",
             "sha256":hashlib.sha256(gcode.encode()).hexdigest(),
             "aviso":"Candidato exportável, não execução física. Confira perfil, firmware, material, nivelamento e origem. Paredes finas podem ser frágeis; a banda vazada usa quatro nervuras." if mode=="moldura20" else "Candidato exportável; parede única econômica, não é faixa de 5 mm. Confira perfil, firmware, material, nivelamento e origem."}
 
@@ -105,6 +126,8 @@ def generate(data):
         raise ValueError("Informe temperaturas inteiras em °C.")
     speed = _number(data, "vel_primeira", 5, 25)
     mode=data.get("modo","mini")
+    if mode=="mini" and data.get("centro_confirmado_mm") is not None:
+        return _generate_frame(data,material,mesa,bico,diam,temp,bed,speed)
     if mode in ("moldura20","economica20"):
         return _generate_frame(data, material, mesa,bico,diam,temp,bed,speed)
     if mode!="mini":raise ValueError("Modelo desconhecido.")
