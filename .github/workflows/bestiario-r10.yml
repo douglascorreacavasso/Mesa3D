@@ -1,0 +1,23 @@
+name: Bestiário R10 - consulta consultiva
+on:
+  pull_request:
+    paths: ['PROGRAMA/web/bestiario*', 'PROGRAMA/web/conhecimento.html', 'scripts/test-bestiario-browser.py', '.github/workflows/bestiario-r10.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  consultivo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node PROGRAMA/web/bestiario-core.test.mjs
+      - run: python -m pip install playwright shapely
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/test-bestiario-browser.py
