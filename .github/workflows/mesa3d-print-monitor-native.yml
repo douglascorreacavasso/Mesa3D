@@ -1,0 +1,44 @@
+name: Mesa3D native print monitor
+on:
+  push:
+    branches: [candidate/mesa3d-print-monitor-native-20270101]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unit:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node --test PROGRAMA/web/print-monitor-core.test.mjs PROGRAMA/web/precision-tools-core.test.mjs
+      - run: python -B DISTRIBUICAO/test_print_monitor_projection.py -v
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright shapely
+      - run: python -m playwright install --with-deps chromium
+      - run: python -B DISTRIBUICAO/test_print_monitor_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mesa3d-print-monitor-native
+          path: docs/qa-print-monitor/
+          if-no-files-found: warn

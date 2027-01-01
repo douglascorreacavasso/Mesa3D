@@ -46,6 +46,7 @@ import virtual_planner
 import parada_local
 import octoprint_integrado
 import usb_direto_r9
+import print_monitor_projection
 from gerencia import Manager
 from continuidade_local import Continuity
 from conhecimento import Knowledge
@@ -859,6 +860,7 @@ POST['/api/recuperacao/verificar']=lambda d:CON.journal.verify(d.get('id'))
 GET['/api/recuperacao/armazenamento']=lambda d:CON.journal.storage()
 POST['/api/recuperacao/laboratorio']=laboratorio_recuperacao
 POST['/api/recuperacao/original']=lambda d:CON.journal.original(d.get('id'))
+GET["/api/impressao/visualizacao"]=lambda d:print_monitor_projection.current_projection(CON)
 GET["/api/teste/sintomas"] = lambda d: [{"id":k,"nome":v[0]} for k,v in teste_guiado.SYMPTOMS.items()]
 
 class H(BaseHTTPRequestHandler):
