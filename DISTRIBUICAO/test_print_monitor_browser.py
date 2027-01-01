@@ -60,7 +60,7 @@ def main():
     assert "33,3" in page.locator("#ipPercent").inner_text()
     assert "~" in page.locator("#ipETA").inner_text()
     page.screenshot(path=SHOTS/"imprimindo.png")
-    assert not posts and not unexpected
+    assert not posts and not unexpected,(posts,unexpected)
     s["linha"]=7
     page.wait_for_function("document.querySelector('#ipMonitorCanvas').dataset.deposits==='3'")
     assert page.locator("#ipMonitorCanvas").get_attribute("data-ack-ordinal")=="7"
