@@ -39,13 +39,13 @@ const near=(a,b,t=.25)=>assert.ok(Math.abs(a-b)<=t,a+' != '+b);
     await page.mouse.up();await page.waitForTimeout(100);
   }
   await orient();let before=await state();
-  near(before.size[0],20,.001);near(before.size[1],10,.001);near(before.size[2],4,.001);checks.push('native OBJ import + six-face cage activated');
-  await drag('x',1,3);let after=await state();near(after.size[0],23);near(after.size[1],10);near(after.min[0],before.min[0],.05);assert.equal(after.undo,before.undo+1);assert.deepEqual(after.indices,before.indices);assert.deepEqual(after.verts,before.verts);assert.match(after.readout,/Δ/);checks.push('native pointer drag +X mm/opposite fixed/one undo/topology');
+  near(before.size[0],20,.001);near(before.size[1],4,.001);near(before.size[2],10,.001);checks.push('native OBJ import + six-face cage activated');
+  await drag('x',1,3);let after=await state();near(after.size[0],23);near(after.size[1],before.size[1]);near(after.min[0],before.min[0],.05);assert.equal(after.undo,before.undo+1);assert.deepEqual(after.indices,before.indices);assert.deepEqual(after.verts,before.verts);assert.match(after.readout,/Δ/);checks.push('native pointer drag +X mm/opposite fixed/one undo/topology');
   before=after;await drag('y',-1,2,true);after=await state();assert.deepEqual(after.size,before.size);assert.deepEqual(after.pose,before.pose);assert.equal(after.undo,before.undo);checks.push('native Escape cancels preview without undo');
   // Second side using local axis; independent motion.
-  await drag('y',-1,2);after=await state();near(after.size[1],12);near(after.max[1],before.max[1],.05);near(after.size[0],before.size[0]);checks.push('native negative face anchored');
-  const committed=after;await page.keyboard.press('Control+z');await page.waitForTimeout(80);after=await state();near(after.size[1],before.size[1],.01);checks.push('native undo restores prior dimensions');
-  await page.keyboard.press('Control+y');await page.waitForTimeout(80);after=await state();near(after.size[1],committed.size[1],.01);checks.push('native redo restores committed dimensions');
+  await drag('y',-1,2);after=await state();near(after.size[1],before.size[1]+2);near(after.max[1],before.max[1],.05);near(after.size[0],before.size[0]);checks.push('native negative face anchored');
+  const committed=after;await page.keyboard.press('Control+z');await page.waitForTimeout(80);after=await state();near(after.size[1],before.size[1],.01);assert.equal(await page.evaluate(()=>!!IMP3D.S.sel3d),true);checks.push('native undo restores prior dimensions and selection');
+  await page.keyboard.press('Control+y');await page.waitForTimeout(80);after=await state();near(after.size[1],committed.size[1],.01);assert.equal(await page.evaluate(()=>!!IMP3D.S.sel3d),true);checks.push('native redo restores committed dimensions and selection');
   await page.evaluate(()=>IMP3D.selecionar(IMP3D.todosMeshes()[0]));await orient();
   await page.locator('#cageUniform').check();before=await state();await drag('x',1,2);after=await state();
   const f=after.size[0]/before.size[0];near(after.size[1],before.size[1]*f,.1);near(after.size[2],before.size[2]*f,.1);checks.push('native uniform toggle preserves proportions');
