@@ -28,11 +28,13 @@ jobs:
         working-directory: PROGRAMA
       - run: node web/test-calibration-frame-identity.mjs
         working-directory: PROGRAMA
+      - run: node web/test-dimensional-ui.mjs
+        working-directory: PROGRAMA
       - run: node web/test-reference-progress.mjs
         working-directory: PROGRAMA
       - run: node web/test-reference-ui.mjs
         working-directory: PROGRAMA
-      - run: python -c "import ast,pathlib; [ast.parse(pathlib.Path(p).read_text(encoding='utf8')) for p in ['dimensional_receipt.py','gcode_preflight.py','post_flash.py','servidor.py']]"
+      - run: python -c "import ast,pathlib; [ast.parse(pathlib.Path(p).read_text(encoding='utf8')) for p in ['dimensional_receipt.py','gcode_preflight.py','post_flash.py','servidor.py','impressoras.py']]"
         working-directory: PROGRAMA
       - run: node --input-type=module --check < PROGRAMA/web/app.js
         shell: bash

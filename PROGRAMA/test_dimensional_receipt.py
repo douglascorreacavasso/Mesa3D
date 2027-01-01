@@ -61,10 +61,19 @@ class Tests(unittest.TestCase):
         for text in ("; Mesa3D - moldura20 20 x 20 x 0.40 mm","; printing object moldura20.stl","; MESA3D_CALIBRATION_FRAME","; object name: contorno20.gcode"):
             self.assertTrue(pf.is_calibration_frame_gcode(sample()+text),text)
         self.assertTrue(pf.is_calibration_frame_gcode("; filler\n"*30000+"; Mesa3D - moldura 20 x 20 x 0.40 mm"))
+    def test_source_provenance_and_invalid_metadata(self):
+        import hashlib
+        digest=hashlib.sha256(sample().encode()).hexdigest()
+        self.assertEqual(self.geom(sample()+"; max_z_height = "+"9"*500+"\n")["estado"],"hold")
+        with tempfile.TemporaryDirectory() as d:
+            j=PrintJournal(Path(d)/"synthetic.sqlite")
+            for val,expected in ((digest,digest),("a"*64,"a"*64),("invalid",None)):
+                i=j.start(sample(),"synthetic",{"mesa_configurada":[235,235,280],"mesa3d_proveniencia_envio":{"sha256_origem":val,"sha256_envio":digest}},1)
+                self.assertEqual(dr.receipt(j,i,gp.audit)["sha256_origem_registrado"],expected)
     def test_feedback_append_only(self):
         with tempfile.TemporaryDirectory() as d:
             j=PrintJournal(Path(d)/"synthetic.sqlite");i=j.start(sample(),"synthetic",{"mesa_configurada":[235,235,280]},3)
-            r=dr.receipt(j,i,gp.audit);self.assertFalse(r["envio_integral"])
+            r=dr.receipt(j,i,gp.audit);self.assertFalse(r["envio_integral"]);self.assertIsNone(r["sha256_origem_registrado"])
             data=dict(id=i,sha256=r["sha256"],fria=True,medidas_mm=[1,1.01,1.02],resolucao_mm=.01,tolerancia_mm=.1)
             with self.assertRaises(ValueError):dr.feedback(j,data,gp.audit)
             j.progress(i,3,"sent")

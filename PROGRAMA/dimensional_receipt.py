@@ -19,7 +19,7 @@ class Geometry:
         elif re.fullmatch(r"\s*(?:LAYER_CHANGE|LAYER\s*:\s*\d+)\s*",c,re.I):self.kind="unknown"
         m=re.fullmatch(r"\s*(max_z_height|layer_height|initial_layer_print_height|first_layer_height)\s*=\s*(\d+(?:\.\d+)?)\s*",c,re.I)
         if m:
-            k=m[1].lower();v=float(m[2]);self.meta.setdefault(k,set()).add(v)
+            k=m[1].lower();v=float(m[2]);self.meta.setdefault(k,set()).add(v if math.isfinite(v) else None)
     def deposit(self,old,xyz):
         if abs(old[2]-xyz[2])>1e-6:self.nonplanar=True
         self.planes[self.kind].add(round(xyz[2],6))
@@ -49,7 +49,13 @@ def receipt(journal, ident, audit):
     mesa=checkpoint["impressora"].get("mesa_configurada")
     if not checkpoint["metadados_validos"] or not isinstance(mesa,(tuple,list)) or len(mesa)!=3:raise ValueError("Dimensões registradas do perfil ausentes; recibo em HOLD.")
     report=audit(original["gcode"],tuple(mesa))
-    return {"id":ident,"sha256":original["sha256"],"geometria":report["geometria_nominal"],
+    provenance=checkpoint["impressora"].get("mesa3d_proveniencia_envio")
+    source=None
+    if isinstance(provenance,dict) and provenance.get("sha256_envio")==original["sha256"] and isinstance(provenance.get("sha256_origem"),str) and re.fullmatch(r"[0-9a-f]{64}",provenance["sha256_origem"]):
+        source=provenance["sha256_origem"]
+    return {"id":ident,"sha256":original["sha256"],"sha256_envio":original["sha256"],"sha256_origem_registrado":source,
+        "origem_independentemente_verificada":source==original["sha256"],
+        "geometria":report["geometria_nominal"],
         "estado_envio":checkpoint["estado"],"comandos_confirmados":checkpoint["confirmadas"],"comandos_total":checkpoint["total"],
         "envio_integral":checkpoint["estado"]=="sent" and checkpoint["total"]>0 and checkpoint["confirmadas"]==checkpoint["total"],
         "confirmacao_fisica_automatica":False,"parametros_alterados":False}
