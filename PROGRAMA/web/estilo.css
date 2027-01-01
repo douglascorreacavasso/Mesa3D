@@ -415,3 +415,33 @@ body[data-native-modes="1"] #modos{display:none!important}
 .ipMaterial{display:grid;gap:5px;padding:9px 12px;border:1px solid var(--borda);border-radius:8px;background:var(--painel2);font-size:12px}.ipMaterial label{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.ipMaterial p{color:#ffcf98}.ipMaterial p[data-ok=true]{color:#a7ebc7}.ipMaterial select{min-width:125px;}
 .sliceSendState{margin:7px 0;padding:8px;border:1px solid var(--borda);border-radius:6px;font-size:12px;overflow-wrap:anywhere}.sliceSendState[data-next=true]{border-color:#61d9aa;color:#b5f6d6;background:#183b38}.sliceSendState[hidden]{display:none}
 #btEnviar.sliceNext{outline:2px solid #6ee1b9;outline-offset:2px;box-shadow:0 0 10px #4cc89b43}
+
+/* Native work area: reserve actual grid cell between the adaptive tool rails.
+   Absolute grid children use the central cell as containing block. */
+#painelGizmo,#legenda {
+  grid-column:2;grid-row:2;position:absolute;justify-self:stretch;align-self:start;
+  top:6px;left:8px;right:8px;bottom:auto;transform:none;margin:0;
+  width:auto;min-width:0;max-width:320px;max-height:calc(100% - 90px);overflow:auto;
+  box-sizing:border-box;overflow-wrap:anywhere;
+}
+#painelGizmo .linha,#painelGizmo label {flex-wrap:wrap;min-width:0}
+#painelGizmo input,#painelGizmo select {max-width:100%}
+#legenda {max-width:285px}
+#avisoVista,#railHint {
+  grid-column:2;grid-row:2;position:absolute;left:8px;right:8px;top:auto;bottom:56px;
+  transform:none;max-width:100%;width:auto;box-sizing:border-box;overflow-wrap:anywhere;
+  text-align:center;pointer-events:none;z-index:8;
+}
+#railHint {bottom:8px;color:#d8fff0;background:#152e39;border:1px solid #63cfa7;border-radius:7px;
+  font-size:13.5px;font-weight:600;line-height:1.35;padding:7px 10px;min-height:0;
+  max-height:48px;overflow:auto;scrollbar-width:none;box-shadow:0 3px 10px #0005}
+#railHint[hidden]{display:none}
+#barraVista {grid-template-rows:14px}
+#barraVista::before {content:"VISTAS";grid-column:1/-1;font-size:9px;font-weight:700;letter-spacing:.02em;
+  line-height:14px;text-align:center;color:#a6e8d1;pointer-events:none}
+#barraVista [data-view="direita"] img {transform:scaleX(-1)}
+#barraVista [data-view="base"] img {transform:rotate(180deg)}
+@container(max-height:400px){#barraVista {grid-template-rows:13px}#barraVista::before {line-height:13px}}
+@container(max-width:350px){#painelGizmo,#legenda,#avisoVista,#railHint {left:2px;right:2px;padding:4px;}}
+
+.ipOwner{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#173443;border:1px solid #528f7f;border-radius:8px;padding:9px;color:#d4f6e7;margin:8px 0}.ipOwner strong{flex:1 1 200px}.ipOwner small{flex-basis:100%;color:var(--texto2)}.ipOwner button,#ipChangeMaterial{border:1px solid #65cfac;background:#173b3c;color:#e3ffef;border-radius:5px;padding:7px 10px}#ipChangeMaterial{margin-top:8px}

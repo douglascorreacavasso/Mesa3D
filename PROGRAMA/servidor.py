@@ -946,7 +946,9 @@ class H(BaseHTTPRequestHandler):
             if u.path.startswith("/api/octoprint/") and USB_R9.selected:raise ValueError("USB direto selecionado. Libere a conexão primeiro.")
             if u.path in R8_SERIAL_ROUTES:
                 with MACHINE_LOCK:
-                    if not USB_R9.selected and OCTO_R8.block_usb(): raise ValueError("OctoPrint é o dono da conexão; ação USB bloqueada. Use o painel OctoPrint.")
+                    if not USB_R9.selected:
+                        gate=OCTO_R8.usb_gate()
+                        if gate['blocked']:raise ValueError(gate['reason'])
                     result=POST[u.path](d)
                 return self._resp(200,result)
             self._resp(200, POST[u.path](d))
