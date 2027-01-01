@@ -5,8 +5,8 @@ export const precisionMeasureMarkup=()=>'<h5>Precisão e atração</h5>'+
  '<p>Escolha a medição e clique nos pontos visíveis da malha. Não move nem redimensiona peças.</p>'+
  '<label>Medir <select id="pzMeasure"><option value="distance">Distância XYZ (mm)</option><option value="angle">Ângulo (°)</option><option value="circle">Círculo / diâmetro (mm)</option></select></label>'+
  '<label>Atração <select id="pzSnap"><option value="off">Livre</option><option value="vertex">Vértice</option><option value="midpoint">Meio da aresta</option><option value="edge">Aresta</option><option value="face">Face</option></select></label>'+
- '<label>Raio de atração (mm) <input id="pzRadius" type="number" min="0.001" max="10" step="0.01" value="0.5"></label>'+
- '<label>Tolerância do círculo (mm) <input id="pzTolerance" type="number" min="0.001" max="1" step="0.01" value="0.05"></label>'+
+ '<label>Raio de atração (mm) <input id="pzRadius" type="number" min="0.001" max="10" step="0.001" value="0.5"></label>'+
+ '<label>Tolerância do círculo (mm) <input id="pzTolerance" type="number" min="0.001" max="1" step="0.001" value="0.05"></label>'+
  '<p class="nota">Atração restrita à face atingida. Para validar um círculo, clique em pelo menos 4 pontos. 3 pontos apenas definem o círculo.</p>'+
  '<button id="pzClear" class="bt-pequeno">Limpar pontos</button><p id="pzCount" role="status">0 pontos</p><div id="pzResult" role="status" aria-live="polite"></div>';
 export function mountPrecisionMeasure(root,{stamp,projectHit,draw,clear}){
@@ -63,7 +63,7 @@ export const precisionPlacementMarkup=()=>'<p>Somente objetos selecionados serã
  '<label>Referência <select id="ppWhich"><option value="min">Mínimo</option><option value="center">Centro</option><option value="max">Máximo</option></select></label>'+
  '<label>Âncora <select id="ppAnchor"></select></label>'+
  '<label>Folga de distribuição (mm; vazio preserva extensão) <input id="ppGap" type="number" min="0" step="0.01"></label>'+
- '<label>Passo (mm) <input id="ppStep" type="number" min="0.001" max="1000" step="0.01" value="0.1"></label>'+
+ '<label>Passo (mm) <input id="ppStep" type="number" min="0.001" max="1000" step="0.001" value="0.1"></label>'+
  '<label>Folga de revisão (mm) <input id="ppClearance" type="number" min="0" max="100" step="0.01" value="0"></label>'+
  '<p id="ppResult" role="status" aria-live="polite"></p><div id="ppMoves"></div>'+
  '<button id="ppPreview" class="bt-pequeno">Recalcular prévia</button> <button id="ppApply" class="principal" disabled>Aplicar deslocamentos</button>';

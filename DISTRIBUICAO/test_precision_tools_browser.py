@@ -58,7 +58,9 @@ def main():
     assert near(read_number(page.locator('#pzResult').inner_text()),90,1.0)
     page.locator('#pzMeasure').select_option('circle');page.locator('#pzTolerance').fill('0.2')
     for x,y in ((4,0),(0,4),(-4,0),(0,-4)):click_point(page,x,y)
-    assert 'Ø' in page.locator('#pzResult').inner_text() and 'amostras coerentes' in page.locator('#pzResult').inner_text();assert near(read_number(page.locator('#pzResult').inner_text()),8,.3)
+    circle=page.locator('#pzResult').inner_text();page.screenshot(path=SHOTS/'precisao-circulo.png')
+    assert 'Ø' in circle and 'amostras coerentes' in circle,circle
+    assert near(read_number(circle),8,.3),circle
     page.locator('#pzMeasure').select_option('distance');page.locator('#pzSnap').select_option('vertex')
     page.locator('#pzRadius').fill('2.0')
     click_point(page,-9,-9);click_point(page,9,9)
