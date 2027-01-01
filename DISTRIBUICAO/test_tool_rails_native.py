@@ -36,7 +36,7 @@ def run():
       route.continue_()
      page.route('**/*',guard);page.add_init_script("localStorage.setItem('imp3d_tour_visto','1');")
      page.goto(BASE+'/',wait_until='domcontentloaded')
-     try:page.wait_for_function('window.MESA3D_READY===true',timeout=60000)
+     try:page.wait_for_function("window.MESA3D_READY===true&&window.IMP3D?.S?.perfis&&Object.keys(window.IMP3D.S.base||{}).length>0&&document.querySelector('#selFilamento').options.length>0",timeout=60000)
      except Exception:
       print('bootstrap failure',width,height,errors,posts,flush=True);page.screenshot(path=SHOTS/f'bootstrap-{width}.png');raise
      boot=False
