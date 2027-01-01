@@ -311,6 +311,10 @@ main {position:relative;inset:auto;flex:1 1 0%;min-width:0;min-height:0;width:10
 @container (min-height:900px) {
   #barraGizmos {grid-template-columns:34px;}
 }
+/* Precision added three native buttons: keep the complete rail visible. */
+@container (max-height:750px) {
+  #barraGizmos {grid-template-columns:repeat(3,34px);}
+}
 @container (max-height:650px) {
   #barraVista {grid-template-columns:repeat(2,34px);}
 }
