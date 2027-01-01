@@ -194,10 +194,12 @@ function adicionarObjeto(geo, nome, onde) {
   S.objetos.push(obj);
   return { obj, m, centro };
 }
-function snapshot() {
-  return S.objetos.map(o => ({ id: o.id, nome: o.nome, geo: o.geo, info: o.info, assembly:validAssembly(o.assembly), inst: o.inst.map(m => ({ p: m.position.toArray(), q: m.quaternion.toArray(), s: m.scale.toArray(), editGroup: groupId(m.userData.editGroup) })) }));
+function snapshot(keepCageSelection=false) {
+  const snap=S.objetos.map(o => ({ id: o.id, nome: o.nome, geo: o.geo, info: o.info, assembly:validAssembly(o.assembly), inst: o.inst.map(m => ({ p: m.position.toArray(), q: m.quaternion.toArray(), s: m.scale.toArray(), editGroup: groupId(m.userData.editGroup) })) }));
+  if(keepCageSelection&&S.sel3d){const o=S.sel3d.userData.obj;const i=o?.inst?.indexOf(S.sel3d);if(o&&i>=0)snap.cageSelection={id:o.id,index:i};}
+  return snap;
 }
-function guardar() { S.desfazer.push(snapshot()); if (S.desfazer.length > 60) S.desfazer.shift(); S.refazer = []; }
+function guardar(keepCageSelection=false) { S.desfazer.push(snapshot(keepCageSelection)); if (S.desfazer.length > 60) S.desfazer.shift(); S.refazer = []; }
 function restaurar(snap) {
   grupoObjetos.clear();
   S.objetos = snap.map(o => {
@@ -207,6 +209,8 @@ function restaurar(snap) {
   });
   S.sel3d = null; S.selSet.clear();
   S.proxId=Math.max(S.proxId, ...S.objetos.map(o=>o.id+1),1);
+  const saved=snap.cageSelection,o=saved&&S.objetos.find(x=>x.id===saved.id),m=o?.inst?.[saved.index];
+  if(m){S.sel3d=m;S.selSet=new Set([m]);}
   mudouCena();
 }
 function groupId(v){return typeof v==='string'&&/^edit-[a-z0-9-]{1,70}$/i.test(v)?v:null;}
@@ -460,8 +464,8 @@ const ACOES = {
     }
     removerObjeto(o);selecionar(novos[0]);aviso(`Dividido em ${partes.length} objetos; posições e instâncias preservadas.`);
   },
-  desfazer: () => { if (!S.desfazer.length) return aviso('Nada para desfazer.'); S.refazer.push(snapshot()); restaurar(S.desfazer.pop()); },
-  refazer: () => { if (!S.refazer.length) return aviso('Nada para refazer.'); S.desfazer.push(snapshot()); restaurar(S.refazer.pop()); },
+  desfazer: () => { if (!S.desfazer.length) return aviso('Nada para desfazer.'); const previous=S.desfazer.pop();S.refazer.push(snapshot(!!previous.cageSelection)); restaurar(previous); },
+  refazer: () => { if (!S.refazer.length) return aviso('Nada para refazer.'); const next=S.refazer.pop();S.desfazer.push(snapshot(!!next.cageSelection)); restaurar(next); },
   buscar: () => { trocarAba('cfg-impressao'); $('#cfgBusca').focus(); },
 };
 $$('#barraTopo [data-acao]').forEach(b => (b.onclick = () => ACOES[b.dataset.acao]()));
@@ -799,7 +803,7 @@ function finishCage(commit){
   finally{restoreCage(A.C);}
   if(result){
     const m=A.C.mesh,obj=m.userData.obj;
-    guardar();applyCageCommit(A.C,result);
+    guardar(true);applyCageCommit(A.C,result);
     if(result.baked){obj.geo=result.geometry;obj.info=null;outlineSelection(m,true);}
     mudouCena();
     cageRead(A.axis.toUpperCase()+(A.side>0?'+':'−')+': Δ '+(A.plan.delta>=0?'+':'')+fmt(A.plan.delta,3)+' mm · '+cageSize(A.plan.size)+(fora(m)?' · Fora da mesa; reposicione antes de fatiar.':''));
