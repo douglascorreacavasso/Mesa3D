@@ -478,19 +478,22 @@ class Conexao:
         self.trab = threading.Thread(target=self._enviar, args=args, daemon=True)
         self.trab.start()
 
-    def imprimir_direto(self, texto, nome, mesa, teste=None):
+    def imprimir_direto(self, texto, nome, mesa, teste=None, compatibilidade_usb_sha256=None):
         """Only after direct owner selection and existing native preflight."""
         import usb_direto_r9 as USB
-        entries, audit=USB.plan(texto,mesa)
         with self.trava:
             if not self.porta or self.estado["imprimindo"] or (self.trab and self.trab.is_alive()) or self._stream_uncertain:
                 raise RuntimeError("Conexão ociosa e sincronizada necessária.")
             if self.info.get("firmware")!="Marlin":
                 raise RuntimeError("USB direto R9 requer Marlin identificado.")
+            entries, audit, normalized=USB.plan(texto,mesa,dict(self.info),return_text=True)
+            compat=audit['compatibilidade_usb']
+            if compat['total_suprimidos'] and compatibilidade_usb_sha256!=compat['confirmacao_sha256']:
+                raise ValueError('Confirme a pré-checagem USB e os M73 suprimidos antes do envio.')
             pinned=self.porta
             self.job_text,self.job_test=texto,teste
-            self.estado.update(imprimindo=True,pausado=False,linha=0,total=len(entries),arquivo=nome,inicio=time.time(),camada=None,z=0.,fase_usb="preparando",protocolo_usb="Marlin numerado",sha256_usb=audit["sha256"],erro_envio="",pausa_confirmada=False,cancelamento_termico={"confirmado":False,"detalhe":"Ainda não encerrado."},qualidade_fisica="nao_avaliada",telemetria=None)
-            job_id=self.journal.start(texto,nome,dict(self.info),len(entries)) if self.journal and not isinstance(pinned,Virtual) else None
+            self.estado.update(imprimindo=True,pausado=False,linha=0,total=len(entries),arquivo=nome,inicio=time.time(),camada=None,z=0.,fase_usb="preparando",protocolo_usb="Marlin numerado",sha256_usb=audit["sha256"],compatibilidade_usb=compat,erro_envio="",pausa_confirmada=False,cancelamento_termico={"confirmado":False,"detalhe":"Ainda não encerrado."},qualidade_fisica="nao_avaliada",telemetria=None)
+            job_id=self.journal.start(normalized,nome,dict(self.info),len(entries)) if self.journal and not isinstance(pinned,Virtual) else None
             self._native_active=True
             last_saved=[0,time.monotonic()]
             def update(d):

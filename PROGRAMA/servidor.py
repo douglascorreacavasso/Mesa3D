@@ -243,7 +243,7 @@ def _imprimir(d):
     texto = d.get("gcode") or ""
     if d.get("arquivo"):
         cam = _arquivo_permitido(d["arquivo"])
-        texto = open(cam, encoding="utf-8", errors="replace").read()
+        texto = open(cam, encoding="utf-8", errors="strict", newline="").read()
     if fatiador_local.MARKER in texto:
         raise ValueError("Trajetória experimental: impressão física bloqueada.")
     if not texto.strip():
@@ -251,7 +251,7 @@ def _imprimir(d):
     verificar_envio(texto,d)
     if USB_R9.selected:
         if not all(d.get(k) is True for k in ("area_livre","perfil_confirmado","supervisao")):raise ValueError("Confirme área livre, perfil e supervisão antes do USB direto.")
-        CON.imprimir_direto(texto,d.get("nome") or "peça",tuple(d.get("mesa") or (220,220,250)))
+        CON.imprimir_direto(texto,d.get("nome") or "peça",tuple(d.get("mesa") or (220,220,250)),compatibilidade_usb_sha256=d.get("compatibilidade_usb_sha256"))
     else:CON.imprimir(texto, d.get("nome") or "peça")
     aprender("imprimir", "começou %s em %s" % (d.get("nome") or "peça", CON.info.get("porta")))
     return CON.situacao()
@@ -292,7 +292,7 @@ def _teste_iniciar(d):
     h=perfil.get("altura_camada")
     verificar_envio(texto,d)
     test_meta={"modelo":modelo,"perfil":{"altura_camada":h if isinstance(h,(int,float)) and math.isfinite(h) else None}}
-    if USB_R9.selected:CON.imprimir_direto(texto,"Teste universal: "+modelo,tuple(d.get("mesa") or (220,220,250)),test_meta)
+    if USB_R9.selected:CON.imprimir_direto(texto,"Teste universal: "+modelo,tuple(d.get("mesa") or (220,220,250)),test_meta,compatibilidade_usb_sha256=d.get("compatibilidade_usb_sha256"))
     else:CON.imprimir(texto,"Teste universal: "+modelo,teste=test_meta)
     return CON.situacao()
 
@@ -741,7 +741,23 @@ GET["/api/teste/primeira-camada/status"]=lambda d:FRAME_USB.status(CON)
 POST.update({"/api/teste/primeira-camada":primeira_camada_confirmada,
              "/api/teste/primeira-camada/enviar":moldura_usb_enviar,
              "/api/teste/primeira-camada/parar":moldura_usb_parar})
-POST.update({"/api/teste/labirinto-gcode":lambda d:calibracao_labirinto.generate(d.get("ajustes") or {},SAIDA),"/api/gcode/preflight":lambda d: gcode_preflight.audit(d.get("gcode", ""), tuple(map(float,d.get("mesa",[235,235,280])))),"/api/teste/iniciar":teste_iniciar,"/api/teste/diagnosticar":teste_diagnosticar})
+def preflight_com_compatibilidade(d):
+    texto=d.get("gcode","")
+    mesa=tuple(map(float,d.get("mesa",[235,235,280])))
+    report=gcode_preflight.audit(texto,mesa)
+    if not USB_R9.selected or not report['aprovado_estatico']:
+        return report
+    try:
+        _,result=usb_direto_r9.plan(texto,mesa,dict(CON.situacao().get("info",{})))
+        return result
+    except ValueError as exc:
+        report['aprovado_estatico']=False
+        report['total_alertas']+=1
+        report['alertas'].append({'linha':0,'erro':str(exc)})
+        report['compatibilidade_usb']={'bloqueado':True,'motivo':str(exc),'sha256_origem':report['sha256']}
+        return report
+
+POST.update({"/api/teste/labirinto-gcode":lambda d:calibracao_labirinto.generate(d.get("ajustes") or {},SAIDA),"/api/gcode/preflight":preflight_com_compatibilidade,"/api/teste/iniciar":teste_iniciar,"/api/teste/diagnosticar":teste_diagnosticar})
 GET["/api/prusa/status"] = lambda d: prusa_local.engine_info()
 # Pesquisa exclusivamente offline: sem ações na conexão, não retorna G-code de envio.
 GET["/api/pesquisa/fatiadores"] = lambda d: pesquisa_fatiadores.fontes()
