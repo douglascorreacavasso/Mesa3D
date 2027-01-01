@@ -37,6 +37,7 @@ def assert_ready(state,stream_uncertain=False):
         raise ValueError("Estado ACK inválido; revise a impressora.")
     phase=state.get("fase_usb") or ""
     if phase=="cancelado":
+        if state.get("erro_envio") not in (None,"","Cancelamento solicitado."):raise ValueError("Falha no cancelamento; confirme a máquina.")
         if (state.get("cancelamento_termico") or {}).get("confirmado") is not True:raise ValueError("Parada térmica não confirmada.")
         return True
     if phase in ("erro","parada_nao_confirmada","cancelamento_solicitado","emergencia_solicitada") or state.get("erro_envio"):

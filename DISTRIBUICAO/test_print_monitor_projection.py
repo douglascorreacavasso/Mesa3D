@@ -73,7 +73,7 @@ class Test(unittest.TestCase):
  def test_native_ready_bound_gate(self):
   state={"conectado":True,"imprimindo":False,"pausado":False,"pausa_confirmada":False,"linha":10,"total":10,"fase_usb":"controlador_concluiu"}
   self.assertTrue(I.assert_ready(state))
-  for other in [{"linha":11},{"linha":9},{"fase_usb":"erro"},{"fase_usb":"cancelado","cancelamento_termico":{"confirmado":False}},{"fase_usb":"cancelado","cancelamento_termico":{"confirmado":True},"erro_stream_serial":"incerto"},{"stream_sincronizado":False},{"fase_usb":"desconhecido"},{"pausado":True}]:
+  for other in [{"linha":11},{"linha":9},{"fase_usb":"erro"},{"fase_usb":"cancelado","cancelamento_termico":{"confirmado":False}},{"fase_usb":"cancelado","cancelamento_termico":{"confirmado":True},"erro_stream_serial":"incerto"},{"fase_usb":"cancelado","cancelamento_termico":{"confirmado":True},"erro_envio":"fixture_fault"},{"stream_sincronizado":False},{"fase_usb":"desconhecido"},{"pausado":True}]:
    with self.assertRaises(ValueError):I.assert_ready({**state,**other})
   with self.assertRaises(ValueError):I.assert_ready(state,True)
   self.assertTrue(I.assert_ready({**state,"fase_usb":"cancelado","cancelamento_termico":{"confirmado":True},"linha":3}))

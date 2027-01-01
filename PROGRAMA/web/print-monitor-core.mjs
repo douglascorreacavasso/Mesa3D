@@ -17,7 +17,7 @@ export function printMonitorState(s={},fresh=true,{canStart=false,now=Date.now()
  else if((!active&&(!count(s.total)||!count(s.linha)||s.linha>s.total||s.pausado===true||s.pausa_confirmada===true))||(active&&(!count(s.total)||s.total===0||!count(s.linha)||s.linha>s.total||['controlador_concluiu','cancelado'].includes(phase)))){kind='error';label='Estado ACK inconsistente';note='Contagem inválida, confira a máquina.';}
  else if(phase==='parada_nao_confirmada'){kind='error';label='Parada não confirmada';note='Confira parada e temperatura no painel físico.';}
  else if(stopping){kind='stopping';label='Parando…';note='Aguardando confirmação do controlador; movimentos já enfileirados podem continuar.';}
- else if(phase==='cancelado'&&!active){kind='cancelled';label='Envio cancelado';note='Não confunda confirmação do controlador com parada ou resfriamento físico.';}
+ else if(phase==='cancelado'&&!active&&(!s.erro_envio||s.erro_envio==='Cancelamento solicitado.')){kind='cancelled';label='Envio cancelado';note='Não confunda confirmação do controlador com parada ou resfriamento físico.';}
  else if(error||phase==='erro'){kind='error';label='Falha no envio';note='Confira a máquina; não retome automaticamente.';}
  else if(active&&s.pausa_confirmada===true){kind='paused';label='Pausada';note='Envio pausado. Confirme a segurança antes de continuar.';}
  else if(active&&s.pausado===true){kind='pause_pending';label='Pausando…';note='Aguardando confirmação; a máquina pode executar movimentos enfileirados.';}
@@ -56,6 +56,6 @@ export function frameAt(d,ack){
 }
 
 export function acceptedSendReceipt(sent,{nome,porta,priorStart,sha,normalizedSha}){
- const coherent=sent?.arquivo===nome&&sent.info?.porta===porta&&finite(sent.inicio)&&finite(priorStart)&&sent.inicio>priorStart&&sent.sha256_arquivo_recebido===sha&&sent.fonte_envio_sha256===normalizedSha&&count(sent.total)&&sent.total>0&&count(sent.linha)&&sent.linha<=sent.total&&!sent.erro_envio&&!sent.erro_stream_serial&&sent.stream_sincronizado!==false&&(sent.imprimindo===true&&!['erro','cancelado','parada_nao_confirmada','controlador_concluiu'].includes(sent.fase_usb)||sent.imprimindo===false&&sent.fase_usb==='controlador_concluiu'&&sent.linha===sent.total);
+ const coherent=sent?.conectado===true&&sent.arquivo===nome&&sent.info?.porta===porta&&finite(sent.inicio)&&finite(priorStart)&&sent.inicio>priorStart&&sent.sha256_arquivo_recebido===sha&&sent.fonte_envio_sha256===normalizedSha&&count(sent.total)&&sent.total>0&&count(sent.linha)&&sent.linha<=sent.total&&!sent.erro_envio&&!sent.erro_stream_serial&&sent.stream_sincronizado!==false&&(sent.imprimindo===true&&!['erro','cancelado','parada_nao_confirmada','controlador_concluiu','cancelamento_solicitado','emergencia_solicitada'].includes(sent.fase_usb)||sent.imprimindo===false&&sent.fase_usb==='controlador_concluiu'&&sent.linha===sent.total);
  return coherent?{inicio:sent.inicio,nome,sha256:sha,fonte:normalizedSha,total:sent.total}:null;
 }
