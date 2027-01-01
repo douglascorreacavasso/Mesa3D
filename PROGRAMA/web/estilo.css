@@ -379,3 +379,11 @@ body[data-native-modes="1"] #modos{display:none!important}
 #btPainel{flex:0 0 23px;align-self:center;min-height:42px;padding:0;position:relative;z-index:10;background:var(--painel);border:1px solid var(--borda);border-radius:6px;color:var(--texto);font-size:17px;cursor:pointer;}
 #btPainel:focus-visible{outline:2px solid #58e6bc;outline-offset:2px}
 @media(max-width:650px){#btPainel{flex:0 0 20px;align-self:center;min-height:20px;width:42px;line-height:18px}}
+
+/* Precision geometry: native panel readability, no altered print profile. */
+#painelGizmo:has(#pzMeasure) {font-size:14px;}
+#painelGizmo:has(#pzMeasure) h5,#painelGizmo #pzResult {font-size:16px;line-height:1.45;}
+#painelGizmo:has(#pzMeasure) label,#modal:has(#ppMode) label{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:7px 0;min-width:0;flex-wrap:wrap;}
+#painelGizmo #pzResult,#modal #ppResult{padding:7px;border:1px solid #64c1a4;border-radius:5px;white-space:normal;overflow-wrap:anywhere;}
+#painelGizmo #pzResult[data-error=true],#modal #ppResult[data-error=true]{border-color:#ff7474;color:#ffaaaa;}
+#modal #ppMoves{max-height:180px;overflow:auto;}
