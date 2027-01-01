@@ -15,8 +15,8 @@ def run():
     except OSError:time.sleep(.1)
    else:raise RuntimeError('fixture startup failed')
    with sync_playwright() as pw:
-    b=pw.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking'])
     for width,height in VIEWPORTS:
+     b=pw.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking'])
      page=b.new_page(viewport={'width':width,'height':height});errors=[];posts=[];boot=True
      page.on('pageerror',lambda e:errors.append(str(e)))
      s={'conectado':False,'imprimindo':False,'pausado':False,'linha':0,'total':0,'info':{},'log':[]}
@@ -35,7 +35,11 @@ def run():
       if path=='/api/parada/estado':reply(route,{'state':'inactive','message':'fixture'});return
       route.continue_()
      page.route('**/*',guard);page.add_init_script("localStorage.setItem('imp3d_tour_visto','1');")
-     page.goto(BASE+'/',wait_until='domcontentloaded');page.wait_for_function('window.MESA3D_READY===true');boot=False
+     page.goto(BASE+'/',wait_until='domcontentloaded')
+     try:page.wait_for_function('window.MESA3D_READY===true',timeout=60000)
+     except Exception:
+      print('bootstrap failure',width,height,errors,posts,flush=True);page.screenshot(path=SHOTS/f'bootstrap-{width}.png');raise
+     boot=False
      # Real precision panel and tool hints. All boxes remain in the central cell.
      precision=page.locator('[data-gizmo=precisao]');precision.click()
      page.locator('#painelGizmo').wait_for(state='visible')
@@ -65,7 +69,6 @@ def run():
      assert 'Selecionar USB direto'==page.locator('#usbR9Mode').inner_text()
      assert not posts and not errors,(posts,errors)
      print(json.dumps({'viewport':[width,height],'geometry':result,'camera_changed':True,'owner_link':True,'physical_posts':0}),flush=True)
-     page.close()
-    b.close()
+     page.close();b.close()
   finally:p.terminate();p.wait(timeout=20)
 if __name__=='__main__':run()
