@@ -14,6 +14,7 @@ import {fitFactor,nextIndex,zoomDistance,referenceFactor,scaleAssembly,parseDeci
 import {readDimensionState,planDimensionEdit,applyDimensionPlan,scaleByFactor,verifiedDimensionStl} from './dimension-scale.mjs';
 import {captureCage,handleDescriptor,planCage,previewCage,restoreCage,prepareCageCommit,applyCageCommit,cageGroup,resizeCageHandles,disposeCage} from './scale-cage.mjs';
 import {openRepair} from './mesh-repair-ui.mjs';
+import {precisionMeasureMarkup,mountPrecisionMeasure,precisionPlacementMarkup,mountPrecisionPlacement} from './precision-tools-ui.mjs';
 import {generateConnectors,connectExistingParts,connectorSectionOutline,matchConnectorFaces} from './connectors-core.mjs';
 import {assemblyMotionPose} from './connector-motion.mjs';
 import {startCollisionTask} from './connector-collision-worker.mjs';
@@ -106,6 +107,91 @@ controles.addEventListener('change', pedir);
 const grupoMesa = new THREE.Group(), grupoObjetos = new THREE.Group(), grupoGizmo = new THREE.Group(), grupoMedida = new THREE.Group();
 cena.add(grupoMesa, grupoObjetos, grupoGizmo, grupoMedida);
 let MESA = [235, 235, 280];
+// Precisão: medições consultivas e translações explícitas, sem tocar no fatiador.
+let precisionMeasureController=null;
+const precisionMeasureGroup=new THREE.Group(),precisionPlacementGroup=new THREE.Group();
+function clearPrecisionGroup(group){
+ for(const child of [...group.children]){
+  group.remove(child);
+  child.geometry?.dispose();
+  if(Array.isArray(child.material))child.material.forEach(m=>m.dispose());else child.material?.dispose();
+ }
+ pedir();
+}
+function precisionStamp(mesh){
+ return todosMeshes().includes(mesh)?referenceMeshStamp(mesh):null;
+}
+function precisionProjectHit(hit){
+ const m=hit?.object,f=hit?.face,positions=m?.geometry?.getAttribute('position');
+ if(!m||!f||!positions)return null;
+ m.updateMatrixWorld(true);
+ const vertices=[f.a,f.b,f.c].map(i=>new THREE.Vector3().fromBufferAttribute(positions,i).applyMatrix4(m.matrixWorld).toArray());
+ return {query:hit.point.toArray(),vertices,edges:[[0,1],[1,2],[2,0]],faces:[[0,1,2]],target:m,stamp:precisionStamp(m)};
+}
+function drawPrecisionMeasure(points){
+ clearPrecisionGroup(precisionMeasureGroup);
+ if(precisionMeasureGroup.parent!==grupoMedida)grupoMedida.add(precisionMeasureGroup);
+ const ps=points.map(p=>new THREE.Vector3(...p));
+ // Marker size follows current camera distance, not fixed real-world 4 mm.
+ for(const p of ps){
+  const radius=Math.max(.03,Math.min(3,camera.position.distanceTo(p)*.003));
+  const m=new THREE.Mesh(new THREE.SphereGeometry(radius,12,8),new THREE.MeshBasicMaterial({color:0xffd355,depthTest:false}));m.position.copy(p);m.renderOrder=15;precisionMeasureGroup.add(m);
+ }
+ if(ps.length>=2){
+  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(ps),new THREE.LineBasicMaterial({color:0xffd355,depthTest:false}));line.renderOrder=15;precisionMeasureGroup.add(line);
+ }
+ pedir();
+}
+function collectPrecisionPlacement(){
+ const all=todosMeshes(),selection=selecionados(),selectedSet=new Set(selection),map=new Map();
+ for(const m of all){
+  const group=groupId(m.userData.editGroup),obj=m.userData.obj,key=group?'g:'+group:'m:'+obj.id+':'+obj.inst.indexOf(m);
+  let x=map.get(key);
+  if(!x){x={id:key,label:group?'Grupo '+obj.nome:obj.nome,members:[],box:new THREE.Box3(),selected:false};map.set(key,x);}
+  x.members.push(m);x.box.union(caixaMundo(m));x.selected=x.selected||selectedSet.has(m);
+ }
+ const units=[...map.values()];
+ // Linked assembly geometry remains valid; this candidate cannot safely edit part positioning as a partial assembly.
+ if(units.some(x=>x.selected&&x.members.some(m=>m.userData.obj.assembly)))throw Error('Montagem vinculada: use as ferramentas próprias da montagem; revisão de alinhamento não homologada.');
+ if(units.some(x=>x.selected&&x.members.some(m=>!selectedSet.has(m))))throw Error('Seleção parcial de grupo. Selecione a unidade inteira.');
+ const boxes=units.map(x=>({id:x.id,label:x.label,min:x.box.min.toArray(),max:x.box.max.toArray()}));
+ const selected=boxes.filter(x=>map.get(x.id).selected);
+ const stamp=JSON.stringify({bed:MESA,units:units.map(x=>({id:x.id,selected:x.selected,members:x.members.map(precisionStamp)}))});
+ return {boxes,selected,bed:MESA.slice(),stamp,units:map};
+}
+function drawPrecisionPlacement(boxes,warningIds){
+ clearPrecisionGroup(precisionPlacementGroup);
+ if(precisionPlacementGroup.parent!==grupoMedida)grupoMedida.add(precisionPlacementGroup);
+ for(const r of boxes){
+  const box=new THREE.Box3(new THREE.Vector3(...r.min),new THREE.Vector3(...r.max));
+  const helper=new THREE.Box3Helper(box,warningIds.has(r.id)?0xff6868:0x42ffbb);helper.material.depthTest=false;helper.renderOrder=16;precisionPlacementGroup.add(helper);
+ }
+ pedir();
+}
+function abrirPrecisionPlacement(){
+ if(!selecionados().length)return aviso('Selecione as peças na mesa primeiro.',true);
+ if(S.gizmo)escolherGizmo(S.gizmo);
+ let session=null;
+ try{
+  collectPrecisionPlacement();
+  const host=janela('Alinhar, distribuir e posicionar',precisionPlacementMarkup(),()=>{session?.dispose();clearPrecisionGroup(precisionPlacementGroup);});
+  session=mountPrecisionPlacement(host,{
+   collect:collectPrecisionPlacement,draw:drawPrecisionPlacement,clear:()=>clearPrecisionGroup(precisionPlacementGroup),
+   apply:(translations,stamp)=>{
+    const c=collectPrecisionPlacement();
+    if(c.stamp!==stamp)throw Error('A cena mudou, reveja a operação.');
+    const ids=c.selected.map(x=>x.id);
+    if(translations.length!==ids.length||new Set(translations.map(q=>q.id)).size!==ids.length||translations.some(q=>!ids.includes(q.id)||!Array.isArray(q.delta)||q.delta.length!==3||q.delta.some(v=>!Number.isFinite(v))))throw Error('Planejamento incompleto.');
+    const updates=[];
+    for(const q of translations){if(q.delta.every(v=>Math.abs(v)<=1e-9))continue;for(const m of c.units.get(q.id).members){const pos=m.position.clone().add(new THREE.Vector3(...q.delta));if(pos.toArray().some(v=>!Number.isFinite(v)))throw Error('Posição inválida.');updates.push({m,pos});}}
+    if(!updates.length)throw Error('Nenhum deslocamento necessário.');
+    guardar();for(const {m,pos} of updates){m.position.copy(pos);m.updateMatrixWorld(true);}
+    fecharJanela();mudouCena();aviso('Deslocamentos aplicados. Ctrl+Z desfaz. Nenhuma malha foi deformada.');
+   }
+  });
+ }catch(e){fecharJanela();aviso(e.message,true);}
+}
+
 function desenharMesa() {
   grupoMesa.clear();
   const [X, Y, Z] = MESA;
@@ -253,7 +339,7 @@ function selecionar(m){setSelection(m?[m]:[],m);}
 function toggleSelection(m){
  const current=new Set(selecionados()),other=expandedSelection([m]);if(other.every(x=>current.has(x)))other.forEach(x=>current.delete(x));else other.forEach(x=>current.add(x));setSelection([...current],current.has(m)?m:null);
 }
-function mudouCena(){paintSelection();invalidarFatiado();desenharLista();desenharManip();desenharInfo();posicionarGizmo();pedir();}
+function mudouCena(){precisionMeasureController?.invalidate();paintSelection();invalidarFatiado();desenharLista();desenharManip();desenharInfo();posicionarGizmo();pedir();}
 function excluirSelecionados(){
  const ms=selecionados();if(!ms.length)return aviso('Clique em uma peça ou arraste um retângulo na vista.');guardar();
  for(const m of ms){const o=m.userData.obj;o.inst=o.inst.filter(x=>x!==m);grupoObjetos.remove(m);}
@@ -540,7 +626,7 @@ function excluirPartes(){
 }
 tools.assembly=abrirMontagem;tools.cainAssembly=abrirCainMontagem;
 tools.connectParts=abrirConectoresEntre;
-tools.referenceScale=escalaReferencia;tools.deleteParts=excluirPartes;tools.universalTests=()=>abrirTestesUniversais();
+tools.precisionPlacement=abrirPrecisionPlacement;tools.referenceScale=escalaReferencia;tools.deleteParts=excluirPartes;tools.universalTests=()=>abrirTestesUniversais();
 $('#btReferenceScale').onclick=escalaReferencia;$('#btDeleteParts').onclick=excluirPartes;$('#selectionGroup').onclick=criarGrupoEdicao;$('#selectionUngroup').onclick=desagruparEdicao;$('#selectionAdd').onclick=()=>{additiveSelection=!additiveSelection;contextSelection();canvas.focus({preventScroll:true});};
 $('#selectionEdit').onclick=()=>{if(selecionados().length===1){if(S.gizmo!=='mover')escolherGizmo('mover');}else{if(S.gizmo)escolherGizmo(S.gizmo);aviso('Arraste qualquer peça selecionada para mover o conjunto.');}canvas.focus({preventScroll:true});};
 $('#selectionResize').onclick=escalaReferencia;$('#selectionDelete').onclick=excluirSelecionados;$('#selectionSlice').onclick=fatiar;
@@ -569,6 +655,7 @@ canvas.addEventListener('pointerdown', e => {
  canvas.focus({preventScroll:true});apontar(e);
  const hit=ray.intersectObjects(todosMeshes(),false)[0];
  if(S.gizmo==='face'){if(hit)colocarNaFace(hit);return;}
+ if(S.gizmo==='precisao'){e.preventDefault();e.stopImmediatePropagation();precisionMeasureController?.click(hit);return;}
  if(S.gizmo==='medir'){cliqueMedir(hit);return;}
  const alca=ray.intersectObjects(grupoGizmo.children,true).find(h=>h.object.userData.alca);
  if(alca&&S.sel3d&&!areaMode&&!e.ctrlKey&&!e.shiftKey&&!e.metaKey&&!additiveSelection){e.preventDefault();e.stopImmediatePropagation();iniciarAlca(alca.object.userData.alca,e);return;}
@@ -616,6 +703,7 @@ function encerrarArraste(e){
 for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,encerrarArraste);
 // ---------------------------------------------------------------- ferramentas da esquerda (gizmos)
 const PAINEIS = {
+  precisao:precisionMeasureMarkup,
   mover: () => `<h5>Mover</h5><p>Arraste as setas (X vermelho, Y verde, Z azul) ou a própria peça. Para um número exato use “Manipulação de objetos” à direita.</p>`,
   escala: () => `<h5>Escala</h5><p>Cadeado marcado: todas as alças preservam proporções. Cadeado livre: as alças dos eixos alteram a escala local; a do canto mantém proporções.</p><div class="linha">Tudo: <input type="number" id="gzEscala" value="${S.sel3d ? fmt(Math.abs(S.sel3d.scale.x) * 100, 1).replace(',', '.') : 100}" step="1"> % <button class="bt-pequeno" id="gzEscalaOk">Aplicar</button></div>`,
   cage: () => `<h5>Gaiola de escala · mm</h5><p>Arraste qualquer cubo nas seis faces. O lado oposto fica fixo; sem assentar automaticamente. Vermelho X · verde Y · azul Z. Solte para confirmar, Esc para cancelar.</p><label>Referência <select id="cageFrame"><option value="local">Eixos da peça</option><option value="world">Eixos da mesa</option></select></label><br><label class="chk"><input id="cageUniform" type="checkbox"> Manter proporções</label><br><button type="button" class="bt-pequeno" id="cageFrameObject">Enquadrar peça</button><p id="cageReadout" role="status" aria-live="polite" style="font-size:16px;line-height:1.5">Selecione uma peça e arraste uma face.</p><p class="nota">A escala preserva a malha fechada original, mas não repara lacunas existentes. Se sair da mesa, ajuste a posição antes de fatiar.</p>`,
@@ -637,6 +725,7 @@ function escolherGizmo(g) {
   if(arraste?.tipo==='cage')finishCage(false);
   if (S.aba !== 'preparar') trocarAba('preparar');
   const anterior=S.gizmo;S.gizmo = S.gizmo === g ? null : g;
+  if(anterior==='precisao'&&S.gizmo!=='precisao'){precisionMeasureController?.dispose();precisionMeasureController=null;}
   if(anterior==='medir'&&S.gizmo!=='medir'){grupoMedida.clear();medida.pts=[];medida.obj=null;medida.secondObj=null;medida.dist=0;}
   if(anterior==='face'&&S.gizmo!=='face'&&marcaFace){grupoMedida.remove(marcaFace);marcaFace=null;}
   $$('#barraGizmos [data-gizmo]').forEach(b => b.classList.toggle('ativo', b.dataset.gizmo === S.gizmo));
@@ -663,6 +752,7 @@ function ligarPainel() {
     planoCorte();
   }
   if (g === 'medir') $('#gzAplicaReal').onclick = aplicarMedidaReal;
+  if (g === 'precisao') { precisionMeasureController?.dispose(); precisionMeasureController=mountPrecisionMeasure($('#painelGizmo'),{stamp:precisionStamp,projectHit:precisionProjectHit,draw:drawPrecisionMeasure,clear:()=>clearPrecisionGroup(precisionMeasureGroup)}); }
 }
 
 // alças: setas (mover), cubinhos (escala), anéis (rotacionar), plano (cortar)
@@ -1240,6 +1330,7 @@ function aplicarMedidaReal() {
 document.addEventListener('keydown', e => {
   if(arraste?.tipo==='cage'){if(e.key==='Escape'){e.preventDefault();finishCage(false);}else if(e.key==='Enter'){e.preventDefault();finishCage(true);}return;}
   if (!$('#modal').hidden || document.querySelector('dialog[open]')) { if (e.key === 'Escape' && !$('#modal').hidden) fecharJanela(); return; }
+  if(e.key==='Escape'&&S.gizmo==='precisao'){e.preventDefault();escolherGizmo('precisao');return;}
   const t = e.target.tagName;
   if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') return;
   const k = e.key.toLowerCase();
@@ -1271,6 +1362,7 @@ document.addEventListener('keydown', e => {
 // ================================================================= abas
 function trocarAba(aba) {
   if(arraste?.tipo==='cage')finishCage(false);
+  if(aba!=='preparar'&&S.gizmo==='precisao'&&S.aba==='preparar')escolherGizmo('precisao');
   S.aba = aba;
   $$('#abas button').forEach(b => b.classList.toggle('ativa', b.dataset.aba === aba));
   const ehCfg = aba.startsWith('cfg-');

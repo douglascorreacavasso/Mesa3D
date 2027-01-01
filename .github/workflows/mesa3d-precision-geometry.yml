@@ -1,0 +1,22 @@
+name: Mesa3D precision geometry candidate
+on:
+  push:
+    branches: ['candidate/mesa3d-precision-geometry-20270101']
+  pull_request:
+    paths: ['PROGRAMA/web/precision-tools-core.mjs','PROGRAMA/web/precision-tools-core.test.mjs','.github/workflows/mesa3d-precision-geometry.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  geometry:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test PROGRAMA/web/precision-tools-core.test.mjs
