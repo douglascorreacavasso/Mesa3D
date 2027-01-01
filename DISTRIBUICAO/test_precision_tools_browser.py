@@ -72,14 +72,16 @@ def main():
     assert 'repetido' in page.locator('#pzResult').inner_text()
     page.locator('#pzClear').click();assert '0 ponto' in page.locator('#pzCount').inner_text()
     page.locator('[data-gizmo="precisao"]').click()
-    move(page,25,25)
-    for x,y in ((55,60),(105,100),(180,180)):
-     page.locator('[data-tool="cube"]').click();move(page,x,y)
+    # Adding primitives uses native arrange; finish creating all four before explicit placement.
+    for _ in range(3):page.locator('[data-tool="cube"]').click()
+    for i,(x,y) in enumerate(((25,25),(55,60),(105,100),(180,180))):
+     pick(page,[i]);move(page,x,y)
     before=state(page)
-    assert len(before)==4
+    assert len(before)==4 and all(near(a['p'][0],x) and near(a['p'][1],y) for a,(x,y) in zip(before,((25,25),(55,60),(105,100),(180,180)))),[(a['id'],a['p']) for a in before]
     pick(page,[0,1,2]);open_place(page)
     page.locator('#ppAxis').select_option('x');page.locator('#ppWhich').select_option('min');page.locator('#ppAnchor').select_option(index=0)
     page.screenshot(path=SHOTS/'alinhamento-previa.png')
+    assert page.locator('#ppApply').is_enabled(),(page.locator('#ppResult').inner_text(),page.locator('#ppMoves').inner_text(),[(a['id'],a['p']) for a in before])
     page.locator('#ppApply').click();after=state(page)
     assert all(near(s['p'][0],25) for s in after[:3]),after
     assert after[3]==before[3]
@@ -88,7 +90,7 @@ def main():
     page.locator('[data-acao="refazer"]').click();assert state(page)==after
     page.locator('[data-acao="desfazer"]').click();assert state(page)==before
     pick(page,[0,1,2]);open_place(page);page.locator('#ppMode').select_option('distribute')
-    page.locator('#ppAxis').select_option('x');page.locator('#ppApply').click();after2=state(page)
+    page.locator('#ppAxis').select_option('x');assert page.locator('#ppApply').is_enabled(),page.locator('#ppResult').inner_text();page.locator('#ppApply').click();after2=state(page)
     assert near(after2[1]['p'][0],65) and near(after2[0]['p'][0],25) and near(after2[2]['p'][0],105),after2
     assert after2[3]==before[3]
     page.locator('[data-acao="desfazer"]').click();assert state(page)==before
@@ -98,7 +100,7 @@ def main():
     # Explicit 0.1mm grid step moved only selected unit; a no-op leaves history unchanged.
     pick(page,[0]);move(page,25.14,25)
     before_grid=state(page);open_place(page);page.locator('#ppMode').select_option('grid');page.locator('#ppStep').fill('0.1')
-    page.locator('#ppApply').click();after_grid=state(page)
+    assert page.locator('#ppApply').is_enabled(),page.locator('#ppResult').inner_text();page.locator('#ppApply').click();after_grid=state(page)
     assert near(after_grid[0]['p'][0],25.1,.001);assert after_grid[1:]==before_grid[1:]
     page.locator('[data-acao="desfazer"]').click();assert state(page)==before_grid
     assert not errors,errors
