@@ -3,6 +3,8 @@ on:
   push:
     branches: ['candidate/mesa3d-clear-tool-rails-20270101']
   workflow_dispatch:
+env:
+  PYTHONUTF8: '1'
 jobs:
   ui:
     strategy:
