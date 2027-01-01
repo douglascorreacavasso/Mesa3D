@@ -29,6 +29,7 @@ import prusa_local
 import pesquisa_fatiadores
 import embedded_scan
 import gcode_preflight
+import dimensional_receipt
 import primeira_camada
 import calibracao_labirinto
 import printer_setup
@@ -262,7 +263,7 @@ def verificar_envio(texto,d):
     if not s.get('conectado') or s.get('imprimindo') or (CON.trab and CON.trab.is_alive()): raise ValueError('Conecte uma impressora ociosa e aguarde o encerramento do envio anterior.')
     info=s.get('info',{})
     if info.get('porta')=='VIRTUAL': return
-    if post_flash.is_calibration_frame_gcode(texto," ".join(str(d.get(k) or "") for k in ("nome","arquivo","modelo"))):
+    if (post_flash.is_calibration_frame_request(d) or post_flash.is_calibration_frame_gcode(texto)):
         raise ValueError("Moldura de calibração: somente candidato exportado pelo cartão dedicado pós-flash; envio USB genérico bloqueado.")
     if info.get('firmware')!='Marlin':
         raise ValueError(printer_setup.active_firmware_error(info))
@@ -523,7 +524,7 @@ def gravar_cartao(d):
     import shutil
     cam = _arquivo_permitido(d["arquivo"])
     card_text=open(cam,encoding="utf-8",errors="replace").read()
-    if post_flash.is_calibration_frame_gcode(card_text,str(d.get("nome") or "")+" "+os.path.basename(cam)):
+    if (post_flash.is_calibration_frame_request({"nome":d.get("nome"),"arquivo":cam}) or post_flash.is_calibration_frame_gcode(card_text)):
         raise ValueError("Moldura de calibração: gere e revise pelo cartão dedicado pós-flash; cópia SD genérica bloqueada.")
     if fatiador_local.MARKER in card_text:
         raise ValueError("Trajetória experimental: exportação para cartão bloqueada.")
@@ -859,6 +860,19 @@ POST['/api/recuperacao/verificar']=lambda d:CON.journal.verify(d.get('id'))
 GET['/api/recuperacao/armazenamento']=lambda d:CON.journal.storage()
 POST['/api/recuperacao/laboratorio']=laboratorio_recuperacao
 POST['/api/recuperacao/original']=lambda d:CON.journal.original(d.get('id'))
+def dimensional_audit(text,mesa):
+    # The existing journal captures normalized G-code and the reported profile.
+    return gcode_preflight.audit(text,printer_setup.checked_dimensions(mesa))
+
+def dimensional_job(d):
+    if not isinstance(d,dict) or set(d)!={"id"}:raise ValueError("Identificador necessário.")
+    return dimensional_receipt.receipt(CON.journal,d["id"],dimensional_audit)
+
+def dimensional_feedback(d):
+    return dimensional_receipt.feedback(CON.journal,d,dimensional_audit)
+
+POST["/api/recuperacao/dimensoes"]=dimensional_job
+POST["/api/recuperacao/medicao"]=dimensional_feedback
 GET["/api/teste/sintomas"] = lambda d: [{"id":k,"nome":v[0]} for k,v in teste_guiado.SYMPTOMS.items()]
 
 class H(BaseHTTPRequestHandler):

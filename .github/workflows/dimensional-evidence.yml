@@ -1,0 +1,38 @@
+name: Mesa3D dimensional evidence candidate
+on:
+  push:
+    branches: ['work/dimensional-receipt-r4-20270101']
+  pull_request:
+    paths: ['PROGRAMA/**', '.github/workflows/dimensional-evidence.yml']
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: PROGRAMA
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -B test_dimensional_receipt.py
+        working-directory: PROGRAMA
+      - run: python -B test_r4_reference_progress.py
+        working-directory: PROGRAMA
+      - run: node web/test-calibration-frame-identity.mjs
+        working-directory: PROGRAMA
+      - run: node web/test-reference-progress.mjs
+        working-directory: PROGRAMA
+      - run: node web/test-reference-ui.mjs
+        working-directory: PROGRAMA
+      - run: python -c "import ast,pathlib; [ast.parse(pathlib.Path(p).read_text(encoding='utf8')) for p in ['dimensional_receipt.py','gcode_preflight.py','post_flash.py','servidor.py']]"
+        working-directory: PROGRAMA
+      - run: node --input-type=module --check < PROGRAMA/web/app.js
+        shell: bash

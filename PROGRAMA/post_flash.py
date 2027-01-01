@@ -186,23 +186,33 @@ class PostFlashSurvey:
 
 
 def is_calibration_frame_request(data):
-    """Identify distributed calibration model names; ordinary custom frame designs remain separate.
-    The dedicated physical candidate route is the only approved path for these test models.
-    """
-    import unicodedata
-    def normalized(value):
-        text=unicodedata.normalize("NFKD",str(value or "")).encode("ascii","ignore").decode().lower()
-        return re.sub(r"[^a-z0-9]+","",text)
-    names=[data.get("nome","")]
+    """Reserved model identity and ambiguous calibration claims are held; a dimension in an ordinary name is not identity."""
+    names=[data.get(k,"") for k in ("nome","arquivo","modelo")]
     pieces=data.get("pecas")
     if isinstance(pieces,list):names.extend(p.get("nome","") for p in pieces if isinstance(p,dict))
-    return any(any(tag in normalized(n) for tag in ("moldura20","molduraconectada","moldurateste","molduraeconomica","economica20","contorno20")) for n in names)
+    return any(calibration_label(n) for n in names)
 
+def calibration_label(value):
+    import unicodedata
+    text=unicodedata.normalize("NFKD",str(value or "")).encode("ascii","ignore").decode().lower()
+    text=re.split(r"[/\\]",text)[-1].strip()
+    text=re.sub(r"\.(?:gcode|gco|g|stl|obj|3mf)$","",text)
+    text=re.sub(r"^\d{8}_\d{6}_","",text)
+    words=re.sub(r"[^a-z0-9]+"," ",text).split()
+    if "calibracao" in words and any(x in words for x in ("moldura","contorno")):return True
+    # The first-token identity of distributed calibration models is reserved, including ambiguous variants.
+    return bool(re.match(r"^(?:moldura[ _-]*(?:20|conectada|teste|economica)|economica[ _-]*20|contorno[ _-]*20)(?:$|[^a-z0-9]|mm(?:$|[^a-z0-9])|x\d)",text))
 
 def is_calibration_frame_gcode(text,name=""):
-    if is_calibration_frame_request({"nome":name}):return True
+    if calibration_label(name):return True
     if not isinstance(text,str):return False
-    # Detect known model labels in common slicer comments; not arbitrary geometry recognition.
-    for line in text[:200000].splitlines():
-        if line.lstrip().startswith(";") and is_calibration_frame_request({"nome":line}):return True
+    # Dedicated generator metadata and exact slicer object identities, not arbitrary free text.
+    for line in text.splitlines():
+        if not line.lstrip().startswith(";"):continue
+        c=line.lstrip()[1:].strip()
+        if re.match(r"^Mesa3D\s*-\s*(?:moldura(?:20)?|economica20)\s+\d+\s*x\s*\d+",c,re.I):return True
+        m=re.match(r"^(?:printing object|stop printing object|object(?: name)?|model|nome)\s*[:=]?\s+(.+)$",c,re.I)
+        if m and calibration_label(m[1]):return True
+        if re.match(r"^(?:MESA3D_CALIBRATION_FRAME|MESA3D_MOLDURA_POS_FLASH)\b",c,re.I):return True
+        if calibration_label(c):return True
     return False
