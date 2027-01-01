@@ -46,7 +46,7 @@ def main():
       physical.append(url);route.abort();return
      route.continue_()
     page.route('**/*',guard)
-    page.goto('http://127.0.0.1:8879/',wait_until='domcontentloaded');page.wait_for_function('window.MESA3D_READY===true');boot['active']=False
+    page.goto('http://127.0.0.1:8879/',wait_until='domcontentloaded');page.wait_for_function("window.MESA3D_READY===true&&window.IMP3D?.S?.perfis&&Object.keys(window.IMP3D.S.base||{}).length>0&&document.querySelector('#selFilamento').options.length>0");boot['active']=False
     page.locator('[data-tool="cube"]').click();page.wait_for_function('IMP3D.todosMeshes().length===1')
     page.locator('[data-view="topo"]').click();page.locator('[data-view="frame"]').click();page.wait_for_timeout(200)
     baseline=state(page)

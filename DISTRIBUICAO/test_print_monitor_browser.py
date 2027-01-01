@@ -49,7 +49,7 @@ def main():
      if path=="/api/octoprint/status":json_reply(route,{"mode":False,"telemetry":{},"queue":[]});return
      route.continue_()
     page.route("**/*",guard)
-    page.goto(BASE+"/",wait_until="domcontentloaded");page.wait_for_function("window.MESA3D_READY===true");boot["active"]=False
+    page.goto(BASE+"/",wait_until="domcontentloaded");page.wait_for_function("window.MESA3D_READY===true&&window.IMP3D?.S?.perfis&&Object.keys(window.IMP3D.S.base||{}).length>0&&document.querySelector(\'#selFilamento\').options.length>0");boot["active"]=False
     # Same native USB modal from actual Extras button (and Enviar handler).
     page.locator("#btExtras").click();page.locator('[data-extra="impressora"]').click()
     page.wait_for_function("document.querySelector('#ipMainState').textContent==='Imprimindo'")
@@ -60,7 +60,7 @@ def main():
     assert "33,3" in page.locator("#ipPercent").inner_text()
     assert "~" in page.locator("#ipETA").inner_text()
     page.screenshot(path=SHOTS/"imprimindo.png")
-    assert not posts and not unexpected
+    assert not posts and not unexpected,(posts,unexpected)
     s["linha"]=7
     page.wait_for_function("document.querySelector('#ipMonitorCanvas').dataset.deposits==='3'")
     assert page.locator("#ipMonitorCanvas").get_attribute("data-ack-ordinal")=="7"

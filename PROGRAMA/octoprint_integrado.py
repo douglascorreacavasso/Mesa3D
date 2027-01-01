@@ -157,12 +157,17 @@ class Controller:
     def _exclusive(self):
         if not self.data['mode'] or self.usb_claimed():raise ValueError('Selecione OctoPrint e desconecte a USB da Mesa3D.')
     def mode(self):return self.data['mode']
-    def block_usb(self):
-        if self.mode():return True
+    def usb_gate(self):
+        if self.mode():return {'blocked':True,'state':'octoprint_mode','reason':'Modo OctoPrint selecionado; libere sua conexão antes de selecionar USB direto.'}
         try:
-            if not self.transport.key():return False
-            c=self.transport.get('connection');return str((c.get('current') or {}).get('state','')).strip().lower() not in ('offline','closed','disconnected')
-        except Exception:return True
+            if not self.transport.key():return {'blocked':False,'state':'not_configured','reason':'OctoPrint não configurado.'}
+            c=self.transport.get('connection')
+            state=str((c.get('current') or {}).get('state','')).strip().lower()
+            if state in ('offline','closed','disconnected'):return {'blocked':False,'state':'released','reason':'OctoPrint informou conexão liberada.'}
+            return {'blocked':True,'state':'not_released','reason':'OctoPrint respondeu, mas a conexão não foi confirmada como liberada. Revise o controlador.'}
+        except Exception:
+            return {'blocked':True,'state':'unavailable','reason':'Não foi possível confirmar a conexão do OctoPrint (serviço não responde ou leitura falhou). Nenhum proprietário remoto foi comprovado. Confirme que todos os outros controladores estão fechados e selecione USB direto.'}
+    def block_usb(self):return self.usb_gate()['blocked']
     def configure(self,d):
         with self.lock:
             if d.get('confirmado') is not True or type(d.get('ativo'))!=bool or self.usb_claimed():raise ValueError('Confirme modo e desconecte USB primeiro.')
