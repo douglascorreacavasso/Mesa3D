@@ -1,0 +1,48 @@
+name: Mesa3D Scale Cage — geometria e interface real
+on:
+  push:
+    branches: ['candidate/mesa3d-scale-cage-20270101']
+  pull_request:
+    branches: ['work/r4-reference-progress-r10']
+permissions:
+  contents: read
+jobs:
+  geometry:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --ignore-scripts three@0.160.0 playwright@1.51.1
+      - run: node --test PROGRAMA/web/test_scale_cage.mjs PROGRAMA/web/test_dimension_scale.mjs
+  native-webgl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CHROMIUM_PATH: /usr/bin/google-chrome
+      CAGE_SCREENSHOT: cage-synthetic.png
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --ignore-scripts three@0.160.0 playwright@1.51.1
+      - run: node tests/test_cage_browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mesa3d-cage-native-synthetic
+          path: cage-synthetic.png
+          if-no-files-found: ignore
