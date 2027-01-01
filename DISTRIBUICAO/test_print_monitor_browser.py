@@ -5,6 +5,8 @@ from playwright.sync_api import sync_playwright
 R=Path(__file__).resolve().parents[1]
 SHOTS=R/"docs"/"qa-print-monitor";SHOTS.mkdir(parents=True,exist_ok=True)
 BASE="http://127.0.0.1:8879"
+sys.path.insert(0,str(R/"PROGRAMA"))
+import gcode_preflight as GP
 def main():
  with tempfile.TemporaryDirectory(prefix="mesa-monitor-fixture-") as tmp:
   proc=subprocess.Popen([sys.executable,"PROGRAMA/servidor.py"],cwd=R,env={**os.environ,"MESA3D_DATA":tmp,"IMP3D_PORTA":"8879"},stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
@@ -15,7 +17,7 @@ def main():
    else:raise RuntimeError("Mesa3D fixture did not boot")
    with sync_playwright() as pw:
     browser=pw.chromium.launch(args=["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader","--disable-background-networking"])
-    page=browser.new_page(viewport={"width":1400,"height":1000});errors=[];posts=[];unexpected=[];reads=[];boot={"active":True};fail={"status":False};profile_read={"allow":False}
+    page=browser.new_page(viewport={"width":1400,"height":1000});errors=[];posts=[];reviews=[];unexpected=[];reads=[];boot={"active":True};fail={"status":False};profile_read={"allow":False}
     page.on("pageerror",lambda e:errors.append(str(e)))
     page.on("dialog",lambda d:d.accept())
     page.add_init_script("localStorage.setItem('imp3d_tour_visto','1');")
@@ -31,6 +33,8 @@ def main():
      if method=="POST":
       if (boot["active"] or profile_read["allow"]) and path=="/api/ajustes_perfil":route.continue_();return
       payload=route.request.post_data_json
+      if path=="/api/gcode/preflight":
+       review=GP.audit(payload["gcode"],payload["mesa"]);reviews.append({"sha256":review["sha256"]});json_reply(route,review);return
       if path=="/api/pausar":
        posts.append((path,payload));s.update(pausado=bool(payload["sim"]),pausa_confirmada=False);json_reply(route,s);return
       if path=="/api/cancelar":
@@ -125,13 +129,20 @@ def main():
     page.locator("#ipImprimir").click();page.wait_for_function("document.querySelector('#modal h3').textContent==='Confirmar envio'")
     assert "Filamento informado: PLA" in page.locator("#modal .modal-corpo").inner_text()
     assert "Bico:" in page.locator("#modal .modal-corpo").inner_text()
+    assert "Pré-checagem estática" in page.locator("#modal .modal-corpo").inner_text()
+    assert "SHA" in page.locator("#modal .modal-corpo").inner_text()
+    assert len(reviews)==1
     page.locator('#modal [data-r="0"]').click()
     page.wait_for_function("document.querySelector('#ipProfileStatus')?.dataset.ok==='true'")
     # New identity invalidates prior confirmation; no write to the printer.
     s["info"]["instancia_usb_sha256"]="d"*64
     page.wait_for_function("document.querySelector('#ipProfileStatus').dataset.ok==='false'")
     assert page.locator("#ipImprimir").is_disabled()
-    assert len(posts)==3 and not unexpected and not errors,(posts,unexpected,errors)
+    s["info"]["instancia_usb_sha256"]="c"*64;s["info"]["conexao_confirmada_em"]+=1
+    page.wait_for_timeout(2300)
+    assert page.locator("#ipProfileStatus").get_attribute("data-ok")=="false"
+    assert page.locator("#ipImprimir").is_disabled()
+    assert len(reviews)==1 and len(posts)==3 and not unexpected and not errors,(posts,unexpected,errors)
     print("PASS native USB panel:  one source GET, ACK 4→7 draws 1→3 deposits; paused gate; mocked native pause/resume/cancel only; stale/disconnect no fabricated progress; advanced preserved.")
     browser.close()
   finally:proc.terminate();proc.wait(timeout=10)

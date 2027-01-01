@@ -6,6 +6,7 @@ O motor de fatiar e Foto → 3D são módulos próprios SCAN3D incorporados ao p
 O que se aprende vai para E:\\NERAEL_GEP\\impressora3d.gep.sqlite (contrato GEP V1).
 """
 import base64
+import hashlib
 import json
 import math
 import os
@@ -252,12 +253,16 @@ def _imprimir(d):
     if not texto.strip():
         raise ValueError("nenhum G-code")
     verificar_envio(texto,d)
-    if USB_R9.selected:
+    direct=bool(USB_R9.selected)
+    if direct:
         if not all(d.get(k) is True for k in ("area_livre","perfil_confirmado","supervisao")):raise ValueError("Confirme área livre, perfil e supervisão antes do USB direto.")
         CON.imprimir_direto(texto,d.get("nome") or "peça",tuple(d.get("mesa") or (220,220,250)),compatibilidade_usb_sha256=d.get("compatibilidade_usb_sha256"))
     else:CON.imprimir(texto, d.get("nome") or "peça")
     aprender("imprimir", "começou %s em %s" % (d.get("nome") or "peça", CON.info.get("porta")))
-    return CON.situacao()
+    result=CON.situacao()
+    result["sha256_arquivo_recebido"]=hashlib.sha256(texto.encode("utf-8")).hexdigest()
+    result["fonte_envio_sha256"]=result.get("sha256_usb") if direct else result["sha256_arquivo_recebido"]
+    return result
 
 
 def verificar_envio(texto,d):
@@ -274,8 +279,8 @@ def verificar_envio(texto,d):
     mesa=printer_setup.checked_dimensions(info.get('mesa_configurada'))
     if tuple(printer_setup.checked_dimensions(d.get('mesa'))) != mesa: raise ValueError('Mesa do projeto difere da conexão. Reconecte com dimensões reais.')
     if 'identidade_esperada' in d:
+        print_profile_identity.assert_ready(s,getattr(CON,'_stream_uncertain',False))
         print_profile_identity.assert_expected(info,d['identidade_esperada'],SW.listar_portas())
-        import hashlib
         if d.get('sha256_arquivo_confirmado')!=hashlib.sha256(texto.encode('utf-8')).hexdigest():raise ValueError('Arquivo alterado após confirmação; revise novamente.')
     audit=gcode_preflight.audit(texto,mesa)
     if not audit['aprovado_estatico']:

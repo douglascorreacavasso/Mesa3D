@@ -33,7 +33,7 @@ import {openFirmwareCatalog} from './firmware-catalog-ui.mjs';
 import {openPostFlash} from './post-flash.mjs';
 import {openSlicerLab} from './slicer-lab.mjs';
 import {monitorMarkup,mountPrintMonitor} from './print-monitor-ui.mjs';
-import {printMonitorState} from './print-monitor-core.mjs';
+import {printMonitorState,acceptedSendReceipt} from './print-monitor-core.mjs';
 import {usbProfileIdentity,profileReceiptStatus,makeProfileReceipt,profileKey,suggestedSavedPort,thermalSummary,thermalReview,materialReview} from './printer-profile-confirmation.mjs';
 
 const SIM_MARK = "; MESA3D_SIMULACAO_NAO_IMPRIMIR";
@@ -1503,9 +1503,10 @@ function invalidarFatiado() {
   if (S.aba === 'visualizar') trocarAba('visualizar');
 }
 const PROFILE_RECEIPT_KEY='mesa3d_usb_perfil_confirmado_v1';
-function selectedPrinterProfile(){return String($('#selImpressora')?.value||S.sel.impressora||'');}
+function selectedPrinterLabel(){return String($('#selImpressora')?.selectedOptions?.[0]?.textContent||S.sel.impressora||'').trim();}
+function selectedPrinterProfile(){const name=String($('#selImpressora')?.value||S.sel.impressora||'');if(!name)return '';return JSON.stringify({name,mechanism:String(S.aj.perfil||''),bico:Number(S.aj.bico||0),z:Number(S.aj.ajuste_z||0),custom:S.meuSel.impressora??null});}
 function selectedMaterialProfile(){return String($('#selFilamento')?.selectedOptions?.[0]?.textContent||S.sel.filamento||'').trim();}
-function expectedThermal(){return {nozzle:Number(S.aj.temp_bico),first:Number(S.aj.temp_bico_primeira),bed:Number(S.aj.temp_mesa)};}
+function expectedThermal(){return {nozzle:Number(S.aj.temp_bico),first:Number(S.aj.temp_bico_primeira),standby:Number(S.aj.temp_bico_espera||0),bed:Number(S.aj.temp_mesa)};}
 function thermalLabel(f){const s=f?.thermal||{nozzle:[],bed:[]};return 'Bico: '+(s.nozzle.length?s.nozzle.join(' / ')+' °C':'—')+' · Mesa: '+(s.bed.length?s.bed.join(' / ')+' °C':'—');}
 function escapePrintText(v){return String(v??'').replace(/[&<>\"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[ch]));}
 async function printTextSha(text){if(!globalThis.crypto?.subtle)throw Error('Integridade SHA256 do arquivo indisponível.');const b=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)));return [...b].map(v=>v.toString(16).padStart(2,'0')).join('');}
@@ -1969,14 +1970,15 @@ async function retomar() {
 }
 
 // ---------------------------------------------------------------- nivelar a mesa (BLU-3 tem nivelamento manual)
-async function confirmarCompatibilidadeUSB(texto, mesa) {
+async function confirmarCompatibilidadeUSB(texto, mesa, detalhes=false) {
   const p=await api('/api/gcode/preflight',{gcode:texto,mesa});
   if(!p.aprovado_estatico)throw Error((p.alertas||[]).map(x=>x.erro).join(' | ')||'Pré-checagem reprovada.');
   const c=p.compatibilidade_usb;
-  if(!c?.total_suprimidos)return null;
+  const result=token=>detalhes?{token,originalSha:c?.sha256_origem||p.sha256,normalizedSha:c?.sha256_normalizado||p.sha256,nozzle:p.pico_bico,bed:p.pico_mesa}:token;
+  if(!c?.total_suprimidos)return result(null);
   const summary='M115 PROGRESS:0. '+c.total_suprimidos+' comandos M73 opcionais serão suprimidos; todos os outros bytes, depósitos e alvos térmicos foram preservados.\nSHA original: '+c.sha256_origem+'\nSHA normalizado: '+c.sha256_normalizado;
   if(!confirm(summary+'\nConfirma esta normalização da telemetria?'))throw Error('Envio não confirmado.');
-  return c.confirmacao_sha256;
+  return result(c.confirmacao_sha256);
 }
 
 function nivelar() {
@@ -2051,7 +2053,7 @@ async function painelImpressora(preferredPort = '') {
     profileResult=usbProfileIdentity(state,inventory,selectedPrinterProfile(),MESA);
     const checked=profileReceiptStatus(profileResult,savedReceipt),samePort=profileResult.virtual||(el('ipPorta').value===state.info?.porta&&Number(el('ipBaud').value)===state.info?.baud);profileReady=stateFresh&&checked.ok&&samePort;
     if(stateFresh&&state.conectado){if(samePort)profile.checked=profileReady;el('ipProfileStatus').textContent=samePort?checked.reason:'Porta/velocidade selecionada difere da conexão ativa. Conecte explicitamente a porta escolhida ou volte à conexão atual.';}
-    else{const suggested=suggestedSavedPort(savedReceipt,inventory,selectedPrinterProfile(),MESA);if(suggested&&el('ipPorta').value===suggested)profile.checked=true;el('ipProfileStatus').textContent=suggested?'Perfil registrado; porta sugerida. Conecte explicitamente para verificar a identidade.':checked.reason;}
+    else{const suggested=suggestedSavedPort(savedReceipt,inventory,selectedPrinterProfile(),MESA);el('ipProfileStatus').textContent=suggested?'Porta sugerida do último perfil. Confirme o perfil cartesiano e conecte explicitamente para validar a nova sessão.':checked.reason;}
     el('ipProfileStatus').dataset.ok=String(profileReady);
     const material=selectedMaterialProfile(),file=S.fatiado;
     const review=file?materialReview(file.thermal||thermalSummary(file.texto),material,expectedThermal(),el('ipLoadedMaterial').value):{ok:false,reason:'Prepare ou abra um G-code.'};
@@ -2063,7 +2065,7 @@ async function painelImpressora(preferredPort = '') {
   el('ipReviewProfile').onclick=()=>{el('ipTools').open=true;profile.focus();};
   profile.onchange=()=>{if(profile.checked&&stateFresh&&state.conectado&&el('ipPorta').value===state.info?.porta&&Number(el('ipBaud').value)===state.info?.baud){const q=usbProfileIdentity(state,inventory,selectedPrinterProfile(),MESA);if(q.ok)saveConfirmedProfile(q);else aviso(q.reason,true);}else if(!profile.checked){savedReceipt=null;writeStorage(PROFILE_RECEIPT_KEY,'null');}refreshProfile();monitor.update(state,stateFresh,printBusy);};
   el('ipLoadedMaterial').onchange=()=>{el('ipConfirmMaterial').checked=false;refreshProfile();monitor.update(state,stateFresh,printBusy);};el('ipConfirmMaterial').onchange=()=>{refreshProfile();monitor.update(state,stateFresh,printBusy);};
-  const syncTools=()=>{const locked=!stateFresh||!!state.imprimindo||scanBusy||actionBusy||printBusy;const unsafe=!!state.erro_stream_serial||['erro','parada_nao_confirmada','emergencia_solicitada','cancelamento_solicitado'].includes(state.fase_usb);for(const id of ['ipProcurar','ipPorta','ipBaud','ipConectar','ipDesconectar','ipProfile','ipIdentify','ipQualify','ipRecovery'])el(id).disabled=locked;for(const id of ['ipHomed','ipFree','ipPostFlash','ipExtrude','ipFlowYes','ipFlowNo','ipTests','ipCalibrarMesa','ipCmd','ipEnviarCmd'])el(id).disabled=locked||unsafe;c.querySelectorAll('[data-axis]').forEach(b=>b.disabled=locked||unsafe);el('ipLoadedMaterial').disabled=!!state.imprimindo||printBusy;el('ipConfirmMaterial').disabled=!!state.imprimindo||printBusy;};
+  const syncTools=()=>{const locked=!stateFresh||!!state.imprimindo||scanBusy||actionBusy||printBusy;const unsafe=!!state.erro_stream_serial||state.stream_sincronizado===false||['erro','parada_nao_confirmada','emergencia_solicitada','cancelamento_solicitado'].includes(state.fase_usb)||(!state.imprimindo&&(!Number.isInteger(state.total)||!Number.isInteger(state.linha)||state.linha<0||state.total<0||state.linha>state.total||(state.total>0&&state.linha!==state.total&&state.fase_usb!=='cancelado')||state.fase_usb==='cancelado'&&state.cancelamento_termico?.confirmado!==true));for(const id of ['ipProcurar','ipPorta','ipBaud','ipConectar','ipDesconectar','ipProfile','ipIdentify','ipQualify','ipRecovery'])el(id).disabled=locked;for(const id of ['ipHomed','ipFree','ipPostFlash','ipExtrude','ipFlowYes','ipFlowNo','ipTests','ipCalibrarMesa','ipCmd','ipEnviarCmd'])el(id).disabled=locked||unsafe;c.querySelectorAll('[data-axis]').forEach(b=>b.disabled=locked||unsafe);el('ipLoadedMaterial').disabled=!!state.imprimindo||printBusy;el('ipConfirmMaterial').disabled=!!state.imprimindo||printBusy;};
   refreshProfile();monitor.update(state,false);syncTools();
   const scanProgress=el('ipScanProgress'),scanPhase=el('ipScanPhase');
   const phase=(message,done=null)=>{
@@ -2157,21 +2159,24 @@ async function painelImpressora(preferredPort = '') {
   c.querySelector('#ipImprimir').onclick = async () => {
     if(printBusy||closed||!S.fatiado?.texto||S.fatiado.texto.includes(SIM_MARK))return;
     printBusy=true;monitor.update(state,stateFresh,true);syncTools();
-    const f=S.fatiado,texto=f.texto,nome=nomeArquivo(),mesa=MESA.slice(),printerProfile=selectedPrinterProfile(),material=selectedMaterialProfile(),loaded=el('ipLoadedMaterial').value,confirmedMaterial=el('ipConfirmMaterial').checked;
-    const checkFile=()=>{if(S.fatiado!==f||S.fatiado.texto!==texto||MESA.join(',')!==mesa.join(',')||printerProfile!==selectedPrinterProfile()||material!==selectedMaterialProfile())throw Error('Arquivo, perfil ou mesa mudaram após confirmação. Revise novamente.');const m=materialReview(f.thermal||thermalSummary(texto),material,expectedThermal(),loaded);if(!confirmedMaterial||!m.ok)throw Error(m.reason);};
+    const f=S.fatiado,texto=f.texto,nome=nomeArquivo(),mesa=MESA.slice(),printerProfile=selectedPrinterProfile(),printerLabel=selectedPrinterLabel(),material=selectedMaterialProfile(),thermalProfile=expectedThermal(),loaded=el('ipLoadedMaterial').value,confirmedMaterial=el('ipConfirmMaterial').checked;
+    const checkFile=()=>{if(S.fatiado!==f||S.fatiado.texto!==texto||MESA.join(',')!==mesa.join(',')||printerProfile!==selectedPrinterProfile()||material!==selectedMaterialProfile()||JSON.stringify(thermalProfile)!==JSON.stringify(expectedThermal()))throw Error('Arquivo, perfil, mesa ou temperatura mudaram após confirmação. Revise novamente.');const m=materialReview(f.thermal||thermalSummary(texto),material,thermalProfile,loaded);if(!confirmedMaterial||!m.ok)throw Error(m.reason);};
     const readConfirmed=async()=>{const r=await requestInventory('/api/impressoras'),s=await api('/api/situacao');const inv={ports:r.portas_sistema??r.serial??[],at:Date.now()};const q=usbProfileIdentity(s,inv,printerProfile,mesa),status=profileReceiptStatus(q,savedReceipt);if(!status.ok)throw Error(status.reason);if(!printMonitorState(s,true,{canStart:true}).start)throw Error('Impressora ainda não está ociosa e segura. Confira estado e diagnóstico.');return {s,q};};
     let shown=false;
     try{
       checkFile();const before=await readConfirmed();const expected=before.q.identity,sha=await printTextSha(texto);
-      if(!before.q.virtual&&(!expected||!savedReceipt))throw Error('Confirme o perfil cartesiano uma vez em Ferramentas.');
-      if (!(await confirmar('Confirmar envio', `<p>Mandar <b>${escapePrintText(nome)}</b> para <b>${escapePrintText(before.s.info?.porta)}</b>?</p><p>Perfil: ${escapePrintText(printerProfile)} · ${mesa.join(' × ')} mm<br>Filamento informado: ${escapePrintText(loaded)} · perfil selecionado: ${escapePrintText(material)}<br>${escapePrintText(thermalLabel(f))}</p><p>Confirme que o material físico é o informado, a área está livre, íntegra e nivelada e que você supervisionará a primeira camada. A ação inicia o envio real.</p>`, 'Imprimir'))) {painelImpressora();return;}
-      shown=true;checkFile();const compatibilidade_usb_sha256=await confirmarCompatibilidadeUSB(texto,mesa);checkFile();const after=await readConfirmed();
+      if(!before.q.virtual&&(!expected||!savedReceipt))throw Error('Confirme o perfil cartesiano nesta sessão em Ferramentas.');
+      const pre=await confirmarCompatibilidadeUSB(texto,mesa,true);checkFile();
+      if(pre.originalSha!==sha||!/^([a-f0-9]{64})$/i.test(pre.normalizedSha||'')||!Number.isFinite(pre.nozzle)||!Number.isFinite(pre.bed))throw Error('O recibo de pré-checagem não corresponde ao arquivo.');
+      if (!(await confirmar('Confirmar envio', `<p>Mandar <b>${escapePrintText(nome)}</b> para <b>${escapePrintText(before.s.info?.porta)}</b>?</p><p>Perfil: ${escapePrintText(printerLabel)} · ${mesa.join(' × ')} mm<br>Filamento informado: ${escapePrintText(loaded)} · perfil selecionado: ${escapePrintText(material)}<br>${escapePrintText(thermalLabel(f))}<br>Pré-checagem estática: bico até ${pre.nozzle} °C · mesa até ${pre.bed} °C · SHA ${sha.slice(0,12)}…</p><p>Confirme que o material físico é o informado, a área está livre, íntegra e nivelada e que você supervisionará a primeira camada. A ação inicia o envio real.</p>`, 'Imprimir'))) {painelImpressora();return;}
+      shown=true;checkFile();const compatibilidade_usb_sha256=pre.token;const after=await readConfirmed();
       if(profileKey(after.q.identity)!==profileKey(expected)||after.q.identity?.conexao_confirmada_em!==expected?.conexao_confirmada_em)throw Error('A conexão mudou desde a confirmação. Revise novamente.');
       if(await printTextSha(texto)!==sha)throw Error('Integridade do arquivo não confirmada.');
       const payload={gcode:texto,compatibilidade_usb_sha256,nome,mesa,perfil_cartesiano_confirmado:true,area_livre:true,perfil_confirmado:true,supervisao:true};
       if(!before.q.virtual){payload.identidade_esperada=expected;payload.sha256_arquivo_confirmado=sha;}
       const sent=await api('/api/imprimir',payload);
-      if(sent?.imprimindo===true||sent?.arquivo===nome&&sent?.fase_usb==='controlador_concluiu'){f.sent=true;atualizarBotoes();aviso('Envio solicitado ao controlador. Acompanhe o monitor.');}
+      const receipt=acceptedSendReceipt(sent,{nome,porta:before.s.info?.porta,priorStart:before.s.inicio,sha,normalizedSha:pre.normalizedSha});
+      if(receipt){f.sent=true;f.sentReceipt=receipt;atualizarBotoes();aviso('Envio solicitado ao controlador. Acompanhe o monitor.');}
       else aviso('O controlador não confirmou início. Confira o monitor antes de repetir.',true);
     }catch(e){aviso(e.message,true);}finally{printBusy=false;if(!closed)await atualizar();}
     if(shown||closed)painelImpressora();

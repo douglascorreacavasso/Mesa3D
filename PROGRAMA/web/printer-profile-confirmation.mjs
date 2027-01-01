@@ -24,7 +24,7 @@ export function usbProfileIdentity(state,inventory,profile,mesa,now=Date.now()){
  if(!SHA.test(detected.instancia_usb_sha256||'')||detected.instancia_usb_sha256!==i.instancia_usb_sha256)return fail('A instância USB detectada mudou ou não corresponde à conexão. Reconecte quando seguro.');
  return {ok:true,virtual:false,reason:'Identidade USB, firmware e dimensões correspondem.',identity:{porta:i.porta,baud:i.baud,instancia_usb_sha256:i.instancia_usb_sha256,firmware_declarado:i.firmware_declarado,modelo:typeof i.modelo==='string'?i.modelo:'',mesa:mesa.slice(),perfil:profile,units:'mm',cartesiano:true,conexao_confirmada_em:i.conexao_confirmada_em}};
 }
-export function profileKey(i){return i?JSON.stringify([i.porta,i.baud,i.instancia_usb_sha256,i.firmware_declarado,i.modelo,i.mesa,i.perfil,i.units,i.cartesiano]):'';}
+export function profileKey(i){return i?JSON.stringify([i.porta,i.baud,i.instancia_usb_sha256,i.firmware_declarado,i.modelo,i.mesa,i.perfil,i.units,i.cartesiano,i.conexao_confirmada_em]):'';}
 export function makeProfileReceipt(identity,now=Date.now()){return {schema:'mesa3d.cartesian-confirmation/1',at:now,identity:structuredClone(identity)};}
 function validReceipt(r,now){return r?.schema==='mesa3d.cartesian-confirmation/1'&&Number.isFinite(r.at)&&now>=r.at&&now-r.at<=TTL&&r.identity?.cartesiano===true&&r.identity.units==='mm';}
 export function profileReceiptStatus(result,receipt,now=Date.now()){
@@ -56,12 +56,13 @@ export function thermalReview(summary,material,expected){
  if(!material)return {ok:false,reason:'Selecione explicitamente o perfil do filamento.'};
  if(!summary.nozzle.length||(!summary.bed.length&&expected?.bed!==0))return {ok:false,reason:'Alvos de bico/mesa não confirmados no arquivo; revise o G-code e refatie.'};
  const ns=[expected?.nozzle,expected?.first].filter(v=>typeof v==='number'&&Number.isFinite(v)&&v>0);
+ const allowedN=[...ns,...[expected?.standby].filter(v=>typeof v==='number'&&Number.isFinite(v)&&v>0)];
  const bs=[expected?.bed].filter(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0);
  const close=(actual,values)=>values.some(v=>Math.abs(v-actual)<=.5);
  const nMax=Math.max(...summary.nozzle),bMax=summary.bed.length?Math.max(...summary.bed):0;
  if(!ns.length||!bs.length)return {ok:false,reason:'Temperaturas do perfil selecionado não confirmadas; revise o perfil.'};
- if(!close(nMax,ns)||!close(bMax,bs))return {ok:false,reason:'Alvos do G-code diferem do perfil de filamento selecionado. Confira o material físico, selecione o perfil correto e refatie; não alteraremos temperaturas.'};
- return {ok:true,reason:'Alvos máximos do arquivo correspondem ao perfil selecionado. Confirme o material físico antes de enviar.'};
+ if(!close(nMax,ns)||!close(bMax,bs)||summary.nozzle.some(v=>!close(v,allowedN))||summary.bed.some(v=>!close(v,bs)))return {ok:false,reason:'Alvos do G-code diferem do perfil de filamento selecionado. Confira o material físico, selecione o perfil correto e refatie; não alteraremos temperaturas.'};
+ return {ok:true,reason:'Todos os alvos positivos do arquivo correspondem às temperaturas configuradas do perfil (normal, primeira e espera). Confirme o material físico antes de enviar.'};
 }
 
 export function materialFamily(name){

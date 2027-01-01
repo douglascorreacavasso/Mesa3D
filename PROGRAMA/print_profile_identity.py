@@ -27,3 +27,21 @@ def assert_expected(info,expected,detected):
     rows=[p for p in detected if isinstance(p,dict) and p.get("porta")==port]
     if len(rows)!=1 or rows[0].get("instancia_usb_sha256")!=sha:raise ValueError("Porta/instância USB não confirmada no inventário atual; envio bloqueado.")
     return True
+
+def assert_ready(state,stream_uncertain=False):
+    """Apply the new identity-bound print gate while MACHINE_LOCK is held."""
+    if state.get("conectado") is not True or state.get("imprimindo") or stream_uncertain or state.get("erro_stream_serial") or state.get("stream_sincronizado") is False:
+        raise ValueError("Conexão/fluxo USB ocioso e confirmado necessário.")
+    ack,total=state.get("linha"),state.get("total")
+    if state.get("pausado") or state.get("pausa_confirmada") or type(ack) is not int or type(total) is not int or not 0<=ack<=total:
+        raise ValueError("Estado ACK inválido; revise a impressora.")
+    phase=state.get("fase_usb") or ""
+    if phase=="cancelado":
+        if (state.get("cancelamento_termico") or {}).get("confirmado") is not True:raise ValueError("Parada térmica não confirmada.")
+        return True
+    if phase in ("erro","parada_nao_confirmada","cancelamento_solicitado","emergencia_solicitada") or state.get("erro_envio"):
+        raise ValueError("Envio anterior não encerrado com segurança.")
+    if phase=="controlador_concluiu" and not (total>0 and ack==total):raise ValueError("Conclusão ACK inconsistente.")
+    if phase not in ("","ociosa","ocioso","controlador_concluiu") or (total>0 and ack!=total):
+        raise ValueError("Envio anterior interrompido ou estado desconhecido. Revise a impressora.")
+    return True

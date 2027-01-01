@@ -70,5 +70,13 @@ class Test(unittest.TestCase):
   with self.assertRaises(ValueError):I.assert_expected(info,expected,[])
  def test_projection_cancels_on_reconnect(self):
   c=Conn();c.state["info"]["conexao_confirmada_em"]=1001.;self.assertFalse(P.current_projection(c)["available"])
+ def test_native_ready_bound_gate(self):
+  state={"conectado":True,"imprimindo":False,"pausado":False,"pausa_confirmada":False,"linha":10,"total":10,"fase_usb":"controlador_concluiu"}
+  self.assertTrue(I.assert_ready(state))
+  for other in [{"linha":11},{"linha":9},{"fase_usb":"erro"},{"fase_usb":"cancelado","cancelamento_termico":{"confirmado":False}},{"fase_usb":"cancelado","cancelamento_termico":{"confirmado":True},"erro_stream_serial":"incerto"},{"stream_sincronizado":False},{"fase_usb":"desconhecido"},{"pausado":True}]:
+   with self.assertRaises(ValueError):I.assert_ready({**state,**other})
+  with self.assertRaises(ValueError):I.assert_ready(state,True)
+  self.assertTrue(I.assert_ready({**state,"fase_usb":"cancelado","cancelamento_termico":{"confirmado":True},"linha":3}))
 if __name__=="__main__":unittest.main()
+
 
