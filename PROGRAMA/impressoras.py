@@ -471,7 +471,10 @@ class Conexao:
         self.job_text, self.job_test = texto, teste
         linhas = [l.split(";")[0].strip() for l in texto.splitlines()]
         linhas = [l for l in linhas if l]
-        job_id=self.journal.start(texto,nome,dict(self.info),len(linhas)) if self.journal and not isinstance(self.porta,Virtual) else None
+        from hashlib import sha256
+        digest=sha256(texto.encode("utf8")).hexdigest()
+        journal_info=dict(self.info,mesa3d_proveniencia_envio={"sha256_origem":digest,"sha256_envio":digest})
+        job_id=self.journal.start(texto,nome,journal_info,len(linhas)) if self.journal and not isinstance(self.porta,Virtual) else None
         self.estado.update(imprimindo=True, pausado=False, linha=0, total=len(linhas), arquivo=nome, inicio=time.time(), camada=0, z=0.0, pausa_confirmada=False, erro_envio="", erro_diario="", checkpoint_confirmadas=0 if job_id else None)
         dedicated=bool(teste and teste.get("moldura_pos_flash"))
         args=(linhas,job_id,self.porta) if dedicated else (linhas,job_id)
@@ -493,7 +496,8 @@ class Conexao:
             pinned=self.porta
             self.job_text,self.job_test=texto,teste
             self.estado.update(imprimindo=True,pausado=False,linha=0,total=len(entries),arquivo=nome,inicio=time.time(),camada=None,z=0.,fase_usb="preparando",protocolo_usb="Marlin numerado",sha256_usb=audit["sha256"],compatibilidade_usb=compat,erro_envio="",pausa_confirmada=False,cancelamento_termico={"confirmado":False,"detalhe":"Ainda não encerrado."},qualidade_fisica="nao_avaliada",telemetria=None)
-            job_id=self.journal.start(normalized,nome,dict(self.info),len(entries)) if self.journal and not isinstance(pinned,Virtual) else None
+            journal_info=dict(self.info,mesa3d_proveniencia_envio={"sha256_origem":compat["sha256_origem"],"sha256_envio":compat["sha256_normalizado"]})
+            job_id=self.journal.start(normalized,nome,journal_info,len(entries)) if self.journal and not isinstance(pinned,Virtual) else None
             self._native_active=True
             last_saved=[0,time.monotonic()]
             def update(d):

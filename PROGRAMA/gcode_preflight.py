@@ -1,6 +1,7 @@
 """Conservative preflight for Cartesian Marlin linear G-code. Not a physical certification."""
 import math,re,hashlib
 from fatiador_local import MARKER
+from dimensional_receipt import Geometry
 ALLOWED={'G0','G1','G4','G21','G28','G90','G91','G92','M82','M83','M104','M105','M106','M107','M109','M140','M190','M73','M84','M117','M118','M400','M204','M220','M221','M107','M486','M862'}
 # Last two commands are firmware-specific; explicitly excluded for generic Marlin.
 ALLOWED-= {'M486','M862'}
@@ -34,6 +35,7 @@ def audit(text,mesa=(235,235,280),max_nozzle=250,max_bed=100):
  if not isinstance(text,str) or len(text)>20_000_000:raise ValueError('G-code inválido ou acima do limite')
  if len(mesa)!=3 or any(not math.isfinite(x) or x<=0 for x in mesa):raise ValueError('Mesa inválida')
  if any(type(x) not in (int,float) or not math.isfinite(x) or x<=0 for x in (max_nozzle,max_bed)):raise ValueError('Limite térmico inválido')
+ geometry=Geometry()
  errors=[];count=0;unsupported=set();xyz=[None]*3;e=0.;rel=False;erel=None;nt=bt=0.;wait=False;home=False;dep=0;first=None;lo=[math.inf]*3;hi=[-math.inf]*3;peak_n=peak_b=0.
  def flag(n,s):
   nonlocal count
@@ -41,7 +43,9 @@ def audit(text,mesa=(235,235,280),max_nozzle=250,max_bed=100):
   if len(errors)<30:errors.append({'linha':n,'erro':s})
  if MARKER in text:flag(0,'Prévia experimental não imprimível')
  for n,line in enumerate(text.splitlines(),1):
-  line=line.split(';',1)[0].strip().upper()
+  raw,sep,comment=line.partition(';')
+  if sep and not raw.strip():geometry.comment(comment)
+  line=raw.strip().upper()
   if not line:continue
   m=re.fullmatch(r'([GMT]\d+)\b(.*)',line)
   if not m:flag(n,'Sintaxe não analisada');continue
@@ -89,8 +93,9 @@ def audit(text,mesa=(235,235,280),max_nozzle=250,max_bed=100):
     if not home or not wait or nt<170:flag(n,'Extrusão sem homing/aquecimento confirmado no arquivo')
     if all(x is not None for x in old+xyz) and math.dist(old[:2],xyz[:2])>1e-7:
      dep+=1
+     geometry.deposit(old,xyz)
      if first is None:first=xyz[2]
      if xyz[2]<=0:flag(n,'Deposição no plano Z=0 ou abaixo')
  if not dep:flag(0,'Nenhuma deposição linear XY reconhecida')
  if nt or bt:flag(0,'Arquivo não termina com alvos térmicos desligados')
- return dict(aprovado_estatico=count==0,total_alertas=count,alertas=errors,comandos_nao_analisados=sorted(unsupported),depositos=dep,primeiro_z_mm=first,limites_mm=[[None if not math.isfinite(x) else x for x in lo],[None if not math.isfinite(x) else x for x in hi]],pico_bico=peak_n,pico_mesa=peak_b,sha256=hashlib.sha256(text.encode()).hexdigest(),aviso='Análise estática de subconjunto linear Marlin; não certifica a máquina, firmware, material ou movimentos físicos.')
+ return dict(geometria_nominal=geometry.receipt(count==0),aprovado_estatico=count==0,total_alertas=count,alertas=errors,comandos_nao_analisados=sorted(unsupported),depositos=dep,primeiro_z_mm=first,limites_mm=[[None if not math.isfinite(x) else x for x in lo],[None if not math.isfinite(x) else x for x in hi]],pico_bico=peak_n,pico_mesa=peak_b,sha256=hashlib.sha256(text.encode()).hexdigest(),aviso='Análise estática de subconjunto linear Marlin; não certifica a máquina, firmware, material ou movimentos físicos.')
