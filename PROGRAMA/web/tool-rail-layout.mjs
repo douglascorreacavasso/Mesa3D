@@ -2,6 +2,16 @@
 export function mountToolRailHints(root=document){
  const hint=root.querySelector('#railHint');if(!hint)return;
  const rails=[root.querySelector('#barraGizmos'),root.querySelector('#barraVista')].filter(Boolean);
+ const view=root.querySelector('#vista');
+ function layout(){
+  if(!view)return;
+  const v=view.getBoundingClientRect(),l=rails[0]?.getBoundingClientRect(),r=rails[1]?.getBoundingClientRect(),top=root.querySelector('#barraTopo')?.getBoundingClientRect();
+  view.style.setProperty('--tool-safe-left',Math.ceil(l?.width?l.right-v.left+8:8)+'px');
+  view.style.setProperty('--tool-safe-right',Math.ceil(r?.width?v.right-r.left+8:8)+'px');
+  view.style.setProperty('--tool-safe-top',Math.ceil(top?.height?top.bottom-v.top+8:8)+'px');
+ }
+ const resize=new ResizeObserver(layout);if(view)resize.observe(view);for(const rail of rails)resize.observe(rail);const top=root.querySelector('#barraTopo');if(top)resize.observe(top);
+ root.defaultView?.addEventListener('resize',layout);layout();
  let current=null;
  function clear(){if(current){current.removeAttribute('aria-describedby');current=null;}hint.hidden=true;}
  function show(b){if(!b||!b.dataset.mesaHint)return;clear();current=b;hint.textContent=(b.closest('#barraVista')?'Câmera · ':'Ferramenta · ')+b.dataset.mesaHint;hint.hidden=false;b.setAttribute('aria-describedby',hint.id);}

@@ -445,3 +445,10 @@ body[data-native-modes="1"] #modos{display:none!important}
 @container(max-width:350px){#painelGizmo,#legenda,#avisoVista,#railHint {left:2px;right:2px;padding:4px;}}
 
 .ipOwner{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#173443;border:1px solid #528f7f;border-radius:8px;padding:9px;color:#d4f6e7;margin:8px 0}.ipOwner strong{flex:1 1 200px}.ipOwner small{flex-basis:100%;color:var(--texto2)}.ipOwner button,#ipChangeMaterial{border:1px solid #65cfac;background:#173b3c;color:#e3ffef;border-radius:5px;padding:7px 10px}#ipChangeMaterial{margin-top:8px}
+
+/* Actual measured rail bounds are authoritative even when CSS grid absolute
+   containing-block behavior differs between WebView2 and Chromium. */
+#painelGizmo,#legenda,#avisoVista,#railHint{
+ grid-column:auto;grid-row:auto;left:var(--tool-safe-left,150px);right:var(--tool-safe-right,100px);
+}
+#painelGizmo,#legenda {top:var(--tool-safe-top,56px);max-height:calc(100% - var(--tool-safe-top,56px) - 90px);}
