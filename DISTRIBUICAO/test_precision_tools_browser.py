@@ -33,18 +33,20 @@ def main():
    else:raise RuntimeError('Servidor Mesa3D não iniciou')
    with sync_playwright() as pw:
     browser=pw.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking'])
-    page=browser.new_page(viewport={'width':1600,'height':1000});errors=[];physical=[]
+    page=browser.new_page(viewport={'width':1600,'height':1000});errors=[];physical=[];startup_profile=[];boot={'active':True}
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.add_init_script("localStorage.setItem('imp3d_tour_visto','1');")
     def guard(route):
      url=route.request.url
      if not url.startswith('http://127.0.0.1:8879/'):route.abort();return
      if route.request.method=='POST':
-      # Measurements and position changes must not dispatch to any native API.
+      # Native startup resolves a profile by a pure POST lookup (PF.ajustes reads packaged defaults).
+      # Only this exact read-only route is allowed during bootstrap; all other POSTs remain blocked.
+      if boot['active'] and url=='http://127.0.0.1:8879/api/ajustes_perfil':startup_profile.append(url);route.continue_();return
       physical.append(url);route.abort();return
      route.continue_()
     page.route('**/*',guard)
-    page.goto('http://127.0.0.1:8879/',wait_until='domcontentloaded');page.wait_for_function('window.MESA3D_READY===true')
+    page.goto('http://127.0.0.1:8879/',wait_until='domcontentloaded');page.wait_for_function('window.MESA3D_READY===true');boot['active']=False
     page.locator('[data-tool="cube"]').click();page.wait_for_function('IMP3D.todosMeshes().length===1')
     page.locator('[data-view="topo"]').click();page.locator('[data-view="frame"]').click();page.wait_for_timeout(200)
     baseline=state(page)
@@ -103,9 +105,23 @@ def main():
     assert page.locator('#ppApply').is_enabled(),page.locator('#ppResult').inner_text();page.locator('#ppApply').click();after_grid=state(page)
     assert near(after_grid[0]['p'][0],25.1,.001);assert after_grid[1:]==before_grid[1:]
     page.locator('[data-acao="desfazer"]').click();assert state(page)==before_grid
+    # Group selected as one rigid unit: grid operation preserves member spacing and untouched objects.
+    pick(page,[0,1]);page.locator('#selectionGroup').click();group_before=state(page)
+    assert group_before[0]['group'] and group_before[0]['group']==group_before[1]['group']
+    open_place(page);page.locator('#ppMode').select_option('grid');page.locator('#ppStep').fill('0.1')
+    assert page.locator('#ppApply').is_enabled(),page.locator('#ppResult').inner_text();page.locator('#ppApply').click();group_after=state(page)
+    assert near(group_before[1]['p'][0]-group_before[0]['p'][0],group_after[1]['p'][0]-group_after[0]['p'][0],.000001)
+    assert group_after[2:]==group_before[2:] and group_after[0]['p']!=group_before[0]['p']
+    page.locator('[data-acao="desfazer"]').click();assert state(page)==group_before
+    # Simulate a selection changed by another native callback while the modal was open.
+    pick(page,[0]);open_place(page);page.locator('#ppMode').select_option('grid');page.locator('#ppStep').fill('0.1')
+    assert page.locator('#ppApply').is_enabled(),page.locator('#ppResult').inner_text();page.evaluate('IMP3D.selecionar(IMP3D.todosMeshes()[2])')
+    page.locator('#ppApply').click();assert any(x in page.locator('#ppResult').inner_text() for x in ('mudou','alterada'));assert state(page)==group_before
+    dismiss(page)
     assert not errors,errors
-    # A native startup may call read/metadata endpoints, but no POST through this geometry test.
+    # Only the packaged-profile read at bootstrap may use POST; geometry actions call no server command.
     assert not physical,physical
+    print('Read-only profile bootstrap requests:',len(startup_profile))
     print('PASS native geometry: distance, angle, circle, hit snap, duplicate, clear, align, undo/redo, distribution, bounds, grid; geometry and non-selected unchanged.')
     browser.close()
   finally:proc.terminate();proc.wait(timeout=10)
