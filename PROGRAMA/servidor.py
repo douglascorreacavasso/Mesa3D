@@ -6,6 +6,7 @@ O motor de fatiar e Foto → 3D são módulos próprios SCAN3D incorporados ao p
 O que se aprende vai para E:\\NERAEL_GEP\\impressora3d.gep.sqlite (contrato GEP V1).
 """
 import base64
+import hashlib
 import json
 import math
 import os
@@ -46,6 +47,8 @@ import virtual_planner
 import parada_local
 import octoprint_integrado
 import usb_direto_r9
+import print_monitor_projection
+import print_profile_identity
 from gerencia import Manager
 from continuidade_local import Continuity
 from conhecimento import Knowledge
@@ -214,6 +217,7 @@ def conectar(d):
             porta = printer_discovery.select_serial_target(d, SW.listar_portas(), connected=CON.info.get("porta"))["porta"]
         info = CON.conectar(porta, d.get('baud',115200), mesa)
         info['mesa_configurada']=list(mesa)
+        info['conexao_confirmada_em']=time.time()
         if info.get('porta') != 'VIRTUAL':
             evidence = next((p for p in SW.listar_portas() if p.get('porta') == info.get('porta')), {})
             if evidence.get('instancia_usb_sha256'):
@@ -249,12 +253,16 @@ def _imprimir(d):
     if not texto.strip():
         raise ValueError("nenhum G-code")
     verificar_envio(texto,d)
-    if USB_R9.selected:
+    direct=bool(USB_R9.selected)
+    if direct:
         if not all(d.get(k) is True for k in ("area_livre","perfil_confirmado","supervisao")):raise ValueError("Confirme área livre, perfil e supervisão antes do USB direto.")
         CON.imprimir_direto(texto,d.get("nome") or "peça",tuple(d.get("mesa") or (220,220,250)),compatibilidade_usb_sha256=d.get("compatibilidade_usb_sha256"))
     else:CON.imprimir(texto, d.get("nome") or "peça")
     aprender("imprimir", "começou %s em %s" % (d.get("nome") or "peça", CON.info.get("porta")))
-    return CON.situacao()
+    result=CON.situacao()
+    result["sha256_arquivo_recebido"]=hashlib.sha256(texto.encode("utf-8")).hexdigest()
+    result["fonte_envio_sha256"]=result.get("sha256_usb") if direct else result["sha256_arquivo_recebido"]
+    return result
 
 
 def verificar_envio(texto,d):
@@ -270,6 +278,10 @@ def verificar_envio(texto,d):
         raise ValueError('Envio físico USB exige perfil Marlin cartesiano confirmado; outros firmwares precisam de adaptador homologado.')
     mesa=printer_setup.checked_dimensions(info.get('mesa_configurada'))
     if tuple(printer_setup.checked_dimensions(d.get('mesa'))) != mesa: raise ValueError('Mesa do projeto difere da conexão. Reconecte com dimensões reais.')
+    if 'identidade_esperada' in d:
+        print_profile_identity.assert_ready(s,getattr(CON,'_stream_uncertain',False))
+        print_profile_identity.assert_expected(info,d['identidade_esperada'],SW.listar_portas())
+        if d.get('sha256_arquivo_confirmado')!=hashlib.sha256(texto.encode('utf-8')).hexdigest():raise ValueError('Arquivo alterado após confirmação; revise novamente.')
     audit=gcode_preflight.audit(texto,mesa)
     if not audit['aprovado_estatico']:
         raise ValueError('Envio bloqueado: '+str(audit['total_alertas'])+' alertas. '+ '; '.join(x['erro'] for x in audit['alertas'][:4]))
@@ -859,6 +871,7 @@ POST['/api/recuperacao/verificar']=lambda d:CON.journal.verify(d.get('id'))
 GET['/api/recuperacao/armazenamento']=lambda d:CON.journal.storage()
 POST['/api/recuperacao/laboratorio']=laboratorio_recuperacao
 POST['/api/recuperacao/original']=lambda d:CON.journal.original(d.get('id'))
+GET["/api/impressao/visualizacao"]=lambda d:print_monitor_projection.current_projection(CON)
 GET["/api/teste/sintomas"] = lambda d: [{"id":k,"nome":v[0]} for k,v in teste_guiado.SYMPTOMS.items()]
 
 class H(BaseHTTPRequestHandler):

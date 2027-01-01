@@ -306,10 +306,14 @@ main {position:relative;inset:auto;flex:1 1 0%;min-width:0;min-height:0;width:10
 #barraVista {grid-column:3;justify-self:end;grid-template-columns:34px;}
 /* Use more columns on short work areas instead of hiding the tail of a toolbar.
    These thresholds depend on view height, not the monitor/window's outer size. */
-/* With 22 gizmos (CAIN included), the single-column rail needs at least
-   900px of view height including upper toolbar, gaps and margins. */
-@container (min-height:900px) {
+/* The expanded precision rail needs 1100px of view height for one column,
+   including upper toolbar, gaps and margins. */
+@container (min-height:1100px) {
   #barraGizmos {grid-template-columns:34px;}
+}
+/* Precision added three native buttons: keep the complete rail visible. */
+@container (max-height:750px) {
+  #barraGizmos {grid-template-columns:repeat(3,34px);}
 }
 @container (max-height:650px) {
   #barraVista {grid-template-columns:repeat(2,34px);}
@@ -387,3 +391,27 @@ body[data-native-modes="1"] #modos{display:none!important}
 #painelGizmo #pzResult,#modal #ppResult{padding:7px;border:1px solid #64c1a4;border-radius:5px;white-space:normal;overflow-wrap:anywhere;}
 #painelGizmo #pzResult[data-error=true],#modal #ppResult[data-error=true]{border-color:#ff7474;color:#ffaaaa;}
 #modal #ppMoves{max-height:180px;overflow:auto;}
+
+/* Monitor USB: focused on state + estimated source trajectory, without hiding safety tools. */
+#modal:has(.ipMonitor) .modal-caixa{width:min(960px,calc(100vw - 24px));max-height:calc(100dvh - 28px);}
+.ipMonitor{display:grid;gap:13px}.ipHero{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}
+.ipKicker{font-size:10px;letter-spacing:.13em;color:#8dc8cb;font-weight:650}
+.ipHero h2{font-size:clamp(24px,4vw,36px);margin:4px 0 2px;color:#d8eee9;line-height:1.15}
+.ipHero h2[data-phase=printing]{color:#8be6bc}.ipHero h2[data-phase=paused],.ipHero h2[data-phase=pause_pending],.ipHero h2[data-phase=stopping]{color:#ffd58a}
+.ipHero h2[data-phase=error],.ipHero h2[data-phase=disconnected],.ipHero h2[data-phase=unknown]{color:#ffb2b2}
+.ipHero p{max-width:500px;color:var(--texto2);font-size:13px}.ipFraction{text-align:right;min-width:140px}.ipFraction strong{font-size:clamp(29px,5vw,43px);line-height:1.15;font-variant-numeric:tabular-nums;display:block;color:#90e4bd}.ipFraction small{font-size:11px;color:var(--texto2)}
+#ipMainProgress{width:100%;height:12px;accent-color:#67d7ae;border-radius:10px;}
+.ipMetrics{display:grid;grid-template-columns:1.55fr 1fr 1fr;gap:8px}.ipMetrics>div{background:var(--painel2);border:1px solid var(--borda);padding:9px 11px;border-radius:8px;min-width:0}.ipMetrics small{display:block;color:var(--texto2);font-size:11px;margin-bottom:4px}.ipMetrics b{font-size:14px;overflow-wrap:anywhere;}
+.ipView{position:relative;min-height:230px;height:clamp(230px,38vh,360px);border:1px solid #3c5768;border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at center,#162a38,#0b1825);display:grid;place-items:center}
+#ipMonitorCanvas{width:100%;height:100%;display:block;}#ipMonitorCanvas[hidden],#ipViewPlaceholder[hidden]{display:none!important}
+#ipViewPlaceholder{max-width:70%;text-align:center;color:#b1c7d0;font-size:14px;padding:25px}
+.ipViewTag{position:absolute;top:10px;left:10px;padding:5px 9px;background:#122a3bea;border:1px solid #4a7285;border-radius:5px;color:#b9e5ed;font-size:10px;letter-spacing:.08em;pointer-events:none}
+.ipControls{display:flex;gap:7px;flex-wrap:wrap;align-items:center}.ipControls button{padding:10px 13px;border-radius:7px;border:1px solid var(--borda);background:var(--painel2);font-weight:600}.ipControls button.principal{background:var(--laranja2);border-color:var(--laranja);color:white}.ipControls button.perigo{border-color:#a35b5b;color:#ffd0ce}.ipControls #ipCancelar:not(:disabled){background:#7f343a;color:white;border-color:#dd7b80}.ipControls button:disabled{opacity:.38;cursor:not-allowed}
+.ipWarnings{padding:10px;border:1px solid #b05d5d;border-radius:8px;background:#522a32;color:#ffe0e0;overflow-wrap:anywhere;font-size:13px}.ipWarnings[hidden]{display:none}
+.ipTools{margin-top:12px;padding:9px 12px;border:1px solid var(--borda);border-radius:8px;background:var(--painel2)}.ipTools summary{cursor:pointer;font-weight:650;color:#9cceca;padding:4px 0}.ipTools[open] summary{border-bottom:1px solid var(--borda);margin-bottom:10px;padding-bottom:8px}
+@media(max-width:640px){.ipHero{gap:8px}.ipFraction{min-width:110px}.ipMetrics{grid-template-columns:1fr 1fr}.ipMetrics>div:first-child{grid-column:1/-1}.ipView{min-height:200px;height:29vh}.ipControls button{padding:9px 10px}}
+
+.ipReady{padding:7px 10px;border-radius:7px;border:1px solid #996d46;color:#ffdcaa;font-size:12px;overflow-wrap:anywhere}.ipReady[data-ok=true]{border-color:#528f7f;color:#a5e6c9}.ipReady[hidden],.ipMaterial[hidden],#ipReviewProfile[hidden]{display:none!important}#ipReviewProfile{justify-self:start;border:1px solid var(--borda);padding:6px 10px;border-radius:6px;background:var(--painel2);color:var(--texto)}
+.ipMaterial{display:grid;gap:5px;padding:9px 12px;border:1px solid var(--borda);border-radius:8px;background:var(--painel2);font-size:12px}.ipMaterial label{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.ipMaterial p{color:#ffcf98}.ipMaterial p[data-ok=true]{color:#a7ebc7}.ipMaterial select{min-width:125px;}
+.sliceSendState{margin:7px 0;padding:8px;border:1px solid var(--borda);border-radius:6px;font-size:12px;overflow-wrap:anywhere}.sliceSendState[data-next=true]{border-color:#61d9aa;color:#b5f6d6;background:#183b38}.sliceSendState[hidden]{display:none}
+#btEnviar.sliceNext{outline:2px solid #6ee1b9;outline-offset:2px;box-shadow:0 0 10px #4cc89b43}
