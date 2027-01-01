@@ -10,7 +10,7 @@ import * as GC from './gcode.js';
 import {recoveryContours,contourLandmarks,assessRecoveryAlignment,recoveryHeight,reconstructRecovery,previewRecoveryEnvelope,recoveryVirtualPose,recoveryDigest,recoveryIdentity,compareRecoveryContinuation} from './printer-setup.mjs';
 import * as CF from './config.js';
 import * as RI from './regioes-ui.js';
-import {fitFactor,nextIndex,zoomDistance,referenceFactor,scaleAssembly,parseDecimal,measurementFactor} from './manip-core.mjs';
+import {fitFactor,nextIndex,zoomDistance,referenceFactor,scaleAssembly,parseDecimal,measurementFactor,uniformReferencePlan} from './manip-core.mjs';
 import {openRepair} from './mesh-repair-ui.mjs';
 import {generateConnectors,connectExistingParts,connectorSectionOutline,matchConnectorFaces} from './connectors-core.mjs';
 import {assemblyMotionPose} from './connector-motion.mjs';
@@ -461,16 +461,43 @@ function posicionarNovo(m){
  }
  m.position.x=MESA[0]+size.x+gap;m.updateMatrixWorld(true);aviso('Não encontrei espaço livre. A nova peça ficou fora da mesa; reposicione antes de fatiar.',true);return false;
 }
-function escalaReferencia(){
- const ref=selecionado(),picked=selecionados();if(!ref)return aviso('Selecione a peça de referência primeiro.',true);
- const group=picked.length>1, bounds=()=>{const b=new THREE.Box3();for(const m of (group?picked:[ref]))b.union(caixaMundo(m));return b;},box=bounds();
- const size=box.getSize(new THREE.Vector3());
- const c=janela('Redimensionar pela medida real',`<p>Medida atual: X ${fmt(size.x)} × Y ${fmt(size.y)} × Z ${fmt(size.z)} mm (${fmt(size.x/10)} × ${fmt(size.y/10)} × ${fmt(size.z/10)} cm).</p><label>Eixo <select id="refAxis"><option value="x">X (largura)</option><option value="y">Y (profundidade)</option><option value="z" selected>Z (altura)</option></select></label><label>Medida real <input id="refCm" inputmode="decimal" placeholder="Ex.: 8,5"></label><label>Unidade <select id="refUnit"><option value="mm">mm</option><option value="cm">cm</option></select></label><label>Aplicar a <select id="refScope"><option value="one">${group?"Conjunto selecionado (proporcional)":"Somente peça selecionada"}</option><option value="all">Todas as peças (preserva montagem)</option></select></label><p id="refPreview" class="nota"></p><button id="refApply" class="principal">Redimensionar proporcionalmente</button><p class="nota">A medida informada preserva a proporção nos três eixos. Confira a outra medida antes de fatiar. Ctrl+Z desfaz.</p>`);
- const calc=()=>{const n=parseDecimal(c.querySelector('#refCm').value);return measurementFactor(size[c.querySelector('#refAxis').value],n===null?null:n*(c.querySelector('#refUnit').value==='cm'?10:1));};
- const preview=()=>{try{const f=calc();c.querySelector('#refPreview').textContent=`Resultado: X ${fmt(size.x*f,3)} × Y ${fmt(size.y*f,3)} × Z ${fmt(size.z*f,3)} mm (${fmt(size.x*f/10,3)} × ${fmt(size.y*f/10,3)} × ${fmt(size.z*f/10,3)} cm).`;}catch(e){c.querySelector('#refPreview').textContent=e.message;}};
- for(const id of ['refAxis','refUnit','refScope'])c.querySelector('#'+id).onchange=preview;c.querySelector('#refCm').oninput=preview;
- c.querySelector('#refApply').onclick=()=>{try{if(!todosMeshes().includes(ref))throw Error('Referência removida.');const f=calc(),all=c.querySelector('#refScope').value==='all',ms=all?todosMeshes():(group?picked:[ref]),a=box.getCenter(new THREE.Vector3());a.z=0;const tx=scaleAssembly(ms.map(m=>({p:m.position.toArray(),s:m.scale.toArray()})),a.toArray(),f);guardar();ms.forEach((m,i)=>{m.position.fromArray(tx[i].p);m.scale.fromArray(tx[i].s);m.updateMatrixWorld(true);});if(!all&&!group)assentar(ref);mudouCena();fecharJanela();aviso(ms.some(fora)?'Escala aplicada. Existem peças fora da mesa; revise as posições.':'Escala proporcional aplicada.');}catch(e){aviso(e.message,true);}};
+function referenceMeshStamp(m){
+ m.updateMatrixWorld(true);
+ const attr=m.geometry?.getAttribute?.('position');
+ return JSON.stringify({matrix:m.matrixWorld.toArray(),geometry:m.geometry?.uuid,positionVersion:attr?.version,count:attr?.count});
 }
+function escalaReferencia(opts={}){
+ const ref=selecionado(),picked=selecionados();if(!ref)return aviso('Selecione a peça de referência primeiro.',true);
+ const group=picked.length>1,selected=group?picked:[ref],allAtOpen=todosMeshes().slice(),stamps=new Map(allAtOpen.map(m=>[m,referenceMeshStamp(m)]));
+ const bounds=()=>{const b=new THREE.Box3();for(const m of selected)b.union(caixaMundo(m));return b;},box=bounds(),size=box.getSize(new THREE.Vector3()).toArray();
+ const landmarkReady=!group&&medida.pts.length===2&&medida.obj===ref&&medida.secondObj===ref&&medida.stamp===stamps.get(ref)&&medida.secondStamp===medida.stamp;
+ const delta=landmarkReady?medida.pts[1].clone().sub(medida.pts[0]).toArray():null;
+ const c=janela('Redimensionar pela medida real',`<p>Dimensões atuais na orientação da mesa: X ${fmt(size[0],3)} × Y ${fmt(size[1],3)} × Z ${fmt(size[2],3)} mm.</p>
+  <label>Qual medida física você conhece? <select id="refAxis"><option value="">Escolher referência</option><option value="x">X (largura total)</option><option value="y">Y (comprimento total)</option><option value="z">Z (altura/espessura total)</option>${landmarkReady?'<option value="landmark">Distância entre os 2 pontos medidos</option>':''}</select></label>
+  <p class="nota">Para distância entre pontos, use a régua em dois pontos da mesma peça antes de abrir esta ferramenta. X/Y/Z são eixos atuais da mesa, não eixos automáticos da peça.</p>
+  <label>Medida real <input id="refCm" inputmode="decimal"></label><label>Unidade <select id="refUnit"><option value="mm">mm</option><option value="cm">cm</option></select></label>
+  <label>Aplicar a <select id="refScope"><option value="one">${group?'Conjunto selecionado (proporcional)':'Somente peça selecionada'}</option><option value="all">Todas as peças (preserva montagem)</option></select></label>
+  <fieldset><legend>Segunda referência ortogonal (opcional)</legend><label>Eixo <select id="refSecondAxis"><option value="">Sem segunda medida</option><option value="x">X</option><option value="y">Y</option><option value="z">Z</option></select></label><label>Medida <input id="refSecond" inputmode="decimal"></label><label>Unidade <select id="refSecondUnit"><option value="mm">mm</option><option value="cm">cm</option></select></label></fieldset>
+  <label class="chk"><input type="checkbox" id="refFaithful"> Confirmei que a seleção, geometria e orientação correspondem à mesma peça física.</label>
+  <p id="refPreview" class="nota" role="status" aria-live="polite"></p><button id="refApply" class="principal" disabled>Redimensionar proporcionalmente</button>
+  <p class="nota">Escala uniforme apenas; nunca compensar automaticamente uma discrepância. Z offset e calibração física são separados. Ctrl+Z desfaz.</p>`);
+ const get=id=>c.querySelector('#'+id);
+ if(opts.landmark&&landmarkReady){get('refAxis').value='landmark';get('refCm').value=opts.value??'';get('refUnit').value=opts.unit==='cm'?'cm':'mm';}
+ const targets=()=>get('refScope').value==='all'?allAtOpen:selected;
+ function assertFresh(){
+  const now=todosMeshes(),currentlySelected=selecionados();
+  if(selecionado()!==ref||currentlySelected.length!==selected.length||selected.some(m=>!currentlySelected.includes(m)))throw Error('Selecao alterada. Feche e reabra a ferramenta.');
+  if(now.length!==allAtOpen.length||allAtOpen.some(m=>!now.includes(m)||referenceMeshStamp(m)!==stamps.get(m)))throw Error('A cena mudou. Feche e reabra para uma referência atualizada.');
+  if(get('refAxis').value==='landmark'&&(!landmarkReady||medida.obj!==ref||medida.secondObj!==ref||medida.stamp!==stamps.get(ref)||medida.secondStamp!==medida.stamp||medida.pts.length!==2||medida.pts[1].clone().sub(medida.pts[0]).toArray().some((n,i)=>Math.abs(n-delta[i])>1e-8)))throw Error('Os pontos medidos mudaram. Use a régua novamente.');
+ }
+ const calc=()=>{assertFresh();return uniformReferencePlan({size,axis:get('refAxis').value,value:get('refCm').value,unit:get('refUnit').value,landmarkDelta:delta,secondAxis:get('refSecondAxis').value,secondValue:get('refSecond').value,secondUnit:get('refSecondUnit').value,faithful:get('refFaithful').checked,scales:targets().map(m=>m.scale.toArray())});};
+ const preview=()=>{try{const p=calc(),r=p.resultMm;get('refPreview').textContent=`Previsão X ${fmt(r[0],3)} × Y ${fmt(r[1],3)} × Z ${fmt(r[2],3)} mm; fator uniforme ${fmt(p.factor,5)}. ${p.secondary?`Segunda medida: previsão ${fmt(p.secondary.predictedMm,3)} mm, informada ${fmt(p.secondary.actualMm,3)} mm; erro ${fmt(p.secondary.deviationMm,3)} mm, tolerância ${fmt(p.secondary.toleranceMm,3)} mm. `:''}${p.errors.concat(p.warnings).join(' ')}`;get('refApply').disabled=!p.canApply;}catch(e){get('refPreview').textContent=e.message;get('refApply').disabled=true;}};
+ for(const id of ['refAxis','refUnit','refScope','refSecondAxis','refSecondUnit','refFaithful'])get(id).onchange=preview;
+ for(const id of ['refCm','refSecond'])get(id).oninput=preview;
+ get('refApply').onclick=()=>{try{const p=calc();if(!p.canApply)throw Error(p.errors.join(' '));const ms=targets(),all=get('refScope').value==='all',a=box.getCenter(new THREE.Vector3());a.z=0;const tx=scaleAssembly(ms.map(m=>({p:m.position.toArray(),s:m.scale.toArray()})),a.toArray(),p.factor);guardar();ms.forEach((m,i)=>{m.position.fromArray(tx[i].p);m.scale.fromArray(tx[i].s);m.updateMatrixWorld(true);});if(!all&&!group)assentar(ref);medida.pts=[];medida.obj=null;medida.secondObj=null;medida.stamp=null;medida.secondStamp=null;grupoMedida.clear();mudouCena();fecharJanela();aviso(ms.some(fora)?'Escala aplicada. Existem peças fora da mesa; revise as posições.':'Escala proporcional aplicada; confira as medidas previstas.');}catch(e){aviso(e.message,true);preview();}};
+ preview();
+}
+
 function excluirPartes(){
  const ms=todosMeshes();if(!ms.length)return aviso('Nenhuma peça na mesa.');
  const c=janela('Selecionar e isolar peças','<p>Se o STL contém componentes desconectados, divida primeiro em objetos. Marque peças para remover da bancada ou mantenha somente uma. Arquivos originais não são alterados.</p><div id="partsList"></div><button id="partsDelete" class="perigo">Excluir marcadas</button>');
@@ -1077,14 +1104,14 @@ function cortar(conector=null) {
 }
 
 // medir e régua
-const medida = { pts: [], obj: null, secondObj:null, dist: 0 };
+const medida = { pts: [], obj: null, secondObj:null, dist: 0, stamp:null, secondStamp:null };
 function cliqueMedir(hit) {
   let p = hit ? hit.point.clone() : noPlano(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0));
   if (!p) return;
-  if (medida.pts.length >= 2) { medida.pts = []; medida.obj=null;medida.secondObj=null;medida.dist=0;grupoMedida.clear(); }
+  if (medida.pts.length >= 2) { medida.pts = []; medida.obj=null;medida.secondObj=null;medida.dist=0;medida.stamp=null;medida.secondStamp=null;grupoMedida.clear(); }
   medida.pts.push(p);
-  if (medida.pts.length === 1){medida.obj=hit?hit.object:null;medida.secondObj=null;medida.dist=0;}
-  else medida.secondObj=hit?hit.object:null;
+  if (medida.pts.length === 1){medida.obj=hit?hit.object:null;medida.stamp=medida.obj?referenceMeshStamp(medida.obj):null;medida.secondObj=null;medida.secondStamp=null;medida.dist=0;}
+  else {medida.secondObj=hit?hit.object:null;medida.secondStamp=medida.secondObj?referenceMeshStamp(medida.secondObj):null;}
   const bola = new THREE.Mesh(new THREE.SphereGeometry(0.9, 16, 12), new THREE.MeshBasicMaterial({ color: 0xe8d9a8, depthTest: false }));
   bola.position.copy(p); bola.renderOrder = 12; grupoMedida.add(bola);
   if (medida.pts.length === 2) {
@@ -1105,16 +1132,11 @@ function cliqueMedir(hit) {
   pedir();
 }
 function aplicarMedidaReal() {
-  const parsed=parseDecimal($('#gzReal').value),real=parsed===null?null:parsed*($('#gzUnit')?.value==='cm'?10:1),m=medida.obj;
-  if(medida.pts.length<2||!m||medida.secondObj!==m||!todosMeshes().includes(m))return aviso('Meça dois pontos distintos na mesma peça da bancada.',true);
-  let f;try{f=measurementFactor(medida.dist,real);}catch(e){return aviso(e.message,true);}
-  if(!m.scale.toArray().every(x=>Number.isFinite(x*f)&&Math.abs(x*f)>1e-8))return aviso('Escala inválida; peça preservada.',true);
-  guardar();
-  const c = new THREE.Vector3(); caixaMundo(m).getCenter(c);
-  m.scale.multiplyScalar(f); m.position.x = c.x; m.position.y = c.y; assentar(m);
-  medida.pts = [];medida.obj=null;medida.secondObj=null;grupoMedida.clear(); selecionar(m); mudouCena();
-  $('#gzMedida').innerHTML = `<p>Pronto: a peça ficou ${fmt(f * 100, 2)}% do tamanho de antes. Meça de novo para conferir.</p>`;
-  api('/api/aprender', { tipo: 'regua', texto: `régua: ${fmt(medida.dist)} mm virou ${fmt(real)} mm (fator ${fmt(f, 4)})` }).catch(() => {});
+ const m=medida.obj;
+ if(medida.pts.length!==2||!m||medida.secondObj!==m||!todosMeshes().includes(m)||medida.stamp!==referenceMeshStamp(m)||medida.secondStamp!==medida.stamp)return aviso('Meça dois pontos distintos e atuais na mesma peça da bancada.',true);
+ const value=$('#gzReal').value,unit=$('#gzUnit')?.value==='cm'?'cm':'mm';
+ if(selecionados().length!==1||selecionado()!==m)selecionar(m);
+ escalaReferencia({landmark:true,value,unit});
 }
 
 // ================================================================= teclado (atalhos do PrusaSlicer)
@@ -1744,6 +1766,16 @@ async function retomar() {
 }
 
 // ---------------------------------------------------------------- nivelar a mesa (BLU-3 tem nivelamento manual)
+async function confirmarCompatibilidadeUSB(texto, mesa) {
+  const p=await api('/api/gcode/preflight',{gcode:texto,mesa});
+  if(!p.aprovado_estatico)throw Error((p.alertas||[]).map(x=>x.erro).join(' | ')||'Pré-checagem reprovada.');
+  const c=p.compatibilidade_usb;
+  if(!c?.total_suprimidos)return null;
+  const summary='M115 PROGRESS:0. '+c.total_suprimidos+' comandos M73 opcionais serão suprimidos; todos os outros bytes, depósitos e alvos térmicos foram preservados.\nSHA original: '+c.sha256_origem+'\nSHA normalizado: '+c.sha256_normalizado;
+  if(!confirm(summary+'\nConfirma esta normalização da telemetria?'))throw Error('Envio não confirmado.');
+  return c.confirmacao_sha256;
+}
+
 function nivelar() {
   return openBedCalibration({janela,api,mesa:MESA.slice(),preview:!!window.MESA_PREVIEW,openConnection:painelImpressora,
     legacyExport:async()=>{
@@ -1790,7 +1822,7 @@ async function abrirTestesUniversais(){
   }
   if(local){const list=await api('/api/teste/sintomas');for(const x of list){const o=document.createElement('option');o.value=x.id;o.textContent=x.nome;sym.append(o);}}
   else for(const id of ['testStart','testPause','testResume','testAnalyze','testUSB','testSlice','testMazeGcode','testPrusa','testAudit'])c.querySelector('#'+id).disabled=true;
-  c.querySelector('#testStart').onclick=safe(async()=>{if(current()?.acao==='configurar-moldura')throw Error('Configure a moldura pelo cartão e exporte o arquivo revisado.');if(!S.fatiado||!confirm('Confirma que o G-code corresponde ao modelo selecionado, foi revisado para esta impressora/material, e a mesa está limpa e livre?'))return;await api('/api/teste/iniciar',{modelo:sel.value,gcode:S.fatiado.texto,perfil:{altura_camada:Number(S.aj.altura_camada)},mesa:MESA,perfil_cartesiano_confirmado:confirm('Confirma Marlin cartesiano, dimensões reais '+MESA.join(' × ')+' mm e origem correspondente ao perfil?'),confirmado:true});await refresh();});
+  c.querySelector('#testStart').onclick=safe(async()=>{if(current()?.acao==='configurar-moldura')throw Error('Configure a moldura pelo cartão e exporte o arquivo revisado.');if(!S.fatiado||!confirm('Confirma que o G-code corresponde ao modelo selecionado, foi revisado para esta impressora/material, e a mesa está limpa e livre?'))return;const texto=S.fatiado.texto,mesa=MESA.slice();const compatibilidade_usb_sha256=await confirmarCompatibilidadeUSB(texto,mesa);if(S.fatiado?.texto!==texto||MESA.join(',')!==mesa.join(','))throw Error('Arquivo ou mesa alterados após pré-checagem.');await api('/api/teste/iniciar',{modelo:sel.value,gcode:texto,compatibilidade_usb_sha256,perfil:{altura_camada:Number(S.aj.altura_camada)},mesa,perfil_cartesiano_confirmado:confirm('Confirma Marlin cartesiano, dimensões reais '+MESA.join(' × ')+' mm e origem correspondente ao perfil?'),confirmado:true});await refresh();});
   c.querySelector('#testPause').onclick=safe(async()=>{await api('/api/pausar',{sim:true});await refresh();});
   c.querySelector('#testResume').onclick=safe(async()=>{if(!confirm('Confirma que a impressora e a peça estão em condições seguras para continuar?'))return;await api('/api/pausar',{sim:false});await refresh();});
   c.querySelector('#testAnalyze').onclick=safe(async()=>{report=await api('/api/teste/diagnosticar',{sintoma:sym.value,observacao:c.querySelector('#testNote').value});const m=report.trecho_enviado||{};const metrics=m.distancia_deposicao_xy_mm==null?'':'\n\nTrecho enviado (nominal, não medido):\nPercurso XY com E positivo: '+fmt(m.distancia_deposicao_xy_mm)+' mm\nPercurso sem deposição XY: '+fmt(m.distancia_sem_deposicao_mm)+' mm\nRetração comandada: '+fmt(m.retracao_comandada_mm)+' mm\nE positivo em XY descontada retração: '+fmt(m.extrusao_xy_descontada_retracao_mm)+' mm';out.textContent=report.sintoma+'\n'+report.achados.map(a=>a.origem+': '+a.descricao).join('\n\n')+metrics+'\n\n'+report.aviso;c.querySelector('#testReport').disabled=false;});
@@ -1897,7 +1929,7 @@ async function painelImpressora(preferredPort = '') {
     const s = await api('/api/situacao').catch(() => ({}));
     if (!s.conectado) return aviso('Conecte a impressora primeiro.', true);
     if (!(await confirmar('Imprimir', `<p>Mandar <b>${nomeArquivo()}</b> (${GC.hms(S.dados.total)}) para a impressora em ${s.info.porta}? A mesa precisa estar limpa, íntegra e nivelada. Confirme material/perfil e supervisione a primeira camada.</p>`, 'Imprimir'))) return painelImpressora();
-    try { const verified=s.info?.porta==='VIRTUAL'||profile.checked;if(!verified)throw Error('Confirme o perfil cartesiano e as dimensões reais.');await api('/api/imprimir', {gcode:S.fatiado.texto,nome:nomeArquivo(),mesa:MESA,perfil_cartesiano_confirmado:verified,area_livre:true,perfil_confirmado:verified,supervisao:true}); aviso('Imprimindo.'); } catch (e) { aviso(e.message, true); }
+    try { const verified=s.info?.porta==='VIRTUAL'||profile.checked;if(!verified)throw Error('Confirme o perfil cartesiano e as dimensões reais.');const texto=S.fatiado.texto,mesa=MESA.slice();const compatibilidade_usb_sha256=await confirmarCompatibilidadeUSB(texto,mesa);if(S.fatiado?.texto!==texto||MESA.join(',')!==mesa.join(','))throw Error('Arquivo ou mesa alterados após pré-checagem.');await api('/api/imprimir', {gcode:texto,compatibilidade_usb_sha256,nome:nomeArquivo(),mesa,perfil_cartesiano_confirmado:verified,area_livre:true,perfil_confirmado:verified,supervisao:true}); aviso('Imprimindo.'); } catch (e) { aviso(e.message, true); }
     painelImpressora();
   };
   await portas(false).catch(() => {});

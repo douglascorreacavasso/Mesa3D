@@ -9,7 +9,7 @@ _RX_ACK=re.compile(r'^ok(?:\s|$)',re.I)
 _RX_N=re.compile(r'\bN\s*(\d+)\b',re.I)
 _RX_TEMP=re.compile(r'(?:^|\s)T(?:0)?:\s*([-+\d.]+)\s*/\s*([-+\d.]+).*?\bB:\s*([-+\d.]+)\s*/\s*([-+\d.]+)',re.I)
 _RX_PROTOCOL=re.compile(r'^(?:Error:\s*(?:Line Number|checksum|No Checksum|No Line Number)|echo:\s*Error:.*(?:Line Number|checksum))',re.I)
-_RX_FAULT=re.compile(r'^(?:Error\b|!!|echo:\s*(?:unknown command|error)|start\s*$|echo:Marlin)',re.I)
+_RX_FAULT=re.compile(r'^(?:Error\b|!!|unknown command\b|echo:\s*(?:unknown command|error)|start\s*$|echo:Marlin)',re.I)
 
 def packet(n,cmd):
     raw=f'N{n} {cmd}'
@@ -31,18 +31,67 @@ class Entry:
     source:int
     layer:int|None
 
-def plan(text,mesa):
-    report=GP.audit(text,mesa)
-    if not report['aprovado_estatico']:raise ValueError('Preflight USB: '+ '; '.join(x['erro'] for x in report['alertas'][:4]))
+def normalizar_telemetria(text, mesa, info=None):
+    """Only known, explicitly unsupported progress telemetry. No replay/fault bypass."""
+    original=GP.audit(text,mesa)
+    if not original['aprovado_estatico']:
+        raise ValueError('Preflight USB: '+ '; '.join(x['erro'] for x in original['alertas'][:4]))
+    info=info or {}; caps=info.get('firmware_capacidades',{})
+    trusted=(info.get('firmware')=='Marlin' and info.get('m115_ack') is True
+             and info.get('firmware_capacidades_origem')=='declaracoes_m115'
+             and not info.get('firmware_conflito')
+             and 'PROGRESS' not in info.get('firmware_capacidades_conflitantes',[]))
+    cap=caps.get('PROGRESS') if trusted and isinstance(caps,dict) else None
+    cap=cap if type(cap) is int and cap in (0,1) else None
+    raw_lines=text.splitlines(keepends=True); kept=[]; removed=[]; others=[]
+    for n,raw in enumerate(raw_lines,1):
+        raw_command=raw.split(';',1)[0].strip()
+        command=raw_command.upper()
+        m=re.fullmatch(r'M73\b(.*)',command)
+        if not m:
+            kept.append(raw);others.append(raw);continue
+        a=GP.parse_parameters('M73',m.group(1))
+        if not a or any(v!=int(v) for v in a.values()) or not 0<=a.get('P',0)<=100:
+            raise ValueError(f'Linha {n}: M73 requer P/R inteiros, P entre 0 e 100; não suprimir sintaxe ambígua.')
+        if not raw_command.isascii() or len(raw_command)>180 or '*' in raw_command:
+            raise ValueError(f'Linha {n}: M73 inválido; não suprimir.')
+        if cap is None:
+            raise ValueError(f'Linha {n}: M73 presente sem declaração M115 PROGRESS válida; revise o arquivo. Nenhum envio.')
+        if cap==1:
+            kept.append(raw);others.append(raw);continue
+        removed.append({'linha_fonte':n,'comando':command,'motivo':'M115 Cap:PROGRESS:0; somente telemetria opcional'})
+        # Keep line slots and all other bytes, including CRLF.
+        kept.append(raw[len(raw.rstrip('\r\n')):])
+    normalized=''.join(kept);report=GP.audit(normalized,mesa)
+    if not report['aprovado_estatico'] or any(report[k]!=v for k,v in original.items() if k!='sha256'):
+        raise ValueError('Normalização mudou o preflight físico; envio bloqueado.')
+    payload=dict(sha256_origem=original['sha256'],sha256_normalizado=report['sha256'],
+        escopo_sha256='texto G-code UTF-8 recebido, sem alteração de linhas não M73',
+        capability_progress=cap,origem_capacidade='M115 confirmado' if cap is not None else 'não declarado/conflitante',
+        suprimidos=removed,total_suprimidos=len(removed),
+        sha256_linhas_preservadas=hashlib.sha256(''.join(others).encode('utf8')).hexdigest(),
+        linhas_preservadas_byte_exatas=True,preflight_fisico_identico=True,
+        depositos=report['depositos'],primeiro_z_mm=report['primeiro_z_mm'],
+        pico_bico=report['pico_bico'],pico_mesa=report['pico_mesa'])
+    if removed:
+        # Bind acknowledgement to the actual input, rewritten bytes, and reported connection identity.
+        identity=str(info.get('porta',''))+'|'+str(info.get('baud',''))+'|'+str(info.get('firmware_declarado',''))
+        payload['confirmacao_sha256']=hashlib.sha256(('mesa3d-compat/1|'+original['sha256']+'|'+report['sha256']+'|'+identity+'|PROGRESS:0').encode()).hexdigest()
+    else:payload['confirmacao_sha256']=None
+    report['compatibilidade_usb']=payload
+    return normalized,report
+
+def plan(text,mesa,info=None,return_text=False):
+    normalized,report=normalizar_telemetria(text,mesa,info)
     entries=[];layer=None
-    for n,raw in enumerate(text.splitlines(),1):
+    for n,raw in enumerate(normalized.splitlines(),1):
         m=re.match(r'^\s*;\s*LAYER\s*:\s*(\d+)\s*$',raw,re.I)
         if m:layer=int(m.group(1))+1
         cmd=raw.split(';',1)[0].strip()
         if not cmd:continue
         if not cmd.isascii() or len(cmd)>180 or '*' in cmd:raise ValueError(f'Linha {n}: comando sem numeração deve ser ASCII e <=180 caracteres.')
         entries.append(Entry(cmd,n,layer))
-    return entries,report
+    return (entries,report,normalized) if return_text else (entries,report)
 
 class StreamError(RuntimeError):pass
 class NativeStream:

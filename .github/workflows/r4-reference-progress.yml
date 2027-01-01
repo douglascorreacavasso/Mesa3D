@@ -1,0 +1,34 @@
+name: R4 referencia e compatibilidade
+on:
+  pull_request:
+    paths: ['PROGRAMA/**', '.github/workflows/r4-reference-progress.yml']
+  push:
+    branches: ['work/r4-reference-progress-r10']
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: PROGRAMA
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -B test_r4_reference_progress.py
+        working-directory: PROGRAMA
+      - run: node web/test-reference-progress.mjs
+        working-directory: PROGRAMA
+      - run: node web/test-reference-ui.mjs
+        working-directory: PROGRAMA
+      - run: python -c "import ast,pathlib; [ast.parse(pathlib.Path(p).read_text(encoding='utf8')) for p in ['usb_direto_r9.py','impressoras.py','servidor.py']]"
+        working-directory: PROGRAMA
+      - run: node --input-type=module --check < PROGRAMA/web/app.js
+        shell: bash
