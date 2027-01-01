@@ -452,3 +452,6 @@ body[data-native-modes="1"] #modos{display:none!important}
  grid-column:auto;grid-row:auto;left:var(--tool-safe-left,150px);right:var(--tool-safe-right,100px);
 }
 #painelGizmo,#legenda {top:var(--tool-safe-top,56px);max-height:calc(100% - var(--tool-safe-top,56px) - 90px);}
+
+.ipOwner[hidden]{display:none!important}
+#vista:has(#railHint:not([hidden])) #dica3d{visibility:hidden}

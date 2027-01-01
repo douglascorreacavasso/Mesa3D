@@ -5,12 +5,12 @@ export function mountToolRailHints(root=document){
  const view=root.querySelector('#vista');
  function layout(){
   if(!view)return;
-  const v=view.getBoundingClientRect(),l=rails[0]?.getBoundingClientRect(),r=rails[1]?.getBoundingClientRect(),top=root.querySelector('#barraTopo')?.getBoundingClientRect();
+  const v=view.getBoundingClientRect(),l=rails[0]?.getBoundingClientRect(),r=rails[1]?.getBoundingClientRect(),top=root.querySelector('#barraTopo')?.getBoundingClientRect(),selection=root.querySelector('#selectionToolbar')?.getBoundingClientRect();
   view.style.setProperty('--tool-safe-left',Math.ceil(l?.width?l.right-v.left+8:8)+'px');
   view.style.setProperty('--tool-safe-right',Math.ceil(r?.width?v.right-r.left+8:8)+'px');
-  view.style.setProperty('--tool-safe-top',Math.ceil(top?.height?top.bottom-v.top+8:8)+'px');
+  view.style.setProperty('--tool-safe-top',Math.ceil(Math.max(0,top?.height?top.bottom-v.top:0,selection?.height?selection.bottom-v.top:0)+8)+'px');
  }
- const resize=new ResizeObserver(layout);if(view)resize.observe(view);for(const rail of rails)resize.observe(rail);const top=root.querySelector('#barraTopo');if(top)resize.observe(top);
+ const resize=new ResizeObserver(layout);if(view)resize.observe(view);for(const rail of rails)resize.observe(rail);const top=root.querySelector('#barraTopo');if(top)resize.observe(top);const selection=root.querySelector('#selectionToolbar');if(selection)resize.observe(selection);
  root.defaultView?.addEventListener('resize',layout);layout();
  let current=null;
  function clear(){if(current){current.removeAttribute('aria-describedby');current=null;}hint.hidden=true;}

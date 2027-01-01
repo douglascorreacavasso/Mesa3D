@@ -46,8 +46,9 @@ def run():
      precision.hover();page.locator('#railHint').wait_for(state='visible')
      assert 'Precisão' in page.locator('#railHint').inner_text()
      assert precision.get_attribute('title') is None
+     assert precision.evaluate("(e)=>['none','normal'].includes(getComputedStyle(e,'::after').content)")
      def geometry():
-      return page.evaluate("""()=>{const q=s=>document.querySelector(s),r=e=>e.getBoundingClientRect(),left=r(q('#barraGizmos')),right=r(q('#barraVista')),p=r(q('#painelGizmo')),t=r(q('#railHint'));const separated=x=>x.left>=left.right-1&&x.right<=right.left+1;const bad=[...document.querySelectorAll('#barraGizmos button,#barraVista button')].filter(e=>{const b=r(e);if(!b.width||!b.height)return true;const hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);return hit!==e&&!e.contains(hit);}).map(e=>e.getAttribute('aria-label'));return {panel:separated(p),hint:separated(t),hintPointer:getComputedStyle(q('#railHint')).pointerEvents,bad,left:left.width,right:right.width,panelWidth:p.width,hintWidth:t.width,rects:{left:[left.left,left.right],right:[right.left,right.right],panel:[p.left,p.right],hint:[t.left,t.right]}};}""")
+      return page.evaluate("""()=>{const q=s=>document.querySelector(s),r=e=>e.getBoundingClientRect(),left=r(q('#barraGizmos')),right=r(q('#barraVista')),p=r(q('#painelGizmo')),t=r(q('#railHint'));const separated=x=>x.left>=left.right-1&&x.right<=right.left+1;const bad=[...document.querySelectorAll('#barraGizmos button,#barraVista button')].filter(e=>{const b=r(e);if(!b.width||!b.height)return true;const hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);return hit!==e&&!e.contains(hit);}).map(e=>e.getAttribute('aria-label'));return {panel:separated(p)&&p.top>=r(q('#selectionToolbar')).bottom-1,hint:separated(t),hintPointer:getComputedStyle(q('#railHint')).pointerEvents,bad,left:left.width,right:right.width,panelWidth:p.width,hintWidth:t.width,rects:{left:[left.left,left.right],right:[right.left,right.right],panel:[p.left,p.right],hint:[t.left,t.right]}};}""")
      result=geometry();assert result['panel'] and result['hint'] and result['hintPointer']=='none' and not result['bad'], (width,height,result)
      if width==1100:page.screenshot(path=SHOTS/'precisao-1100.png')
      # Camera gesture is real: named tooltip and actual pose change, no print action.
@@ -61,6 +62,7 @@ def run():
      page.locator('#btExtras').click();page.locator('[data-extra=impressora]').click()
      page.wait_for_function("document.querySelector('#ipOwnerState').textContent.includes('não selecionado')")
      assert page.locator('#ipOwnerReview').is_visible()
+     assert page.locator('#ipOwnerBox').bounding_box()['y']<page.locator('.ipView').bounding_box()['y']
      page.locator('#ipTools summary').click()
      assert page.locator('#ipProcurar').is_disabled() and page.locator('#ipConectar').is_disabled()
      assert page.locator('#ipBaud').input_value()==''
