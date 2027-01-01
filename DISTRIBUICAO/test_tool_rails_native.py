@@ -63,10 +63,11 @@ def run():
      page.wait_for_function("document.querySelector('#ipOwnerState').textContent.includes('não selecionado')")
      assert page.locator('#ipOwnerReview').is_visible()
      assert page.locator('#ipOwnerBox').bounding_box()['y']<page.locator('.ipView').bounding_box()['y']
+     if width==1400:page.screenshot(path=SHOTS/'controlador-1400.png')
+     owner=page.locator('#ipOwnerReview').bounding_box();body=page.locator('#modal .modal-corpo').bounding_box();assert body['y']<=owner['y'] and owner['y']+owner['height']<=body['y']+body['height'],(width,height,owner,body)
      page.locator('#ipTools summary').click()
      assert page.locator('#ipProcurar').is_disabled() and page.locator('#ipConectar').is_disabled()
      assert page.locator('#ipBaud').input_value()==''
-     if width==1400:page.screenshot(path=SHOTS/'controlador-1400.png')
      page.locator('#ipOwnerReview').click();page.locator('#usbR9').wait_for(state='visible')
      assert 'Selecionar USB direto'==page.locator('#usbR9Mode').inner_text()
      assert not posts and not errors,(posts,errors)

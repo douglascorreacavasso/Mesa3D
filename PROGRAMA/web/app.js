@@ -2063,7 +2063,7 @@ async function painelImpressora(preferredPort = '') {
     el('ipMaterialStatus').textContent=review.reason;el('ipMaterialStatus').dataset.ok=String(review.ok);
   }
   function saveConfirmedProfile(result){if(!result.ok||result.virtual)return;const receipt=makeProfileReceipt(result.identity);if(writeStorage(PROFILE_RECEIPT_KEY,JSON.stringify(receipt)))savedReceipt=receipt;else{savedReceipt=receipt;aviso('Confirmação nesta sessão; não foi possível persistir.',true);}}
-  el('ipProfileStatus').before(el('ipOwnerBox'));
+  el('ipProfileStatus').before(el('ipOwnerBox'));c.scrollTop=0;
   el('ipOwnerReview').onclick=()=>{fecharJanela();$('#btUsbNative').click();};
   const materialLink=document.createElement('button');materialLink.type='button';materialLink.id='ipChangeMaterial';materialLink.textContent='Abrir configurações de filamento';materialLink.onclick=()=>{fecharJanela();trocarAba('cfg-filamento');};el('ipMaterialStatus').after(materialLink);
   el('ipReviewProfile').onclick=()=>{el('ipTools').open=true;profile.focus();};
