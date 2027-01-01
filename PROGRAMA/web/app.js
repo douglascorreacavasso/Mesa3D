@@ -33,6 +33,8 @@ import {openFirmwareCatalog} from './firmware-catalog-ui.mjs';
 import {openPostFlash} from './post-flash.mjs';
 import {openSlicerLab} from './slicer-lab.mjs';
 import {monitorMarkup,mountPrintMonitor} from './print-monitor-ui.mjs';
+import {printMonitorState} from './print-monitor-core.mjs';
+import {usbProfileIdentity,profileReceiptStatus,makeProfileReceipt,profileKey,suggestedSavedPort,thermalSummary,thermalReview,materialReview} from './printer-profile-confirmation.mjs';
 
 const SIM_MARK = "; MESA3D_SIMULACAO_NAO_IMPRIMIR";
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1500,12 +1502,21 @@ function invalidarFatiado() {
   atualizarBotoes();
   if (S.aba === 'visualizar') trocarAba('visualizar');
 }
+const PROFILE_RECEIPT_KEY='mesa3d_usb_perfil_confirmado_v1';
+function selectedPrinterProfile(){return String($('#selImpressora')?.value||S.sel.impressora||'');}
+function selectedMaterialProfile(){return String($('#selFilamento')?.selectedOptions?.[0]?.textContent||S.sel.filamento||'').trim();}
+function expectedThermal(){return {nozzle:Number(S.aj.temp_bico),first:Number(S.aj.temp_bico_primeira),bed:Number(S.aj.temp_mesa)};}
+function thermalLabel(f){const s=f?.thermal||{nozzle:[],bed:[]};return 'Bico: '+(s.nozzle.length?s.nozzle.join(' / ')+' °C':'—')+' · Mesa: '+(s.bed.length?s.bed.join(' / ')+' °C':'—');}
+function escapePrintText(v){return String(v??'').replace(/[&<>\"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[ch]));}
+async function printTextSha(text){if(!globalThis.crypto?.subtle)throw Error('Integridade SHA256 do arquivo indisponível.');const b=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)));return [...b].map(v=>v.toString(16).padStart(2,'0')).join('');}
 function atualizarBotoes() {
   const ok = !!S.fatiado;
   $('#botoesSaida').hidden = !ok;
   const experimental = !!S.fatiado?.texto?.includes(SIM_MARK);
   for(const id of ['#btExportar','#btCartao','#btEnviar']) $(id).disabled=experimental;
   $('#previewWarning').hidden=!experimental;
+  const step=$('#sliceSendState');if(step){step.hidden=!ok;step.textContent=!ok?'':experimental?'Prévia experimental — envio bloqueado.':S.fatiado.sent?'Envio solicitado ao controlador. Acompanhe o monitor (não é prova física).':`Fatiado — pronto para enviar, ainda não imprimindo. ${selectedMaterialProfile()||'Filamento não identificado'} · ${thermalLabel(S.fatiado)}. Próximo: Enviar para a impressora.`;step.dataset.next=String(ok&&!experimental&&!S.fatiado?.sent);}
+  $('#btEnviar').classList.toggle('sliceNext',ok&&!experimental&&!S.fatiado?.sent);
   $('#btFatiar').hidden = ok && !S.apenasGcode;
   $('#btFatiar').disabled = !S.objetos.length;
 }
@@ -1553,7 +1564,7 @@ async function fatiar() {
     mostrarGcode(r.texto_gcode, { nome, arquivo: r.gcode, resumo: r.resumo });
     prog.querySelector('div').style.width = '100%';
     trocarAba('visualizar');
-    aviso(r.experimental ? 'Prévia experimental — NÃO IMPRIMIR. ' + (r.avisos || []).join(' ') : `Fatiado em ${fmt((performance.now() - t0) / 1000, 1)} s.`, !!r.experimental, 12000);
+    aviso(r.experimental ? 'Prévia experimental — NÃO IMPRIMIR. ' + (r.avisos || []).join(' ') : `Fatiado em ${fmt((performance.now() - t0) / 1000, 1)} s — arquivo preparado, ainda não enviado. Clique em Enviar para a impressora.`, !!r.experimental, 12000);
   } catch (e) { aviso('Não fatiou: ' + e.message, true); }
   finally { btn.disabled = false; setTimeout(() => (prog.hidden = true), 600); }
 }
@@ -1563,7 +1574,7 @@ function mostrarGcode(texto, extra) {
   if (S.vistaObj) { cena.remove(S.vistaObj.grupo); S.vistaObj.descartar(); }
   const d = GC.ler(texto, maquina());
   if (!d.ext.x0.length) throw new Error('o G-code não tem nenhum movimento que põe plástico');
-  S.dados = d; S.fatiado = { texto, ...extra }; S.conferencia = null;
+  S.dados = d; S.fatiado = { texto, ...extra, thermal:thermalSummary(texto), sent:false }; S.conferencia = null;
   S.vistaObj = GC.montarVista(d);
   cena.add(S.vistaObj.grupo);
   S.visTipos = GC.TIPOS.map(() => true); S.vistaObj.tipos(S.visTipos);
@@ -2028,16 +2039,32 @@ $('#btUniversal').onclick=abrirTestesUniversais;
 mountDetection({root:$('#detectorImpressora'),request:requestInventory,openPanel:painelImpressora,preview:!!window.MESA_PREVIEW,onInventory:r=>{extrasInventory=r;atualizarFerramentasExtras();}});
 let vigiaImp = null;
 async function painelImpressora(preferredPort = '') {
-  let closed=false,scanBusy=false,actionBusy=false,printBusy=false,state={},stateFresh=false,flowTested=false,monitor=null,pollEpoch=0;
+  let closed=false,scanBusy=false,actionBusy=false,printBusy=false,state={},stateFresh=false,flowTested=false,monitor=null,pollEpoch=0,inventory=null,profileReady=false,materialReady=false,profileResult={ok:false},savedReceipt=savedJSON(PROFILE_RECEIPT_KEY,null);
   const c = janela('Enviar para a impressora · USB', `${monitorMarkup()}<details id="ipTools" class="ipTools"><summary>Ferramentas e informações avançadas</summary><div class="botoes"><button id="ipProcurar" title="Consulta somente a porta selecionada após autorização">Identificar firmware da porta</button><select id="ipPorta"></select><select id="ipBaud"><option>115200</option><option>250000</option></select><button class="principal" id="ipConectar">Conectar</button><button id="ipDesconectar">Desconectar</button></div>
     <p id="ipEstado" class="nota">—</p><progress id="ipScanProgress" aria-label="Progresso da comunicação" hidden></progress><p id="ipScanPhase" role="status" aria-live="polite"></p><h4>Primeira conexão — assistente guiado</h4><p id="ipDetected" role="status"></p><p>1. Ligue a impressora, conecte o USB e selecione a porta detectada. A porta COM é uma evidência, não identificação do firmware. Se necessário, autorize a identificação somente da porta escolhida; abrir COM pode reiniciar a placa. A conexão não é automática: confirme o equipamento correto e o perfil.</p><p id="ipDims"></p><label><input type="checkbox" id="ipProfile"> Confirmei dimensões físicas, origem e modelo Marlin cartesiano.</label><p>2. Identifique firmware, posição e temperatura. Com mesa vazia, faça homing pelo painel da máquina e eleve o bico pelo painel até pelo menos 5 mm.</p><button id="ipIdentify">Consultar firmware e sensores</button> <button id="ipQualify">Qualificar firmware · modo leitura</button> <button id="ipPostFlash">Perfil pós-flash · medir área e centro</button><label><input type="checkbox" id="ipHomed"> Homing concluído, bico elevado, área livre.</label><div class="botoes"><button data-axis="X">Testar X (2 mm)</button><button data-axis="Y">Testar Y (2 mm)</button><button data-axis="Z">Elevar Z (2 mm)</button></div><p>3. Verifique o movimento. Pré-aqueça pelo painel da impressora conforme o filamento, mantenha o bico livre e o material inserido.</p><label><input type="checkbox" id="ipFree"> Bico livre, filamento inserido e temperatura adequada.</label><button id="ipExtrude">Testar 2 mm de alimentação</button><p>O filamento saiu?</p><button id="ipFlowYes">Sim</button> <button id="ipFlowNo">Não</button><p id="ipGuide" class="nota" role="status"></p><button id="ipTests">Abrir testes iniciais</button> <button id="ipCalibrarMesa">Calibrar mesa · 4 cantos</button> <button id="ipRecovery">Avaliar recuperação de impressão</button>
     <div class="botoes"><input id="ipCmd" placeholder="comando G-code (ex.: M105)" style="flex:1"><button id="ipEnviarCmd">Enviar</button></div>
     <div class="log" id="ipLog"></div>
     <p class="nota">Só faz algo quando você clica. Para imprimir pelo cartão SD use o botão “Cartão SD” ao lado de Exportar.</p></details>`, () => { closed=true;++pollEpoch;monitor?.dispose();clearInterval(vigiaImp); vigiaImp = null; });
   const el=id=>c.querySelector('#'+id),profile=el('ipProfile');
-  monitor=mountPrintMonitor({root:c,api,canStart:()=>!!S.fatiado?.texto&&!S.fatiado.texto.includes(SIM_MARK)});
-  const syncTools=()=>{const locked=!stateFresh||!!state.imprimindo||scanBusy||actionBusy||printBusy;for(const id of ['ipProcurar','ipPorta','ipBaud','ipConectar','ipDesconectar','ipProfile','ipHomed','ipFree','ipIdentify','ipQualify','ipPostFlash','ipExtrude','ipFlowYes','ipFlowNo','ipTests','ipCalibrarMesa','ipRecovery','ipCmd','ipEnviarCmd'])el(id).disabled=locked;c.querySelectorAll('[data-axis]').forEach(b=>b.disabled=locked);};
-  monitor.update(state,false);syncTools();
+  monitor=mountPrintMonitor({root:c,api,canStart:()=>!!S.fatiado?.texto&&!S.fatiado.texto.includes(SIM_MARK)&&profileReady&&materialReady});
+  function refreshProfile(){
+    profileResult=usbProfileIdentity(state,inventory,selectedPrinterProfile(),MESA);
+    const checked=profileReceiptStatus(profileResult,savedReceipt),samePort=profileResult.virtual||(el('ipPorta').value===state.info?.porta&&Number(el('ipBaud').value)===state.info?.baud);profileReady=stateFresh&&checked.ok&&samePort;
+    if(stateFresh&&state.conectado){if(samePort)profile.checked=profileReady;el('ipProfileStatus').textContent=samePort?checked.reason:'Porta/velocidade selecionada difere da conexão ativa. Conecte explicitamente a porta escolhida ou volte à conexão atual.';}
+    else{const suggested=suggestedSavedPort(savedReceipt,inventory,selectedPrinterProfile(),MESA);if(suggested&&el('ipPorta').value===suggested)profile.checked=true;el('ipProfileStatus').textContent=suggested?'Perfil registrado; porta sugerida. Conecte explicitamente para verificar a identidade.':checked.reason;}
+    el('ipProfileStatus').dataset.ok=String(profileReady);
+    const material=selectedMaterialProfile(),file=S.fatiado;
+    const review=file?materialReview(file.thermal||thermalSummary(file.texto),material,expectedThermal(),el('ipLoadedMaterial').value):{ok:false,reason:'Prepare ou abra um G-code.'};
+    materialReady=!!file&&review.ok&&el('ipConfirmMaterial').checked;
+    el('ipMaterialInfo').textContent=file?'Perfil: '+(material||'—')+' · '+thermalLabel(file):'Nenhum arquivo novo preparado.';
+    el('ipMaterialStatus').textContent=review.reason;el('ipMaterialStatus').dataset.ok=String(review.ok);
+  }
+  function saveConfirmedProfile(result){if(!result.ok||result.virtual)return;const receipt=makeProfileReceipt(result.identity);if(writeStorage(PROFILE_RECEIPT_KEY,JSON.stringify(receipt)))savedReceipt=receipt;else{savedReceipt=receipt;aviso('Confirmação nesta sessão; não foi possível persistir.',true);}}
+  el('ipReviewProfile').onclick=()=>{el('ipTools').open=true;profile.focus();};
+  profile.onchange=()=>{if(profile.checked&&stateFresh&&state.conectado&&el('ipPorta').value===state.info?.porta&&Number(el('ipBaud').value)===state.info?.baud){const q=usbProfileIdentity(state,inventory,selectedPrinterProfile(),MESA);if(q.ok)saveConfirmedProfile(q);else aviso(q.reason,true);}else if(!profile.checked){savedReceipt=null;writeStorage(PROFILE_RECEIPT_KEY,'null');}refreshProfile();monitor.update(state,stateFresh,printBusy);};
+  el('ipLoadedMaterial').onchange=()=>{el('ipConfirmMaterial').checked=false;refreshProfile();monitor.update(state,stateFresh,printBusy);};el('ipConfirmMaterial').onchange=()=>{refreshProfile();monitor.update(state,stateFresh,printBusy);};
+  const syncTools=()=>{const locked=!stateFresh||!!state.imprimindo||scanBusy||actionBusy||printBusy;const unsafe=!!state.erro_stream_serial||['erro','parada_nao_confirmada','emergencia_solicitada','cancelamento_solicitado'].includes(state.fase_usb);for(const id of ['ipProcurar','ipPorta','ipBaud','ipConectar','ipDesconectar','ipProfile','ipIdentify','ipQualify','ipRecovery'])el(id).disabled=locked;for(const id of ['ipHomed','ipFree','ipPostFlash','ipExtrude','ipFlowYes','ipFlowNo','ipTests','ipCalibrarMesa','ipCmd','ipEnviarCmd'])el(id).disabled=locked||unsafe;c.querySelectorAll('[data-axis]').forEach(b=>b.disabled=locked||unsafe);el('ipLoadedMaterial').disabled=!!state.imprimindo||printBusy;el('ipConfirmMaterial').disabled=!!state.imprimindo||printBusy;};
+  refreshProfile();monitor.update(state,false);syncTools();
   const scanProgress=el('ipScanProgress'),scanPhase=el('ipScanPhase');
   const phase=(message,done=null)=>{
     if(closed)return;
@@ -2052,31 +2079,35 @@ async function painelImpressora(preferredPort = '') {
     try{
       const r=procurar?await api('/api/procurar',{rede:false,porta:target,confirmado:true}):await requestInventory('/api/impressoras');if(closed)return;
       const found=new Map((r.serial||[]).map(p=>[p.porta,p])),ports=r.portas_sistema??r.serial??[],select=el('ipPorta'),previous=select.value;
+      inventory={ports:r.portas_sistema??r.serial??[],at:Date.now()};
       const options=ports.map(p=>({...p,...found.get(p.porta)})),signature=JSON.stringify(options.map(p=>[p.porta,p.firmware,p.nome,p.descricao,p.baud]));
       if(select.dataset.signature!==signature||!select.options.length){
         select.dataset.signature=signature;select.replaceChildren();
         const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Selecione uma porta';select.append(placeholder);
         for(const p of options){const o=document.createElement('option');o.value=p.porta;o.textContent=p.porta+' · '+(p.firmware||p.nome||p.descricao||p.fabricante||'porta detectada; firmware não confirmado');o.dataset.baud=String(p.baud||115200);select.append(o);}
         const virtual=document.createElement('option');virtual.value='VIRTUAL';virtual.textContent='Impressora virtual (simulação)';select.append(virtual);
-        const requested=preferredPort||previous;preferredPort='';
+        const suggested=suggestedSavedPort(savedReceipt,inventory,selectedPrinterProfile(),MESA),requested=preferredPort||r.conectado?.porta||previous||suggested;preferredPort='';
         select.value=[...select.options].some(o=>o.value===requested)?requested:'';
+        const baud=r.conectado?.porta===select.value?r.conectado?.baud:suggested===select.value?savedReceipt?.identity?.baud:null;if(Number.isInteger(baud)&&baud>0){const b=el('ipBaud');if(![...b.options].some(o=>o.value===String(baud)))b.add(new Option(String(baud),String(baud)));b.value=String(baud);}
         if(previous!==select.value){profile.checked=false;el('ipHomed').checked=false;el('ipFree').checked=false;flowTested=false;}
       }
       const detectedBaud=select.selectedOptions[0]?.dataset.baud;if(detectedBaud&&procurar)el('ipBaud').value=detectedBaud;
       el('ipDetected').textContent=options.length?options.length+' porta(s) física(s) no sistema; uma porta COM não confirma impressora.':'Nenhuma porta física detectada. Ligue a impressora e confira cabo/driver.';
       el('ipDims').textContent='Perfil atual: '+MESA.join(' × ')+' mm. Compare com a área real, não só o tamanho externo.';
+      refreshProfile();monitor.update(state,stateFresh,printBusy);
       if(procurar){const f=found.get(target);phase(f?.firmware?'Identificação concluída: '+f.firmware+' · '+(f.modelo||'modelo não confirmado'):('Sondagem concluída sem identificação: '+(f?.erro||'firmware não respondeu.')),1);}
     }catch(error){if(!closed){if(procurar)phase('Falha na identificação: '+error.message,false);throw error;}}finally{scanBusy=false;if(!closed)syncTools();}
   };
-  el('ipPorta').onchange=()=>{const b=el('ipPorta').selectedOptions[0]?.dataset.baud;if(b)el('ipBaud').value=b;profile.checked=false;el('ipHomed').checked=false;el('ipFree').checked=false;flowTested=false;};
+  el('ipPorta').onchange=()=>{const b=el('ipPorta').selectedOptions[0]?.dataset.baud;if(b)el('ipBaud').value=b;profile.checked=false;el('ipHomed').checked=false;el('ipFree').checked=false;flowTested=false;refreshProfile();monitor.update(state,stateFresh,printBusy);};
+  el('ipBaud').onchange=()=>{profile.checked=false;refreshProfile();monitor.update(state,stateFresh,printBusy);};
   const atualizar = async () => {
     const ticket=++pollEpoch;
     try {
       const s = await api('/api/situacao');if(closed||ticket!==pollEpoch)return;if(!s||typeof s.conectado!=='boolean')throw Error('Estado não confirmado');state=s;stateFresh=true;
       c.querySelector('#ipEstado').textContent = (s.conectado ? `Conectada: ${s.info?.porta||'—'} ${s.info?.firmware || ''} · bico ${s.bico || '?'} °C · mesa ${s.cama || '?'} °C` : 'Nenhuma impressora conectada.')+` · ${s.linha??'—'}/${s.total??'—'} ACK · ${s.fase_usb||'—'} · ${s.erro_stream_serial||s.erro_envio||''} · ${s.erro_diario||''} · ${s.cancelamento_termico?.detalhe||'Confirmação térmica indisponível'}`;
       c.querySelector('#ipLog').textContent = (s.log || []).join('\n'); c.querySelector('#ipLog').scrollTop = 1e9;
-      monitor.update(s,true,printBusy);syncTools();
-    } catch (_) {if(!closed&&ticket===pollEpoch){stateFresh=false;monitor.update({},false,printBusy);el('ipEstado').textContent='Sem resposta confiável; confira a impressora.';syncTools();}}
+      refreshProfile();monitor.update(s,true,printBusy);syncTools();
+    } catch (_) {if(!closed&&ticket===pollEpoch){stateFresh=false;refreshProfile();monitor.update({},false,printBusy);el('ipEstado').textContent='Sem resposta confiável; confira a impressora.';syncTools();}}
   };
   const faz = f => async () => { try { await f(); } catch (e) { aviso(e.message, true); } atualizar(); };
   c.querySelector('#ipProcurar').onclick = faz(async()=>{
@@ -2094,7 +2125,11 @@ async function painelImpressora(preferredPort = '') {
     actionBusy=true;el('ipProcurar').disabled=true;el('ipConectar').disabled=true;
     try{
       phase('Conectando '+target+' e aguardando resposta do firmware…');
+      const intent=profile.checked,chosenProfile=selectedPrinterProfile(),installedMesa=MESA.slice();
       const info=await api('/api/conectar',{porta:target,baud:+el('ipBaud').value,mesa:MESA,confirmado:true});
+      const r=await requestInventory('/api/impressoras'),s=await api('/api/situacao');
+      if(!closed){inventory={ports:r.portas_sistema??r.serial??[],at:Date.now()};state=s;stateFresh=true;
+        if(intent&&target===s.info?.porta&&chosenProfile===selectedPrinterProfile()&&installedMesa.join(',')===MESA.join(','))saveConfirmedProfile(usbProfileIdentity(s,inventory,chosenProfile,installedMesa));refreshProfile();}
       phase('Comunicação estabelecida: '+(info.firmware||'firmware não identificado')+'. Verificações físicas ainda pendentes.',1);
       flowTested=false;el('ipHomed').checked=false;el('ipFree').checked=false;
     }catch(error){phase('Falha de conexão: '+error.message,false);throw error;}finally{actionBusy=false;if(!closed)syncTools();}
@@ -2120,14 +2155,26 @@ async function painelImpressora(preferredPort = '') {
   c.querySelector('#ipEmerg').onclick = faz(() => api('/api/emergencia', {}));
   c.querySelector('#ipEnviarCmd').onclick = faz(() => api('/api/comando', { linha: c.querySelector('#ipCmd').value }));
   c.querySelector('#ipImprimir').onclick = async () => {
-    if (!S.fatiado) return aviso('Fatie primeiro.', true);
-    if(S.fatiado.texto.includes(SIM_MARK)) return aviso('Prévia experimental, impressão bloqueada.',true);
-    const s = await api('/api/situacao').catch(() => ({}));
-    if (!s.conectado) return aviso('Conecte a impressora primeiro.', true);
-    if (s.imprimindo||stopping(s)) return aviso('Aguarde o encerramento do envio anterior.',true);
-    if (!(await confirmar('Imprimir', `<p>Mandar <b>${nomeArquivo()}</b> (${GC.hms(S.dados.total)}) para a impressora em ${s.info.porta}? A mesa precisa estar limpa, íntegra e nivelada. Confirme material/perfil e supervisione a primeira camada.</p>`, 'Imprimir'))) return painelImpressora();
-    try { const verified=s.info?.porta==='VIRTUAL'||profile.checked;if(!verified)throw Error('Confirme o perfil cartesiano e as dimensões reais.');const texto=S.fatiado.texto,mesa=MESA.slice();const compatibilidade_usb_sha256=await confirmarCompatibilidadeUSB(texto,mesa);if(S.fatiado?.texto!==texto||MESA.join(',')!==mesa.join(','))throw Error('Arquivo ou mesa alterados após pré-checagem.');await api('/api/imprimir', {gcode:texto,compatibilidade_usb_sha256,nome:nomeArquivo(),mesa,perfil_cartesiano_confirmado:verified,area_livre:true,perfil_confirmado:verified,supervisao:true}); aviso('Imprimindo.'); } catch (e) { aviso(e.message, true); }
-    painelImpressora();
+    if(printBusy||closed||!S.fatiado?.texto||S.fatiado.texto.includes(SIM_MARK))return;
+    printBusy=true;monitor.update(state,stateFresh,true);syncTools();
+    const f=S.fatiado,texto=f.texto,nome=nomeArquivo(),mesa=MESA.slice(),printerProfile=selectedPrinterProfile(),material=selectedMaterialProfile(),loaded=el('ipLoadedMaterial').value,confirmedMaterial=el('ipConfirmMaterial').checked;
+    const checkFile=()=>{if(S.fatiado!==f||S.fatiado.texto!==texto||MESA.join(',')!==mesa.join(',')||printerProfile!==selectedPrinterProfile()||material!==selectedMaterialProfile())throw Error('Arquivo, perfil ou mesa mudaram após confirmação. Revise novamente.');const m=materialReview(f.thermal||thermalSummary(texto),material,expectedThermal(),loaded);if(!confirmedMaterial||!m.ok)throw Error(m.reason);};
+    const readConfirmed=async()=>{const r=await requestInventory('/api/impressoras'),s=await api('/api/situacao');const inv={ports:r.portas_sistema??r.serial??[],at:Date.now()};const q=usbProfileIdentity(s,inv,printerProfile,mesa),status=profileReceiptStatus(q,savedReceipt);if(!status.ok)throw Error(status.reason);if(!printMonitorState(s,true,{canStart:true}).start)throw Error('Impressora ainda não está ociosa e segura. Confira estado e diagnóstico.');return {s,q};};
+    let shown=false;
+    try{
+      checkFile();const before=await readConfirmed();const expected=before.q.identity,sha=await printTextSha(texto);
+      if(!before.q.virtual&&(!expected||!savedReceipt))throw Error('Confirme o perfil cartesiano uma vez em Ferramentas.');
+      if (!(await confirmar('Confirmar envio', `<p>Mandar <b>${escapePrintText(nome)}</b> para <b>${escapePrintText(before.s.info?.porta)}</b>?</p><p>Perfil: ${escapePrintText(printerProfile)} · ${mesa.join(' × ')} mm<br>Filamento informado: ${escapePrintText(loaded)} · perfil selecionado: ${escapePrintText(material)}<br>${escapePrintText(thermalLabel(f))}</p><p>Confirme que o material físico é o informado, a área está livre, íntegra e nivelada e que você supervisionará a primeira camada. A ação inicia o envio real.</p>`, 'Imprimir'))) {painelImpressora();return;}
+      shown=true;checkFile();const compatibilidade_usb_sha256=await confirmarCompatibilidadeUSB(texto,mesa);checkFile();const after=await readConfirmed();
+      if(profileKey(after.q.identity)!==profileKey(expected)||after.q.identity?.conexao_confirmada_em!==expected?.conexao_confirmada_em)throw Error('A conexão mudou desde a confirmação. Revise novamente.');
+      if(await printTextSha(texto)!==sha)throw Error('Integridade do arquivo não confirmada.');
+      const payload={gcode:texto,compatibilidade_usb_sha256,nome,mesa,perfil_cartesiano_confirmado:true,area_livre:true,perfil_confirmado:true,supervisao:true};
+      if(!before.q.virtual){payload.identidade_esperada=expected;payload.sha256_arquivo_confirmado=sha;}
+      const sent=await api('/api/imprimir',payload);
+      if(sent?.imprimindo===true||sent?.arquivo===nome&&sent?.fase_usb==='controlador_concluiu'){f.sent=true;atualizarBotoes();aviso('Envio solicitado ao controlador. Acompanhe o monitor.');}
+      else aviso('O controlador não confirmou início. Confira o monitor antes de repetir.',true);
+    }catch(e){aviso(e.message,true);}finally{printBusy=false;if(!closed)await atualizar();}
+    if(shown||closed)painelImpressora();
   };
   await portas(false).catch(() => {});
   if(closed)return;

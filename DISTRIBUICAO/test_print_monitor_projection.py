@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"PROGRAMA"))
 import print_monitor_projection as P
+import print_profile_identity as I
 
 TEXT="; fixture\nG28\nG90\nM82\nG92 E0\nG0 X10 Y10 Z0.3 F1200\nG1 X20 E1\nM73 P25\nG1 Y20 E2\nG91\nM83\nG1 X-10 E1\nG0 Z1\nM84\n"
 NORMAL=TEXT.replace("M73 P25","")
@@ -58,4 +59,16 @@ class Test(unittest.TestCase):
  def test_legacy_completed(self):
   c=Conn();c.job_text=NORMAL;c.state.pop("sha256_usb");c.state.pop("compatibilidade_usb");c.state["imprimindo"]=False;c.state["linha"]=total(NORMAL)
   self.assertTrue(P.current_projection(c)["available"])
+ def test_expected_identity(self):
+  info={"porta":"COM3","baud":250000,"firmware":"Marlin","m115_ack":True,"firmware_conflito":False,"instancia_usb_sha256":"a"*64,"firmware_declarado":"Marlin 2.0","modelo":"BLU-3","mesa_configurada":[235,235,280],"conexao_confirmada_em":1000.}
+  expected={"porta":"COM3","baud":250000,"instancia_usb_sha256":"a"*64,"firmware_declarado":"Marlin 2.0","modelo":"BLU-3","mesa":[235,235,280],"conexao_confirmada_em":1000.,"perfil":"BLU-3","units":"mm","cartesiano":True}
+  ports=[{"porta":"COM3","instancia_usb_sha256":"a"*64}]
+  self.assertTrue(I.assert_expected(info,expected,ports))
+  for k,v in [("porta","COM4"),("baud",115200),("mesa",[220,220,250]),("conexao_confirmada_em",1001.),("instancia_usb_sha256","b"*64),("cartesiano",False),("units","inch")]:
+   with self.assertRaises(ValueError):I.assert_expected(info,{**expected,k:v},ports)
+  with self.assertRaises(ValueError):I.assert_expected(info,expected,[{"porta":"COM3","instancia_usb_sha256":"b"*64}])
+  with self.assertRaises(ValueError):I.assert_expected(info,expected,[])
+ def test_projection_cancels_on_reconnect(self):
+  c=Conn();c.state["info"]["conexao_confirmada_em"]=1001.;self.assertFalse(P.current_projection(c)["available"])
 if __name__=="__main__":unittest.main()
+

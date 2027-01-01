@@ -47,6 +47,7 @@ import parada_local
 import octoprint_integrado
 import usb_direto_r9
 import print_monitor_projection
+import print_profile_identity
 from gerencia import Manager
 from continuidade_local import Continuity
 from conhecimento import Knowledge
@@ -215,6 +216,7 @@ def conectar(d):
             porta = printer_discovery.select_serial_target(d, SW.listar_portas(), connected=CON.info.get("porta"))["porta"]
         info = CON.conectar(porta, d.get('baud',115200), mesa)
         info['mesa_configurada']=list(mesa)
+        info['conexao_confirmada_em']=time.time()
         if info.get('porta') != 'VIRTUAL':
             evidence = next((p for p in SW.listar_portas() if p.get('porta') == info.get('porta')), {})
             if evidence.get('instancia_usb_sha256'):
@@ -271,6 +273,10 @@ def verificar_envio(texto,d):
         raise ValueError('Envio físico USB exige perfil Marlin cartesiano confirmado; outros firmwares precisam de adaptador homologado.')
     mesa=printer_setup.checked_dimensions(info.get('mesa_configurada'))
     if tuple(printer_setup.checked_dimensions(d.get('mesa'))) != mesa: raise ValueError('Mesa do projeto difere da conexão. Reconecte com dimensões reais.')
+    if 'identidade_esperada' in d:
+        print_profile_identity.assert_expected(info,d['identidade_esperada'],SW.listar_portas())
+        import hashlib
+        if d.get('sha256_arquivo_confirmado')!=hashlib.sha256(texto.encode('utf-8')).hexdigest():raise ValueError('Arquivo alterado após confirmação; revise novamente.')
     audit=gcode_preflight.audit(texto,mesa)
     if not audit['aprovado_estatico']:
         raise ValueError('Envio bloqueado: '+str(audit['total_alertas'])+' alertas. '+ '; '.join(x['erro'] for x in audit['alertas'][:4]))

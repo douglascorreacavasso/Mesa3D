@@ -5,6 +5,8 @@ export function monitorMarkup(){return `<section class="ipMonitor" aria-label="A
  <div class="ipHero"><div><span class="ipKicker">IMPRESSORA · ACOMPANHAMENTO</span><h2 id="ipMainState" role="status">Consultando…</h2><p id="ipMainNote">Aguardando leitura do controlador.</p></div><div class="ipFraction"><strong id="ipPercent">—</strong><small>progresso estimado por ACK</small></div></div>
  <progress id="ipMainProgress" max="100" aria-label="Progresso estimado por comandos confirmados"></progress>
  <div class="ipMetrics"><div><small>Arquivo</small><b id="ipMainFile">—</b></div><div><small>Tempo restante estimado</small><b id="ipETA">—</b></div><div><small>Tempo decorrido aproximado</small><b id="ipElapsed">—</b></div></div>
+ <div class="ipReady" id="ipProfileStatus" role="status">Verificando perfil e conexão…</div><button id="ipReviewProfile" type="button" title="Revisar identidade da impressora, porta e dimensões">Revisar conexão / perfil</button>
+ <div class="ipMaterial"><b id="ipMaterialInfo">Nenhum arquivo preparado.</b><label>Filamento realmente inserido (informado por você) <select id="ipLoadedMaterial"><option value="">Selecionar</option><option>PLA</option><option>ABS</option><option>PETG</option><option>ASA</option><option>TPU</option><option>PA</option><option>PC</option><option>Outro</option></select></label><label><input id="ipConfirmMaterial" type="checkbox"> Confirmo o material físico e os alvos deste arquivo.</label><p id="ipMaterialStatus" role="status">Revise o arquivo.</p></div>
  <div class="ipView"><canvas id="ipMonitorCanvas" aria-label="Simulação tridimensional do percurso nominal" hidden></canvas><div id="ipViewPlaceholder">Trajetória disponível apenas quando o arquivo enviado é identificado.</div><div class="ipViewTag">SIMULAÇÃO 3D · NÃO É CÂMERA</div></div>
  <p id="ipViewNote" class="nota">O desenho segue ACK de comandos, não confirma posição real ou deposição.</p>
  <div id="ipWarnings" role="alert" class="ipWarnings" hidden></div>
@@ -56,6 +58,7 @@ export function mountPrintMonitor({root,api,canStart=()=>false}){
  }
  function update(s,fresh=true,busy=false){
   if(!alive)return;const m=printMonitorState(s,fresh,{canStart:canStart()});lastState=m;
+  const running=['printing','paused','pause_pending','stopping'].includes(m.phase);for(const id of ['ipProfileStatus','ipReviewProfile'])el(id).hidden=running;root.querySelector('.ipMaterial').hidden=running;
   el('ipMainState').textContent=m.label;el('ipMonitorCanvas').setAttribute('aria-label','Simulação 3D nominal, não posição física');
   el('ipMainNote').textContent=m.note;el('ipMainState').dataset.phase=m.phase;
   el('ipMainFile').textContent=m.identity?.arquivo||'—';el('ipPercent').textContent=m.percent===null?'—':m.percent.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';

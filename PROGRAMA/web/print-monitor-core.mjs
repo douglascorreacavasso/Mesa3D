@@ -15,18 +15,20 @@ export function printMonitorState(s={},fresh=true,{canStart=false,now=Date.now()
  if(!connected){kind='disconnected';label='Desconectada';note='Sem comunicação confirmada. Confira a impressora.';}
  else if(phase==='parada_nao_confirmada'){kind='error';label='Parada não confirmada';note='Confira parada e temperatura no painel físico.';}
  else if(stopping){kind='stopping';label='Parando…';note='Aguardando confirmação do controlador; movimentos já enfileirados podem continuar.';}
+ else if(phase==='cancelado'&&!active){kind='cancelled';label='Envio cancelado';note='Não confunda confirmação do controlador com parada ou resfriamento físico.';}
  else if(error||phase==='erro'){kind='error';label='Falha no envio';note='Confira a máquina; não retome automaticamente.';}
  else if(active&&s.pausa_confirmada===true){kind='paused';label='Pausada';note='Envio pausado. Confirme a segurança antes de continuar.';}
  else if(active&&s.pausado===true){kind='pause_pending';label='Pausando…';note='Aguardando confirmação; a máquina pode executar movimentos enfileirados.';}
  else if(active){kind='printing';label='Imprimindo';note=phase==='aquecendo'?'Aquecimento em andamento, ainda não confirma deposição.':phase==='sincronizando'||phase==='preparando'?'Preparando o envio, ainda não confirma deposição.':'Envio de comandos em andamento.';}
  else if(phase==='cancelado'){kind='cancelled';label='Envio cancelado';note='Não confunda confirmação do controlador com parada ou resfriamento físico.';}
+ else if(phase==='controlador_concluiu'&&!(count(s.total)&&s.total>0&&s.linha===s.total)){kind='error';label='Conclusão inconsistente';note='Contagem ACK não confirma o encerramento. Confira a máquina.';}
  else if(phase==='controlador_concluiu'||(count(s.total)&&s.total>0&&s.linha===s.total)){kind='completed';label='Envio concluído';note='ACK completo não prova a peça impressa nem a temperatura física.';}
  else if(count(s.total)&&s.total>0&&count(s.linha)&&s.linha<s.total){kind='interrupted';label='Envio interrompido';note='Confira a impressora antes de preparar outro trabalho.';}
  const valid=count(s.linha)&&count(s.total)&&s.total>0&&s.linha<=s.total;
  const percent=valid&&connected?100*s.linha/s.total:null;
  const eta=kind==='printing'&&valid&&s.linha>0&&finite(s.falta_s)&&s.falta_s>=0?s.falta_s:null;
  const elapsed=active&&finite(s.inicio)&&s.inicio>0&&finite(now)&&now>=s.inicio?now-s.inicio:null;
- const safeStart=connected&&!active&&!stopping&&phase!=='parada_nao_confirmada'&&canStart;
+ const safeStart=connected&&!active&&!stopping&&canStart&&(['idle','completed'].includes(kind)||(kind==='cancelled'&&s.cancelamento_termico?.confirmado===true));
  return {phase:kind,label,note,percent,ack:valid?s.linha:null,total:valid?s.total:null,eta,elapsed,
    start:safeStart,pause:connected&&kind==='printing',resume:connected&&kind==='paused',
    stop:connected&&active&&!stopping,emergency:connected||active,tools:connected&&!active&&!stopping,

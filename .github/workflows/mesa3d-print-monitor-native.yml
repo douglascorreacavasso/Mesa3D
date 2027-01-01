@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: node --test PROGRAMA/web/print-monitor-core.test.mjs PROGRAMA/web/precision-tools-core.test.mjs
+      - run: node --test PROGRAMA/web/print-monitor-core.test.mjs PROGRAMA/web/precision-tools-core.test.mjs PROGRAMA/web/printer-profile-confirmation.test.mjs
       - run: python -B DISTRIBUICAO/test_print_monitor_projection.py -v
   ui:
     runs-on: ubuntu-latest

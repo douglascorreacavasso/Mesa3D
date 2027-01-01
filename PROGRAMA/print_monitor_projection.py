@@ -90,6 +90,9 @@ def current_projection(conn):
             return unavailable("Sem envio ativo ou conclusão identificada.")
         if type(start) not in (int,float) or not math.isfinite(start) or start<=0:
             return unavailable("Identidade temporal do trabalho indisponível.")
+        epoch=before.get("info",{}).get("conexao_confirmada_em")
+        if type(epoch) in (int,float) and epoch>start:return unavailable("Conexão posterior ao trabalho: use histórico, não o monitor atual.")
+        if before.get("erro_envio") or before.get("fase_usb") in ("erro","cancelado","parada_nao_confirmada"):return unavailable("Envio interrompido ou encerrado com erro.")
         text=getattr(conn,"job_text",None)
         if not isinstance(text,str) or len(text)>20_000_000:
             return unavailable("Fonte atual indisponível.")
@@ -109,7 +112,7 @@ def current_projection(conn):
         geometry=project(source["gcode"],total)
         after=conn.situacao()
         ack=after.get("linha")
-        if _signature(after)!=sig or not after.get("conectado") or not _int(ack) or not 0<=ack<=total:
+        if _signature(after)!=sig or not after.get("conectado") or after.get("erro_envio") or after.get("fase_usb") in ("erro","cancelado","parada_nao_confirmada") or after.get("info",{}).get("conexao_confirmada_em")!=epoch or not _int(ack) or not 0<=ack<=total:
             return unavailable("Trabalho/ACK mudou durante a leitura.")
         if not _int(cp.get("confirmadas")) or not 0<=cp["confirmadas"]<=ack:
             return unavailable("Diário e ACK não correspondem.")
