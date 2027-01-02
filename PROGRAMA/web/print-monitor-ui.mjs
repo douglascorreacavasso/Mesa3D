@@ -1,23 +1,60 @@
 import * as THREE from 'three';
 import {printMonitorState,hmsEstimate,identityKey,validateProjection,frameAt} from './print-monitor-core.mjs';
 
-export function monitorMarkup(){return `<section class="ipMonitor" aria-label="Acompanhamento da impressão">
- <div class="ipHero"><div><span class="ipKicker">IMPRESSORA · ACOMPANHAMENTO</span><h2 id="ipMainState" role="status">Consultando…</h2><p id="ipMainNote">Aguardando leitura do controlador.</p></div><div class="ipFraction"><strong id="ipPercent">—</strong><small>progresso estimado por ACK</small></div></div>
- <progress id="ipMainProgress" max="100" aria-label="Progresso estimado por comandos confirmados"></progress>
- <div class="ipMetrics"><div><small>Arquivo</small><b id="ipMainFile">—</b></div><div><small>Tempo restante estimado</small><b id="ipETA">—</b></div><div><small>Tempo decorrido aproximado</small><b id="ipElapsed">—</b></div></div>
- <div class="ipReady" id="ipProfileStatus" role="status">Verificando perfil e conexão…</div><button id="ipReviewProfile" type="button" title="Revisar identidade da impressora, porta e dimensões">Revisar conexão / perfil</button>
- <div class="ipMaterial"><b id="ipMaterialInfo">Nenhum arquivo preparado.</b><label>Filamento realmente inserido (informado por você) <select id="ipLoadedMaterial"><option value="">Selecionar</option><option>PLA</option><option>ABS</option><option>PETG</option><option>ASA</option><option>TPU</option><option>PA</option><option>PC</option><option>Outro</option></select></label><label><input id="ipConfirmMaterial" type="checkbox"> Confirmo o material físico e os alvos deste arquivo.</label><p id="ipMaterialStatus" role="status">Revise o arquivo.</p></div>
- <div class="ipView"><canvas id="ipMonitorCanvas" aria-label="Simulação tridimensional do percurso nominal" hidden></canvas><div id="ipViewPlaceholder">Trajetória disponível apenas quando o arquivo enviado é identificado.</div><div class="ipViewTag">SIMULAÇÃO 3D · NÃO É CÂMERA</div></div>
- <p id="ipViewNote" class="nota">O desenho segue ACK de comandos, não confirma posição real ou deposição.</p>
- <div id="ipWarnings" role="alert" class="ipWarnings" hidden></div>
- <div class="ipControls" role="group" aria-label="Controle nativo da impressão">
- <button class="principal" id="ipImprimir" title="Iniciar novo envio após confirmação" disabled>▶ Imprimir</button>
- <button id="ipPausar" title="Solicitar pausa após comandos enfileirados" disabled>Ⅱ Pausar</button>
- <button id="ipContinuar" title="Continuar somente após pausa confirmada e revisão de segurança" disabled>▶ Continuar</button>
- <button id="ipCancelar" class="perigo" title="Parar o envio; confirme parada no painel físico" disabled>■ Parar</button>
- <button class="perigo" id="ipEmerg" title="Solicitar parada de emergência; acompanhe o painel físico">Emergência</button></div>
- <p class="nota">Se houver risco ou perda de comunicação, use também o controle físico da impressora.</p>
- </section>`;}
+// A única mesa de impressão: painéis categorizados no DOM original, sem rota intermediária.
+const SECTIONS=Object.freeze([
+ ['monitor','Impressão','Progresso e percurso'],
+ ['connection','Conexão USB','Controlador, porta e velocidade'],
+ ['profile','Perfil e material','Dimensões e temperaturas'],
+ ['calibration','Calibração','Etapas físicas e ferramentas'],
+ ['diagnostics','Diagnóstico','Telemetria, log e G-code']
+]);
+const section=(id,content)=>`<section class="ipSection" id="ipPanel-${id}" role="tabpanel" aria-labelledby="ipTab-${id}" ${id==='monitor'?'':'hidden'}>${content}</section>`;
+export function monitorMarkup(){return `<section class="ipMonitor ipDesk" aria-label="Mesa única de impressão USB">
+ <div class="ipDeskHead">
+  <div class="ipHero"><div><span class="ipKicker">IMPRESSORA · USB</span><h2 id="ipMainState" role="status">Consultando…</h2><p id="ipMainNote">Aguardando leitura do controlador.</p></div><div class="ipFraction"><strong id="ipPercent">—</strong><small>progresso estimado por ACK</small></div></div>
+  <progress id="ipMainProgress" max="100" aria-label="Progresso estimado por comandos confirmados"></progress>
+  <div class="ipMetrics"><div><small>Arquivo</small><b id="ipMainFile">—</b></div><div><small>Tempo restante estimado</small><b id="ipETA">—</b></div><div><small>Tempo decorrido aproximado</small><b id="ipElapsed">—</b></div></div>
+  <div class="ipControls" role="group" aria-label="Controle nativo da impressão">
+   <button class="principal" id="ipImprimir" title="Iniciar novo envio após confirmação" disabled>▶ Imprimir</button>
+   <button id="ipPausar" title="Solicitar pausa após comandos enfileirados" disabled>Ⅱ Pausar</button>
+   <button id="ipContinuar" title="Continuar somente após pausa confirmada e revisão de segurança" disabled>▶ Continuar</button>
+   <button id="ipCancelar" class="perigo" title="Parar o envio; confirme parada no painel físico" disabled>■ Parar</button>
+   <button class="perigo" id="ipEmerg" title="Solicitar parada de emergência; acompanhe o painel físico" disabled>Emergência</button>
+  </div>
+  <div id="ipWarnings" role="alert" class="ipWarnings" hidden></div>
+  <p class="nota ipSafety">Se houver risco ou perda de comunicação, use também o controle físico da impressora.</p>
+  <div class="ipActionFeedback"><progress id="ipScanProgress" aria-label="Progresso da comunicação" hidden></progress><p id="ipScanPhase" role="status" aria-live="polite"></p><p id="ipGuide" role="status" aria-live="polite"></p></div>
+  <div class="ipSectionNav" role="tablist" aria-label="Áreas da mesa de impressão">${SECTIONS.map(([id,title,desc])=>`<button type="button" role="tab" id="ipTab-${id}" aria-controls="ipPanel-${id}" aria-selected="${id==='monitor'}" tabindex="${id==='monitor'?0:-1}" data-ip-section="${id}"><strong>${title}</strong><small>${desc}</small></button>`).join('')}</div>
+ </div>
+ <div id="ipTools" class="ipSections">
+  ${section('monitor',`<h3>Percurso nominal</h3><div class="ipView"><canvas id="ipMonitorCanvas" aria-label="Simulação tridimensional do percurso nominal" hidden></canvas><div id="ipViewPlaceholder">Trajetória disponível apenas quando o arquivo enviado é identificado.</div><div class="ipViewTag">SIMULAÇÃO 3D · NÃO É CÂMERA</div></div><p id="ipViewNote" class="nota">O desenho segue ACK de comandos, não confirma posição real ou deposição.</p>`)}
+  ${section('connection',`<h3>Controlador e porta</h3><div id="ipOwnerBox" class="ipOwner"><strong id="ipOwnerState" role="status">Verificando controlador USB…</strong><label id="ipOwnerReleaseLabel"><input id="ipOwnerReleased" type="checkbox"> Outro controlador desconectado, tarefa terminada, porta liberada e sem reconexão automática.</label><button id="ipOwnerReview" type="button" disabled>Selecionar USB direto</button><small>Selecionar o controlador não conecta nem aquece a impressora.</small></div>
+  <div class="ipFields"><label for="ipPorta">Porta<select id="ipPorta"></select></label><label for="ipBaud">Velocidade<select id="ipBaud"><option value="">Selecione velocidade</option><option>115200</option><option>250000</option></select></label></div>
+  <p id="ipDetected" class="nota" role="status"></p><div class="botoes"><button id="ipProcurar" title="Consulta somente a porta selecionada após autorização">Identificar firmware da porta</button><button class="principal" id="ipConectar">Conectar</button><button id="ipDesconectar">Desconectar</button></div>
+  <p class="nota">A porta COM é uma evidência, não identificação do firmware. A sondagem ativa pode reiniciar a placa. A conexão física exige confirmação de perfil na aba seguinte.</p><button type="button" id="ipReviewProfile">Revisar conexão / perfil</button>`)}
+  ${section('profile',`<h3>Identidade e dimensões</h3><div class="ipReady" id="ipProfileStatus" role="status">Verificando perfil e conexão…</div><p id="ipDims" class="nota"></p><label class="ipCheck"><input type="checkbox" id="ipProfile"> Confirmei dimensões físicas, origem e modelo Marlin cartesiano.</label>
+  <h3>Filamento físico e alvos do arquivo</h3><div class="ipMaterial"><b id="ipMaterialInfo">Nenhum arquivo preparado.</b><label>Filamento realmente inserido (informado por você) <select id="ipLoadedMaterial"><option value="">Selecionar</option><option>PLA</option><option>ABS</option><option>PETG</option><option>ASA</option><option>TPU</option><option>PA</option><option>PC</option><option>Outro</option></select></label><label><input id="ipConfirmMaterial" type="checkbox"> Confirmo o material físico e os alvos deste arquivo.</label><p id="ipMaterialStatus" role="status">Revise o arquivo.</p></div><p class="nota">Se o material físico e o perfil não corresponderem, selecione o perfil correto e refatie.</p>`)}
+  ${section('calibration',`<h3>Primeira conexão · assistente guiado</h3><div class="ipStep"><b>1 · Consultar firmware e sensores</b><div class="botoes"><button id="ipIdentify">Consultar firmware e sensores</button><button id="ipQualify">Qualificar firmware · modo leitura</button><button id="ipPostFlash">Perfil pós-flash · medir área e centro</button></div></div><div class="ipStep"><b>2 · Movimento supervisionado</b><p>Com mesa vazia, faça homing pelo painel da máquina e eleve o bico pelo painel até pelo menos 5 mm.</p><label class="ipCheck"><input type="checkbox" id="ipHomed"> Homing concluído, bico elevado, área livre.</label><div class="botoes"><button data-axis="X">Testar X (2 mm)</button><button data-axis="Y">Testar Y (2 mm)</button><button data-axis="Z">Elevar Z (2 mm)</button></div></div><div class="ipStep"><b>3 · Alimentação supervisionada</b><p>Pré-aqueça pelo painel físico conforme o filamento, mantenha o bico livre e o material inserido.</p><label class="ipCheck"><input type="checkbox" id="ipFree"> Bico livre, filamento inserido e temperatura adequada.</label><div class="botoes"><button id="ipExtrude">Testar 2 mm de alimentação</button><span>O filamento saiu?</span><button id="ipFlowYes">Sim</button><button id="ipFlowNo">Não</button></div></div><h3>Ferramentas adicionais</h3><div class="botoes"><button id="ipTests">Abrir testes iniciais</button><button id="ipCalibrarMesa">Calibrar mesa · 4 cantos</button><button id="ipRecovery">Avaliar recuperação de impressão</button></div>`)}
+  ${section('diagnostics',`<h3>Estado do controlador</h3><p id="ipEstado" class="nota">—</p><h3>Comando manual</h3><div class="botoes ipCommand"><label for="ipCmd">G-code manual</label><input id="ipCmd" placeholder="Ex.: M105"><button id="ipEnviarCmd">Enviar</button></div><h3>Registros</h3><div class="log" id="ipLog" role="region" aria-label="Registros do controlador" tabindex="0"></div><p class="nota">Só faz algo quando você clica. Para imprimir pelo cartão SD use “Cartão SD” ao lado de Exportar.</p>`)}
+ </div></section>`;}
+
+export function mountPrintSections(root){
+ const tabs=[...root.querySelectorAll('[data-ip-section]')],panels=SECTIONS.map(([id])=>root.querySelector('#ipPanel-'+id));
+ let selected='monitor',operatorChoice=false,initialApplied=false;
+ function select(id,{focus=false,operator=false}={}){
+  const i=SECTIONS.findIndex(([key])=>key===id);if(i<0)return;
+  if(operator)operatorChoice=true;selected=id;
+  tabs.forEach((tab,n)=>{tab.setAttribute('aria-selected',String(i===n));tab.tabIndex=i===n?0:-1;panels[n].hidden=i!==n;});
+  if(focus)tabs[i].focus();
+  root.scrollTop=0;
+ }
+ tabs.forEach((tab,i)=>{
+  tab.onclick=()=>select(tab.dataset.ipSection,{operator:true});
+  tab.onkeydown=e=>{const key=e.key;let target=key==='ArrowRight'||key==='ArrowDown'?(i+1)%tabs.length:key==='ArrowLeft'||key==='ArrowUp'?(i+tabs.length-1)%tabs.length:key==='Home'?0:key==='End'?tabs.length-1:-1;if(target>=0){e.preventDefault();select(tabs[target].dataset.ipSection,{operator:true,focus:true});}};
+ });
+ return {select,initial(s,hasFile=false){if(initialApplied)return;initialApplied=true;if(!operatorChoice&&!s.imprimindo&&['ociosa','cancelado','controlador_concluiu',''].includes(s.fase_usb||'')){if(!s.conectado)select('connection');else if(hasFile||s.fase_usb!=='controlador_concluiu')select('profile');}},get selected(){return selected;}};
+}
 
 function buildView(root){
  const canvas=root.querySelector('#ipMonitorCanvas'),placeholder=root.querySelector('#ipViewPlaceholder');
@@ -58,7 +95,6 @@ export function mountPrintMonitor({root,api,canStart=()=>false}){
  }
  function update(s,fresh=true,busy=false){
   if(!alive)return;const m=printMonitorState(s,fresh,{canStart:canStart()});lastState=m;
-  const running=['printing','paused','pause_pending','stopping'].includes(m.phase);for(const id of ['ipProfileStatus','ipReviewProfile'])el(id).hidden=running;root.querySelector('.ipMaterial').hidden=running;
   el('ipMainState').textContent=m.label;el('ipMonitorCanvas').setAttribute('aria-label','Simulação 3D nominal, não posição física');
   el('ipMainNote').textContent=m.note;el('ipMainState').dataset.phase=m.phase;
   el('ipMainFile').textContent=m.identity?.arquivo||'—';el('ipPercent').textContent=m.percent===null?'—':m.percent.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%';

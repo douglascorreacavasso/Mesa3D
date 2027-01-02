@@ -1,0 +1,54 @@
+name: Mesa3D original print panel sections
+on:
+  push:
+    branches: ['candidate/mesa3d-original-panel-sections-20270102']
+  workflow_dispatch:
+env:
+  PYTHONUTF8: '1'
+jobs:
+  core:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python -m pip install playwright shapely
+      - run: python -m playwright install chromium
+      - run: node --test PROGRAMA/web/print-monitor-core.test.mjs PROGRAMA/web/precision-tools-core.test.mjs PROGRAMA/web/printer-profile-confirmation.test.mjs
+      - run: python -B DISTRIBUICAO/test_print_monitor_projection.py -v
+      - run: python -B DISTRIBUICAO/test_usb_owner_gate.py -v
+      - run: python -B DISTRIBUICAO/test_print_monitor_browser.py
+  viewport:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+        size:
+          - {w: 900, h: 600}
+          - {w: 1100, h: 700}
+          - {w: 1180, h: 666}
+          - {w: 1400, h: 866}
+          - {w: 1920, h: 1046}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python -m pip install playwright shapely
+      - run: python -m playwright install chromium
+      - run: python -B DISTRIBUICAO/test_tool_rails_native.py ${{ matrix.size.w }} ${{ matrix.size.h }}
+      - if: matrix.size.w != 1180
+        run: python -B DISTRIBUICAO/test_print_panel_sections.py ${{ matrix.size.w }} ${{ matrix.size.h }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mesa3d-original-panel-${{ matrix.os }}-${{ matrix.size.w }}
+          path: |
+            docs/qa-print-panel-sections/*.png
+            docs/qa-tool-rails/*.png
