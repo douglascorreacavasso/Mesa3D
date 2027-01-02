@@ -54,7 +54,7 @@ def main():
     page.locator("#btExtras").click();page.locator('[data-extra="impressora"]').click()
     page.wait_for_function("document.querySelector('#ipMainState').textContent==='Imprimindo'")
     page.wait_for_function("document.querySelector('#ipMonitorCanvas').dataset.deposits==='1'")
-    assert not page.locator("#ipTools").evaluate("(d)=>d.open")
+    assert page.locator("#ipPanel-monitor").is_visible() and page.locator("#ipPanel-diagnostics").is_hidden()
     assert page.locator("#ipPausar").is_enabled() and page.locator("#ipContinuar").is_disabled() and page.locator("#ipImprimir").is_disabled()
     assert page.locator("#ipCancelar").is_enabled()
     assert "33,3" in page.locator("#ipPercent").inner_text()
@@ -76,9 +76,9 @@ def main():
     s["fase_usb"]="enviando";page.locator("#ipContinuar").click()
     page.wait_for_function("document.querySelector('#ipMainState').textContent==='Imprimindo'")
     # Advanced safety/diagnostics retained and only shown on demand.
-    page.locator("#ipTools summary").click();assert page.locator("#ipLog").is_visible();assert page.locator("#ipConectar").is_disabled()
+    page.locator("#ipTab-diagnostics").click();assert page.locator("#ipLog").is_visible();assert page.locator("#ipConectar").is_disabled();assert page.locator("#ipPanel-monitor").is_hidden()
     assert "200/200" in page.locator("#ipEstado").inner_text()
-    page.locator("#ipTools summary").click()
+    page.locator("#ipTab-monitor").click()
     page.locator("#ipCancelar").click();page.wait_for_function("document.querySelector('#ipMainState').textContent==='Envio cancelado'")
     assert posts==[("/api/pausar",{"sim":True}),("/api/pausar",{"sim":False}),("/api/cancelar",{})],posts
     assert page.locator("#ipWarnings").is_visible()
@@ -113,12 +113,13 @@ def main():
     page.locator("#btEnviar").click()
     page.wait_for_function("document.querySelector('#ipPorta').value==='COM7'")
     assert page.locator("#ipBaud").input_value()=="250000"
-    page.locator("#ipReviewProfile").click();page.locator("#ipProfile").check()
+    page.locator("#ipTab-connection").click();page.locator("#ipReviewProfile").click();page.locator("#ipProfile").check()
     page.wait_for_function("document.querySelector('#ipProfileStatus').dataset.ok==='true'")
     assert page.evaluate("JSON.parse(localStorage.getItem('mesa3d_usb_perfil_confirmado_v1')).identity.porta")=="COM7"
     page.locator("#modal .fechar").click();page.locator("#btEnviar").click()
     page.wait_for_function("document.querySelector('#ipProfileStatus').dataset.ok==='true'")
     assert page.locator("#ipProfile").is_checked()
+    page.locator("#ipTab-profile").click()
     assert page.locator("#ipImprimir").is_disabled()
     page.locator("#ipLoadedMaterial").select_option("ABS");page.locator("#ipConfirmMaterial").check()
     assert page.locator("#ipImprimir").is_disabled();assert "difere" in page.locator("#ipMaterialStatus").inner_text()

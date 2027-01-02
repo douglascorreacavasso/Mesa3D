@@ -455,3 +455,48 @@ body[data-native-modes="1"] #modos{display:none!important}
 
 .ipOwner[hidden]{display:none!important}
 #vista:has(#railHint:not([hidden])) #dica3d{visibility:hidden}
+
+/* A própria mesa USB, com informação por assunto. Nenhuma tela intermediária. */
+#modal:has(.ipDesk) .modal-caixa{width:min(1000px,calc(100vw - 24px))}
+#modal:has(.ipDesk) .modal-corpo{padding:8px 14px 14px}
+.ipDesk{gap:8px;min-width:0}
+.ipDeskHead{display:grid;gap:7px;min-width:0;background:var(--painel)}
+.ipDesk .ipHero h2{font-size:clamp(19px,3.2vw,28px);margin:1px 0}
+.ipDesk .ipHero p{margin:2px 0;font-size:12px}
+.ipDesk .ipFraction strong{font-size:clamp(24px,4vw,32px)}
+.ipDesk .ipFraction small{font-size:10px}
+.ipDesk .ipMetrics>div{padding:5px 8px}
+.ipDesk #ipMainProgress{height:7px;margin:0}
+.ipDesk .ipControls{gap:6px}
+.ipDesk .ipControls button{padding:7px 11px;white-space:nowrap}
+.ipDesk .ipSafety{margin:0;font-size:11.5px}
+.ipDesk .ipActionFeedback:has(p:empty):not(:has(progress:not([hidden]))):not(:has(p:not(:empty))){display:none}
+.ipDesk .ipActionFeedback p:empty,.ipDesk .ipActionFeedback progress[hidden]{display:none}
+.ipDesk .ipActionFeedback p{font-size:12px;margin:3px 0;color:#a5dcd2;overflow-wrap:anywhere}
+.ipSectionNav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;border-bottom:1px solid var(--borda);padding:3px 0 6px}
+.ipSectionNav button{display:grid;gap:2px;text-align:left;min-width:0;padding:7px 8px;border:1px solid var(--borda);border-radius:6px;background:#122738;color:var(--texto2);cursor:pointer}
+.ipSectionNav button strong{font-size:12px;overflow-wrap:anywhere}
+.ipSectionNav button small{font-size:10px;line-height:1.3;color:var(--texto2)}
+.ipSectionNav button[aria-selected=true]{color:#dcfff0;border-color:#68d8ba;background:#163d42;box-shadow:inset 0 -2px #6be8be}
+.ipSectionNav button:focus-visible,.ipDesk button:focus-visible,.ipDesk input:focus-visible,.ipDesk select:focus-visible{outline:2px solid #9ce8d2;outline-offset:2px}
+.ipSection{min-width:0;border:1px solid var(--borda);border-radius:9px;background:var(--painel2);padding:10px 12px;display:grid;gap:6px}
+.ipSection[hidden],.ipDesk [hidden]{display:none!important}
+.ipSection>h3{font-size:14px;margin:3px 0;color:#b4f4df}
+.ipSection .ipView{min-height:165px;height:clamp(165px,31vh,300px)}
+.ipSection .ipOwner{margin:0;padding:8px 10px;gap:6px}
+.ipSection .ipOwner strong,.ipSection .ipOwner label{flex:1 1 100%}
+.ipSection .ipOwner label,.ipCheck{display:flex;align-items:flex-start;gap:6px;line-height:1.4;font-size:12px}
+.ipSection label input[type=checkbox]{flex:0 0 auto;margin-top:2px}
+.ipFields{display:grid;grid-template-columns:2fr 1fr;gap:8px}
+.ipFields label{display:grid;gap:3px;color:var(--texto2);font-size:12px;min-width:0}
+.ipFields select,.ipCommand input{min-width:0;width:100%}
+.ipSection .botoes{margin:2px 0;align-items:center}
+.ipSection .botoes button{padding:6px 9px}
+.ipStep{border-top:1px solid var(--borda);padding:8px 0;min-width:0}
+.ipStep>b{color:#a4e9d5;font-size:12px}
+.ipStep p{font-size:12px;margin:3px 0}
+.ipCommand label{flex:0 0 100%;font-size:12px;color:var(--texto2)}
+.ipCommand input{flex:1 1 180px}
+.ipDesk .log{max-height:210px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:640px){.ipSectionNav{grid-template-columns:repeat(3,minmax(0,1fr))}.ipSectionNav button small{display:none}.ipFields{grid-template-columns:1fr}.ipDesk .ipHero{gap:5px}.ipDesk .ipFraction{min-width:85px}}
+@media(min-height:650px){.ipDeskHead{position:sticky;top:0;z-index:2;padding-bottom:2px}}
