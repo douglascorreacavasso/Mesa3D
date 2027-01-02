@@ -37,7 +37,7 @@ def run(width,height):
    with sync_playwright() as pw:
     browser=pw.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking'])
     page=browser.new_page(viewport={'width':width,'height':height});errors=[];writes=[];unexpected=[]
-    boot={'active':True};owner={'active':False,'unavailable':False};confirm_mode={'accept':False};s={'conectado':False,'imprimindo':False,'pausado':False,'linha':0,'total':0,'fase_usb':'ociosa','info':{},'log':[]}
+    boot={'active':True};owner={'active':False,'unavailable':False,'hold_inventory':False};pending_inventory=[];confirm_mode={'accept':False};s={'conectado':False,'imprimindo':False,'pausado':False,'linha':0,'total':0,'fase_usb':'ociosa','info':{},'log':[]}
     browser_events=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.on('console',lambda m:browser_events.append(('console',m.type,m.text[:500])) if m.type in ('error','warning') else None)
@@ -61,7 +61,9 @@ def run(width,height):
      if path=='/api/situacao':reply(route,s);return
      if path=='/api/usb-direto/status':reply(route,{'erro':'fixture owner unavailable'} if owner['unavailable'] else {'ativo':owner['active'],'estado':s,'aviso':'fixture'},503 if owner['unavailable'] else 200);return
      if path=='/api/octoprint/status':reply(route,{'mode':False,'telemetry':{'state':'not_enabled'},'queue':[]});return
-     if path=='/api/impressoras':reply(route,{'serial':[],'portas_sistema':[{'porta':'COM7','descricao':'Fixture'}],'rede':[],'conectado':{}});return
+     if path=='/api/impressoras':
+      if owner['hold_inventory']:pending_inventory.append(route);return
+      reply(route,{'serial':[],'portas_sistema':[{'porta':'COM7','descricao':'Fixture'}],'rede':[],'conectado':{}});return
      if path=='/api/parada/estado':reply(route,{'state':'inactive','message':'fixture'});return
      if path=='/api/impressao/visualizacao':reply(route,{'available':False,'reason':'Fixture sem G-code'});return
      route.continue_()
@@ -100,6 +102,11 @@ def run(width,height):
     assert page.locator('#ipPanel-profile').is_visible() and page.locator('#ipProfile').is_checked()
     assert not writes and not unexpected
     page.locator('#ipTab-connection').click()
+    # Keep passive inventory in flight while testing controller selection; this read-only
+    # GET must not intermittently swallow clicks or authorize physical activity.
+    with page.expect_request(lambda r:r.url==BASE+'/api/impressoras' and r.method=='GET',timeout=15000):
+     owner['hold_inventory']=True
+    assert page.locator('#ipOwnerReview').is_enabled()
     # No controller selection without release checkbox and affirmative confirmation.
     page.locator('#ipOwnerReview').click();assert 'liberou a porta' in page.locator('#aviso').inner_text()
     assert page.locator('#ipProcurar').is_disabled() and page.locator('#ipConectar').is_disabled()
@@ -114,7 +121,9 @@ def run(width,height):
      page.screenshot(path=SHOTS/f'owner-{width}.png');raise
     assert page.evaluate("()=>window.__panelRef===document.querySelector('.ipDesk')")
     assert page.locator('#usbR9').is_hidden() and page.locator('#ipProcurar').is_enabled()
-    assert len(writes)==1 and not unexpected
+    assert len(writes)==1 and not unexpected and pending_inventory
+    owner['hold_inventory']=False
+    for route in pending_inventory:reply(route,{'serial':[],'portas_sistema':[{'porta':'COM7','descricao':'Fixture'}],'rede':[],'conectado':{}})
     owner['unavailable']=True
     page.wait_for_function("document.querySelector('#ipOwnerState').textContent.includes('não confirmado')")
     assert page.locator('#ipOwnerReview').is_disabled() and page.locator('#ipConectar').is_disabled() and page.locator('#ipProcurar').is_disabled()

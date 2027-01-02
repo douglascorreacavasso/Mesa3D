@@ -2042,7 +2042,7 @@ $('#btUniversal').onclick=abrirTestesUniversais;
 mountDetection({root:$('#detectorImpressora'),request:requestInventory,openPanel:painelImpressora,preview:!!window.MESA_PREVIEW,onInventory:r=>{extrasInventory=r;atualizarFerramentasExtras();}});
 let vigiaImp = null;
 async function painelImpressora(preferredPort = '') {
-  let closed=false,scanBusy=false,actionBusy=false,printBusy=false,state={},stateFresh=false,flowTested=false,monitor=null,pollEpoch=0,inventory=null,profileReady=false,materialReady=false,ownershipReady=false,ownershipKnown=false,profileResult={ok:false},savedReceipt=savedJSON(PROFILE_RECEIPT_KEY,null);
+  let closed=false,scanBusy=false,inventoryBusy=false,inventoryEpoch=0,actionBusy=false,printBusy=false,state={},stateFresh=false,flowTested=false,monitor=null,pollEpoch=0,inventory=null,profileReady=false,materialReady=false,ownershipReady=false,ownershipKnown=false,profileResult={ok:false},savedReceipt=savedJSON(PROFILE_RECEIPT_KEY,null);
   const c = janela('Enviar para a impressora · USB', monitorMarkup(), () => { closed=true;++pollEpoch;monitor?.dispose();clearInterval(vigiaImp); vigiaImp = null; });
   const el=id=>c.querySelector('#'+id),profile=el('ipProfile'),sections=mountPrintSections(c);
   monitor=mountPrintMonitor({root:c,api,canStart:()=>!!S.fatiado?.texto&&!S.fatiado.texto.includes(SIM_MARK)&&profileReady&&materialReady&&(ownershipReady||state.info?.porta==='VIRTUAL')});
@@ -2067,7 +2067,7 @@ async function painelImpressora(preferredPort = '') {
     const active=!ownershipReady,released=el('ipOwnerReleased').checked;
     if(active&&!released){aviso('Confirme que o outro controlador liberou a porta e não reconectará.',true);return;}
     if(!confirm(active?'Selecionar Mesa3D como único controlador USB? Não abrirá a porta.':'Liberar opção USB direto?'))return;
-    actionBusy=true;syncTools();
+    actionBusy=true;++inventoryEpoch;inventoryBusy=false;syncTools();
     try{await api('/api/usb-direto/selecionar',{ativo:active,confirmado:true,octoprint_liberado:released});el('ipOwnerReleased').checked=false;}
     catch(e){aviso(e.message,true);}finally{actionBusy=false;await atualizar();}
   };
@@ -2086,10 +2086,10 @@ async function painelImpressora(preferredPort = '') {
     else{scanProgress.max=1;scanProgress.value=done;scanProgress.hidden=false;}
   };
   const portas = async (procurar, target='') => {
-    if(closed||scanBusy||actionBusy||printBusy)return;scanBusy=true;syncTools();
+    if(closed||scanBusy||actionBusy||printBusy||(!procurar&&inventoryBusy))return;const inventoryTicket=++inventoryEpoch;inventoryBusy=true;scanBusy=!!procurar;syncTools();
     if(procurar)phase('Identificando firmware da porta '+target+'… Aguarde.');
     try{
-      const r=procurar?await api('/api/procurar',{rede:false,porta:target,confirmado:true}):await requestInventory('/api/impressoras');if(closed)return;
+      const r=procurar?await api('/api/procurar',{rede:false,porta:target,confirmado:true}):await requestInventory('/api/impressoras');if(closed||inventoryTicket!==inventoryEpoch||(!procurar&&(actionBusy||printBusy)))return;
       const found=new Map((r.serial||[]).map(p=>[p.porta,p])),ports=r.portas_sistema??r.serial??[],select=el('ipPorta'),previous=select.value;
       inventory={ports:r.portas_sistema??r.serial??[],at:Date.now()};
       const options=ports.map(p=>({...p,...found.get(p.porta)})),signature=JSON.stringify(options.map(p=>[p.porta,p.firmware,p.nome,p.descricao,p.baud]));
@@ -2108,7 +2108,7 @@ async function painelImpressora(preferredPort = '') {
       el('ipDims').textContent='Perfil atual: '+MESA.join(' × ')+' mm. Compare com a área real, não só o tamanho externo.';
       refreshProfile();monitor.update(state,stateFresh,printBusy);
       if(procurar){const f=found.get(target);phase(f?.firmware?'Identificação concluída: '+f.firmware+' · '+(f.modelo||'modelo não confirmado'):('Sondagem concluída sem identificação: '+(f?.erro||'firmware não respondeu.')),1);}
-    }catch(error){if(!closed){if(procurar)phase('Falha na identificação: '+error.message,false);throw error;}}finally{scanBusy=false;if(!closed)syncTools();}
+    }catch(error){if(!closed){if(procurar)phase('Falha na identificação: '+error.message,false);throw error;}}finally{if(inventoryTicket===inventoryEpoch){inventoryBusy=false;scanBusy=false;if(!closed)syncTools();}}
   };
   el('ipPorta').onchange=()=>{const b=el('ipPorta').selectedOptions[0]?.dataset.baud;el('ipBaud').value=b||'';profile.checked=false;el('ipHomed').checked=false;el('ipFree').checked=false;flowTested=false;refreshProfile();monitor.update(state,stateFresh,printBusy);syncTools();};
   el('ipBaud').onchange=()=>{profile.checked=false;refreshProfile();monitor.update(state,stateFresh,printBusy);};
@@ -2137,7 +2137,7 @@ async function painelImpressora(preferredPort = '') {
     if(target!=='VIRTUAL'&&!Number(el('ipBaud').value))throw Error('Selecione a velocidade previamente confirmada ou identifique o firmware.');
     if(target!=='VIRTUAL'&&!profile.checked)throw Error('Confirme o perfil e as dimensões reais da impressora.');
     if(target!=='VIRTUAL'&&!confirm('Conectar exclusivamente '+target+'? A placa pode reiniciar; confirme que está ociosa, com perfil e área real revisados.'))return;
-    actionBusy=true;el('ipProcurar').disabled=true;el('ipConectar').disabled=true;
+    actionBusy=true;++inventoryEpoch;inventoryBusy=false;syncTools();
     try{
       phase('Conectando '+target+' e aguardando resposta do firmware…');
       const intent=profile.checked,chosenProfile=selectedPrinterProfile(),installedMesa=MESA.slice();
