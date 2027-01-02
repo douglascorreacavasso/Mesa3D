@@ -9,7 +9,7 @@ const portOf=(inventory,port,now)=>{
  const rows=inventory.ports.filter(x=>x?.porta===port);return rows.length===1?rows[0]:null;
 };
 export function usbProfileIdentity(state,inventory,profile,mesa,now=Date.now()){
- if(!state?.conectado)return fail('Conecte a impressora pelo botão Ferramentas; não iniciaremos automaticamente.');
+ if(!state?.conectado)return fail('Conecte a impressora pela aba Conexão USB; não iniciaremos automaticamente.');
  const i=state.info||{};
  if(i.porta==='VIRTUAL')return {ok:true,virtual:true,reason:'Simulador virtual: nenhuma impressora física.',identity:null};
  if(!profile||typeof profile!=='string'||!dims(mesa))return fail('Selecione o perfil da impressora e as dimensões em mm.');
@@ -20,7 +20,7 @@ export function usbProfileIdentity(state,inventory,profile,mesa,now=Date.now()){
  if(!Number.isFinite(i.conexao_confirmada_em)||i.conexao_confirmada_em<=0)return fail('Sessão de conexão sem identificação temporal; reconecte quando seguro.');
  if(!SHA.test(i.instancia_usb_sha256||''))return fail('Identidade USB da conexão não confirmada. Revise cabo/driver e reconecte quando seguro.');
  const detected=portOf(inventory,i.porta,now);
- if(!detected)return fail('Inventário passivo da porta não está atualizado. Aguarde a leitura em Ferramentas.');
+ if(!detected)return fail('Inventário passivo da porta não está atualizado. Aguarde a leitura na aba Conexão USB.');
  if(!SHA.test(detected.instancia_usb_sha256||'')||detected.instancia_usb_sha256!==i.instancia_usb_sha256)return fail('A instância USB detectada mudou ou não corresponde à conexão. Reconecte quando seguro.');
  return {ok:true,virtual:false,reason:'Identidade USB, firmware e dimensões correspondem.',identity:{porta:i.porta,baud:i.baud,instancia_usb_sha256:i.instancia_usb_sha256,firmware_declarado:i.firmware_declarado,modelo:typeof i.modelo==='string'?i.modelo:'',mesa:mesa.slice(),perfil:profile,units:'mm',cartesiano:true,conexao_confirmada_em:i.conexao_confirmada_em}};
 }
@@ -30,9 +30,9 @@ function validReceipt(r,now){return r?.schema==='mesa3d.cartesian-confirmation/1
 export function profileReceiptStatus(result,receipt,now=Date.now()){
  if(!result.ok)return {ok:false,reason:result.reason};
  if(result.virtual)return {ok:true,reason:result.reason};
- if(!validReceipt(receipt,now))return {ok:false,reason:'Confirme uma vez o perfil cartesiano para esta identidade em Ferramentas (registro ausente ou antigo).'};
+ if(!validReceipt(receipt,now))return {ok:false,reason:'Confirme uma vez o perfil cartesiano para esta identidade na aba Perfil e material (registro ausente ou antigo).'};
  if(profileKey(receipt.identity)===profileKey(result.identity))return {ok:true,reason:'Perfil cartesiano já confirmado nesta mesma porta, impressora e dimensões.'};
- return {ok:false,reason:'Porta, instância USB, firmware, perfil ou dimensões mudaram; confirme novamente o item em Ferramentas.'};
+ return {ok:false,reason:'Porta, instância USB, firmware, perfil ou dimensões mudaram; confirme novamente o item na aba Perfil e material.'};
 }
 export function suggestedSavedPort(receipt,inventory,profile,mesa,now=Date.now()){
  if(!validReceipt(receipt,now)||receipt.identity.perfil!==profile||!sameDims(receipt.identity.mesa,mesa))return '';
