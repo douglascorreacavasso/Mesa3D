@@ -2086,7 +2086,7 @@ async function painelImpressora(preferredPort = '') {
     else{scanProgress.max=1;scanProgress.value=done;scanProgress.hidden=false;}
   };
   const portas = async (procurar, target='') => {
-    if(closed||scanBusy||actionBusy||printBusy)return;scanBusy=true;el('ipProcurar').disabled=true;el('ipConectar').disabled=true;
+    if(closed||scanBusy||actionBusy||printBusy)return;scanBusy=true;syncTools();
     if(procurar)phase('Identificando firmware da porta '+target+'… Aguarde.');
     try{
       const r=procurar?await api('/api/procurar',{rede:false,porta:target,confirmado:true}):await requestInventory('/api/impressoras');if(closed)return;
@@ -2178,7 +2178,7 @@ async function painelImpressora(preferredPort = '') {
     let shown=false;
     try{
       checkFile();const before=await readConfirmed();const expected=before.q.identity,sha=await printTextSha(texto);
-      if(!before.q.virtual&&(!expected||!savedReceipt))throw Error('Confirme o perfil cartesiano nesta sessão em Ferramentas.');
+      if(!before.q.virtual&&(!expected||!savedReceipt))throw Error('Confirme o perfil cartesiano nesta sessão na aba Perfil e material.');
       const pre=await confirmarCompatibilidadeUSB(texto,mesa,true);checkFile();
       if(pre.originalSha!==sha||!/^([a-f0-9]{64})$/i.test(pre.normalizedSha||'')||!Number.isFinite(pre.nozzle)||!Number.isFinite(pre.bed))throw Error('O recibo de pré-checagem não corresponde ao arquivo.');
       if (!(await confirmar('Confirmar envio', `<p>Mandar <b>${escapePrintText(nome)}</b> para <b>${escapePrintText(before.s.info?.porta)}</b>?</p><p>Perfil: ${escapePrintText(printerLabel)} · ${mesa.join(' × ')} mm<br>Filamento informado: ${escapePrintText(loaded)} · perfil selecionado: ${escapePrintText(material)}<br>${escapePrintText(thermalLabel(f))}<br>Pré-checagem estática: bico até ${pre.nozzle} °C · mesa até ${pre.bed} °C · SHA ${sha.slice(0,12)}…</p><p>Confirme que o material físico é o informado, a área está livre, íntegra e nivelada e que você supervisionará a primeira camada. A ação inicia o envio real.</p>`, 'Imprimir'))) {painelImpressora();return;}
