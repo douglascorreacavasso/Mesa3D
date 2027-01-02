@@ -27,7 +27,7 @@ def run(width,height):
   BASE=f'http://127.0.0.1:{port}'
   server_log=Path(tmp)/'fixture-server.log'
   log_handle=server_log.open('wb')
-  p=subprocess.Popen([sys.executable,'PROGRAMA/servidor.py'],cwd=ROOT,env={**os.environ,'MESA3D_DATA':tmp,'IMP3D_PORTA':str(port)},stdout=log_handle,stderr=subprocess.STDOUT)
+  p=subprocess.Popen([sys.executable,'-u','PROGRAMA/servidor.py'],cwd=ROOT,env={**os.environ,'MESA3D_DATA':tmp,'IMP3D_PORTA':str(port)},stdout=log_handle,stderr=subprocess.STDOUT)
   try:
    for _ in range(150):
     if p.poll() is not None:raise RuntimeError('fixture exited before readiness')
@@ -38,7 +38,11 @@ def run(width,height):
     browser=pw.chromium.launch(args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking'])
     page=browser.new_page(viewport={'width':width,'height':height});errors=[];writes=[];unexpected=[]
     boot={'active':True};owner={'active':False,'unavailable':False};confirm_mode={'accept':False};s={'conectado':False,'imprimindo':False,'pausado':False,'linha':0,'total':0,'fase_usb':'ociosa','info':{},'log':[]}
+    browser_events=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
+    page.on('console',lambda m:browser_events.append(('console',m.type,m.text[:500])) if m.type in ('error','warning') else None)
+    page.on('requestfailed',lambda r:browser_events.append(('requestfailed',r.url,r.failure)))
+    page.on('response',lambda r:browser_events.append(('response',r.status,r.url)) if r.status>=400 else None)
     page.on('dialog',lambda d:d.accept() if confirm_mode['accept'] else d.dismiss())
     page.add_init_script("localStorage.setItem('imp3d_tour_visto','1');")
     def reply(route,data,status=200):route.fulfill(status=status,content_type='application/json',body=json.dumps(data))
@@ -65,7 +69,7 @@ def run(width,height):
     page.goto(BASE+'/',wait_until='domcontentloaded')
     try:page.wait_for_function("window.MESA3D_READY===true&&window.IMP3D?.S?.perfis&&Object.keys(window.IMP3D.S.base||{}).length>0&&document.querySelector('#selFilamento').options.length>0",timeout=90000)
     except Exception:
-     print('bootstrap failure',width,height,errors,unexpected,page.evaluate("()=>({ready:window.MESA3D_READY,perfis:!!window.IMP3D?.S?.perfis,base:Object.keys(window.IMP3D?.S?.base||{}).length,filamentos:document.querySelector('#selFilamento')?.options.length})"),flush=True)
+     print('bootstrap failure',width,height,errors,unexpected,page.evaluate("()=>({ready:window.MESA3D_READY,perfis:!!window.IMP3D?.S?.perfis,base:Object.keys(window.IMP3D?.S?.base||{}).length,filamentos:document.querySelector('#selFilamento')?.options.length,webgl:document.querySelector('#falha3d')?.textContent,document:document.readyState})"),browser_events[-40:],flush=True)
      page.screenshot(path=SHOTS/f'bootstrap-{width}.png');raise
     boot['active']=False
     page.locator('#btExtras').click();page.locator('[data-extra=impressora]').click()
